@@ -17,6 +17,8 @@ export interface World {
   vacuumKm: number;
   /** Gas constant of its air, J/(kg K): how thin it is for its pressure and temperature */
   airR: number;
+  /** Gravity at its surface, m/s2: what a thrust could hold up there */
+  gravity: number;
   /** True where the air has oxygen for unburnt fuel to flare in */
   hasOxygen: boolean;
   /** Outside pressure, Pa, at an altitude in metres */
@@ -112,6 +114,7 @@ const TITAN = fromProfile(
 export const WORLDS: Record<WorldId, World> = {
   earth: {
     id: 'earth',
+    gravity: 9.80665,
     name: 'Earth',
     tip: 'One bar of nitrogen and oxygen at sea level, gone by about 86 km. The only air here that unburnt fuel can flare in.',
     surfaceName: 'Sea level',
@@ -135,6 +138,7 @@ export const WORLDS: Record<WorldId, World> = {
   },
   venus: {
     id: 'venus',
+    gravity: 8.87,
     name: 'Venus',
     tip: 'Over ninety bar of hot carbon dioxide at the surface. The air presses back so hard that most engines cannot get their exhaust out until they are tens of kilometres up.',
     surfaceName: 'Surface',
@@ -155,6 +159,7 @@ export const WORLDS: Record<WorldId, World> = {
   },
   mars: {
     id: 'mars',
+    gravity: 3.71,
     name: 'Mars',
     tip: 'Seven thousandths of a bar of carbon dioxide: nearly a vacuum from the ground up, so a nozzle sized for Earth’s sea level is far too small.',
     surfaceName: 'Surface',
@@ -175,6 +180,7 @@ export const WORLDS: Record<WorldId, World> = {
   },
   titan: {
     id: 'titan',
+    gravity: 1.352,
     name: 'Titan',
     tip: 'Saturn’s largest moon: one and a half bar of cold nitrogen that thins out very slowly in the weak gravity. There is still air to notice 300 km up.',
     surfaceName: 'Surface',

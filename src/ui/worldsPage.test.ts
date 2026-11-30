@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WORLDS, WORLD_IDS } from '../physics/worlds';
 import { climbStartLine, sweepStartKm, sweepStep } from '../sim/stageRules';
 import { cardFigure } from './picker';
+import { fmtPush } from './readouts';
 import { formatAltitude } from './controls';
 import { TIPS, failureCopy } from './copy';
 import { simulate } from '../physics/engine';
@@ -135,5 +136,30 @@ describe('what is next, items 4 and 9', () => {
     // A thruster that needs a vacuum is not this rule's business: it starts at the foot, as before.
     expect(sweepStartKm(getPreset('nstar')!.config, { altitudeKm: 0, throttle: 1, world: 'mars' })).toBe(0);
     expect(climbStartLine(8.4)).toBe('Starting the climb at 8.4 km: the air below is too thick for this engine.');
+  });
+});
+
+describe('what a thrust holds up, where it is (what is next, item 2)', () => {
+  it('is in Earth tonnes on Earth, worded as it always was', () => {
+    expect(fmtPush(845000)).toBe('86 tonnes of push');
+    expect(fmtPush(845000, WORLDS.earth)).toBe('86 tonnes of push');
+    expect(fmtPush(0.225, WORLDS.earth)).toBe('23 grams of push');
+  });
+
+  it('is the mass that thrust would hold up against the gravity of the world it is on', () => {
+    // The same 845 kN holds up far more where things weigh less.
+    expect(fmtPush(845000, WORLDS.mars)).toBe('holds up 228 tonnes on Mars');
+    expect(fmtPush(845000, WORLDS.venus)).toBe('holds up 95 tonnes on Venus');
+    expect(fmtPush(845000, WORLDS.titan)).toBe('holds up 625 tonnes on Titan');
+    expect(fmtPush(20000, WORLDS.mars)).toBe('holds up 5.4 tonnes on Mars');
+    expect(fmtPush(0.0929, WORLDS.titan)).toBe('holds up 69 grams on Titan');
+    expect(fmtPush(0, WORLDS.venus)).toBe('holds up nothing on Venus');
+  });
+
+  it('uses each world\u2019s gravity at its surface', () => {
+    expect(WORLDS.earth.gravity).toBe(9.80665);
+    expect(WORLDS.venus.gravity).toBeCloseTo(8.87, 2);
+    expect(WORLDS.mars.gravity).toBeCloseTo(3.71, 2);
+    expect(WORLDS.titan.gravity).toBeCloseTo(1.352, 3);
   });
 });

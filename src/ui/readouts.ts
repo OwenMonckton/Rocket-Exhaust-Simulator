@@ -5,7 +5,7 @@ import type { EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } fr
 import type { SimulatedFigures } from '../render/simFigures';
 import { colourNote } from '../physics/plumeLook';
 import { FROZEN_RUN_LINE, pairLabel } from './runState';
-import { worldOf } from '../physics/worlds';
+import { worldOf, type World } from '../physics/worlds';
 import { LIMIT_COPY, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, showsFigures } from './copy';
 
 export interface ReadoutInfo {
@@ -110,13 +110,22 @@ export function glanceFor(r: SimResult, fire: number): { thrust: string; isp: st
   return { thrust: fmtThrust(thrust), isp: `${r.isp.toFixed(0)} s` };
 }
 
-/** What a thrust would hold up against gravity, in words. */
-export function fmtPush(n: number): string {
-  const kg = n / 9.80665;
-  if (kg >= 10000) return `${(kg / 1000).toFixed(0)} tonnes of push`;
-  if (kg >= 1000) return `${(kg / 1000).toFixed(1)} tonnes of push`;
-  if (kg >= 1) return `${kg.toFixed(0)} kg of push`;
-  return kg >= 0.01 ? `${(kg * 1000).toFixed(0)} grams of push` : `${(kg * 1000).toFixed(1)} grams of push`;
+/**
+ * What a thrust would hold up against gravity, in words. On Earth it is "tonnes of push", the
+ * usual way of saying it; on another world it is the mass the same thrust would hold up there,
+ * where things weigh less or more.
+ */
+export function fmtPush(n: number, world?: Pick<World, 'name' | 'gravity'>): string {
+  const local = world && world.name !== 'Earth';
+  const kg = n / (local ? world.gravity : 9.80665);
+  const mass =
+    kg >= 10000 ? `${(kg / 1000).toFixed(0)} tonnes`
+    : kg >= 1000 ? `${(kg / 1000).toFixed(1)} tonnes`
+    : kg >= 1 ? `${kg.toFixed(0)} kg`
+    : kg >= 0.01 ? `${(kg * 1000).toFixed(0)} grams`
+    : `${(kg * 1000).toFixed(1)} grams`;
+  if (!local) return `${mass} of push`;
+  return kg > 0 ? `holds up ${mass} on ${world.name}` : `holds up nothing on ${world.name}`;
 }
 
 /**
@@ -144,7 +153,7 @@ export function delta(now: number, stock: number): string {
 const html = `
   <p class="run" data-r="run" aria-live="polite"></p>
   <div class="gauges" data-r="meters"></div>
-  <div class="hero" title="The push the engine produces right now.">
+  <div class="hero" title="The push the engine produces right now. Under it, the mass that push would hold up against gravity where the engine is: far more on Mars or Titan, where things weigh less.">
     <span class="k">Thrust</span>
     <span class="v"><span data-r="thrust"></span><small data-r="thrustUnit"></small></span><span class="d" data-r="thrustSub"></span>
   </div>
@@ -275,7 +284,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     set('thrustUnit', thrustUnit);
     // One line says what every figure below it is: a forecast for a cold engine, or readings from a lit one.
     set('run', fire <= 0 ? 'Forecast: the engine is unlit' : fire < 1 ? 'Running up' : 'Live readings');
-    set('thrustSub', stock ? delta(r.thrust, stock.thrust) : fmtPush(thrustNow));
+    set('thrustSub', stock ? delta(r.thrust, stock.thrust) : fmtPush(thrustNow, worldOf({ world })));
     set('power', r.electric ? `${fmtWatts(r.electric.power)} / ${fmtIntoThrust(r.electric.thrustEfficiency)}` : '');
     set('isp', `${r.isp.toFixed(0)} s`);
     set('ispSub', stock ? delta(r.isp, stock.isp) : stockName ? `stock ${stockName}` : 'custom engine');

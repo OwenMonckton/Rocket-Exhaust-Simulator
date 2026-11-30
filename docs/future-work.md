@@ -1782,8 +1782,11 @@ owner asked for it to be worked through. Each item is struck off here when it is
 ### Would noticeably improve the app
 
 1. ~~**A thrust trace during a run.**~~ Done 30 November 2026: see "Thrust trace" below.
-2. **Local gravity on other worlds.** "Tonnes of push" is in Earth tonnes everywhere. What an
-   engine could lift on Mars or Titan would make the worlds matter more.
+2. ~~**Local gravity on other worlds.**~~ Done 30 November 2026. Off Earth the line under the
+   thrust reads what it would hold up there ("holds up 228 tonnes on Mars" for a Merlin's 845 kN,
+   625 tonnes on Titan, 95 on Venus), from each world's surface gravity (Venus 8.87, Mars 3.71,
+   Titan 1.352 m/s2). On Earth it still reads "86 tonnes of push". Efficiency (Isp) stays in
+   seconds against Earth's gravity everywhere, as it is defined.
 3. **Wall stress that allows for the outside pressure.** On Venus the chamber wall only has to
    hold the difference between inside and outside, so a real engine could run harder there than
    the gauge allows. Earth's pinned figures must not move.
