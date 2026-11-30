@@ -10,7 +10,8 @@ import { createControls } from './ui/controls';
 import { STATE_COPY, TIPS, failureCopy, restartLabel } from './ui/copy';
 import { NEW_ENGINE, createPicker } from './ui/picker';
 import { createReadouts, fmtThrust, glanceFor } from './ui/readouts';
-import { nextLive, readingsFor, restoreLine, spaceFires, type LiveFrame } from './ui/runState';
+import { climbLines, nextLive, readingsFor, restoreLine, spaceFires, worldLine, type LiveFrame } from './ui/runState';
+import { worldOf } from './physics/worlds';
 import { createStand } from './ui/stand';
 import { createTestLog, stamp } from './ui/testlog';
 import { createTips } from './ui/tips';
@@ -165,9 +166,9 @@ const record = (info: FrameInfo) => {
     log.add(`Nozzle: ${STATE_COPY[info.result.state].label.toLowerCase()}.`, calm ? 'note' : 'warn');
   }
   if (info.firing) {
-    for (const [km, text] of [[10, '10 km. The air is thinning.'], [86, 'Vacuum.']] as const) {
-      if (seen.altitude < km && altitude >= km) log.add(km === 86 ? text : `Passing ${text}`);
-      if (seen.altitude >= km && altitude < km) log.add(km === 86 ? 'Back in the air.' : 'Below 10 km.');
+    for (const line of climbLines(worldOf(store.get().flight))) {
+      if (seen.altitude < line.km && altitude >= line.km) log.add(line.up);
+      if (seen.altitude >= line.km && altitude < line.km) log.add(line.down);
     }
   }
   if (info.failure && !seen.failure) log.add(`${failureCopy(info.failure, store.get().config.energy).title}.`, 'fail');
@@ -192,7 +193,7 @@ const runtime = createRuntime(store, stage, $<HTMLCanvasElement>('gl'), $<HTMLCa
   if (glanceIsp.textContent !== glance.isp) glanceIsp.textContent = glance.isp;
   record(info);
   const ids = partIds();
-  stand.update(info.layout, store.get().flight.altitudeKm, ids);
+  stand.update(info.layout, store.get().flight.altitudeKm, ids, worldOf(store.get().flight));
   // The ignition flash comes from the nozzle exit, wherever this engine's is.
   stage.style.setProperty('--exit-x', `${info.layout.exitX.toFixed(0)}px`);
   stage.style.setProperty('--exit-y', `${info.layout.centreY.toFixed(0)}px`);
@@ -300,6 +301,19 @@ const syncGasMenus = () => {
 };
 store.subscribe(syncGasMenus);
 syncGasMenus();
+
+// Arriving on another world ends the test that was running, and the log says where the engine now is.
+let onWorld = worldOf(store.get().flight).id;
+store.subscribe((s) => {
+  const world = worldOf(s.flight);
+  if (world.id === onWorld) return;
+  onWorld = world.id;
+  runtime.shutDown();
+  runtime.clearFailure();
+  lastLive = null;
+  seen.altitude = s.flight.altitudeKm;
+  log.add(worldLine(world));
+});
 
 // Picking a beam thruster takes it to space, where it can run. The log says so, once.
 let wasBeamAt = { beam: isBeam(store.get().config.energy), altitude: store.get().flight.altitudeKm };

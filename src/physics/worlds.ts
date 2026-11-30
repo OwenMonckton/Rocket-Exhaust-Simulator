@@ -136,7 +136,7 @@ export const WORLDS: Record<WorldId, World> = {
   venus: {
     id: 'venus',
     name: 'Venus',
-    tip: 'Ninety-two bar of hot carbon dioxide at the surface. The air presses back so hard that most engines cannot get their exhaust out until they are tens of kilometres up.',
+    tip: 'Over ninety bar of hot carbon dioxide at the surface. The air presses back so hard that most engines cannot get their exhaust out until they are tens of kilometres up.',
     surfaceName: 'Surface',
     maxAltitudeKm: 120,
     vacuumKm: 110,

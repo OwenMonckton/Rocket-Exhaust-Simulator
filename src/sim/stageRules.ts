@@ -27,6 +27,21 @@ export function movedToVacuum(before: { beam: boolean; altitude: number }, now: 
   return now.beam && now.altitude >= 100 && before.altitude < 86 && now.altitude - before.altitude > 1;
 }
 
+/** Seconds an altitude sweep takes to cover a world's whole range. */
+export const SWEEP_S = 30;
+
+/**
+ * One step of an altitude sweep: `direction` 1 climbing, -1 descending, over `dt` seconds on a
+ * world whose range tops out at `maxKm`. It covers the whole range in the same time on every
+ * world, and is done when it reaches either end.
+ */
+export function sweepStep(altitudeKm: number, direction: 1 | -1, dt: number, maxKm: number): { altitudeKm: number; done: boolean } {
+  const next = altitudeKm + (direction * dt * maxKm) / SWEEP_S;
+  const held = Math.min(maxKm, Math.max(0, next));
+  // Rounded to a metre, so a step lands on a round figure rather than a hair off it.
+  return { altitudeKm: Math.round(held * 1000) / 1000, done: next >= maxKm || next <= 0 };
+}
+
 /**
  * How well the air carries the engine's rumble, 0 to 1: with its pressure, up to what Earth's is
  * at sea level. Thicker air than that (Venus) is no louder here.

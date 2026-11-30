@@ -1,10 +1,10 @@
 import { createRumble } from '../audio/rumble';
-import { simulate } from '../physics/engine';
+import { altitudeRange, simulate } from '../physics/engine';
 import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { getPreset } from '../physics/presets';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { resolveGas } from '../physics/gasSource';
-import type { EnergyId, ExhaustId, Failure, PropellantId, SimResult } from '../physics/types';
+import type { EnergyId, ExhaustId, Failure, PropellantId, SimResult, WorldId } from '../physics/types';
 import { machFromAreaRatio } from '../physics/nozzle';
 import { drawEngine, type FlowOverlay } from '../render/engineView';
 import { ENGINE_NX, type ColumnReading } from '../render/engineSim';
@@ -14,7 +14,7 @@ import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, si
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type AppState, type Store } from '../state/store';
 import { engineAfterRebuild, latchesNow } from './rebuild';
-import { rumbleAir, rumbleShare, simulationOffered, skyOnly } from './stageRules';
+import { rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -25,6 +25,8 @@ export interface FrameInfo {
   energy: EnergyId;
   /** The engine's propellant */
   propellant: PropellantId;
+  /** The world it is on; absent on Earth */
+  world?: WorldId;
   stock: SimResult | null;
   stockName: string | null;
   firing: boolean;
@@ -93,7 +95,6 @@ export type Sweep = 0 | 1 | -1;
 
 const RAMP_UP_S = 1.0;
 const RAMP_DOWN_S = 0.6;
-const SWEEP_S = 30;
 /** Frames at full power before figures are taken from the simulated gas: about a second, for it to settle. */
 const SETTLE_FRAMES = 60;
 /** Seconds between readings of the simulated gas for those figures. */
@@ -157,9 +158,10 @@ export function createRuntime(
     const timeS = now / 1000;
 
     if (sweep !== 0 && firing) {
-      const alt = store.get().flight.altitudeKm + (sweep * dt * 100) / SWEEP_S;
-      if (alt >= 100 || alt <= 0) sweep = 0;
-      store.set({ flight: { altitudeKm: Math.min(100, Math.max(0, alt)) } });
+      const flight = store.get().flight;
+      const step = sweepStep(flight.altitudeKm, sweep, dt, altitudeRange(flight.world).max);
+      if (step.done) sweep = 0;
+      store.set({ flight: { altitudeKm: step.altitudeKm } });
     }
 
     const state = store.get();
@@ -512,6 +514,7 @@ export function createRuntime(
         exhaust: state.config.exhaust,
         energy: state.config.energy,
         propellant: state.config.propellant,
+        world: state.flight.world,
         stock: preset && modified ? simulate(preset.config, state.flight) : null,
         stockName: preset?.name ?? null,
         firing,
@@ -571,8 +574,9 @@ export function createRuntime(
       }
       // Start from the far end if the engine is off, or if it is already where it is headed.
       const alt = store.get().flight.altitudeKm;
-      if (direction === 1 && (alt >= 99.9 || !firing)) store.set({ flight: { altitudeKm: 0 } });
-      if (direction === -1 && (alt <= 0.1 || !firing)) store.set({ flight: { altitudeKm: 100 } });
+      const top = altitudeRange(store.get().flight.world).max;
+      if (direction === 1 && (alt >= top - 0.1 || !firing)) store.set({ flight: { altitudeKm: 0 } });
+      if (direction === -1 && (alt <= 0.1 || !firing)) store.set({ flight: { altitudeKm: top } });
       if (burnt >= 1) burnt = 0;
       firing = true;
       sweep = direction;

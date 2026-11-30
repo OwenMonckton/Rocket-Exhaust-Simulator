@@ -913,6 +913,14 @@ main {
   color: var(--dim);
 }
 
+/* The world menu sits in the altitude row's head, between the label and the reading. */
+#flight select.world {
+  width: auto;
+  margin: -4px auto -4px 8px;
+  padding: 3px 24px 3px 8px;
+  font-size: 14px;
+}
+
 /* A reading in words ("solids cannot throttle") drops under its label instead of breaking up. */
 #flight .row-head {
   flex-wrap: wrap;

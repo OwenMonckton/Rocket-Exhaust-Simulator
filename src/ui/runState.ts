@@ -3,6 +3,8 @@
 import { destroys } from '../physics/limits';
 import { isBeam } from '../physics/parts';
 import type { EnergyId, Failure, SimResult } from '../physics/types';
+import type { World } from '../physics/worlds';
+import { NEVER_STARTS } from '../sim/rebuild';
 import { STAND_GONE_KM } from './stand';
 
 /** A frame of a lit engine: what it read, and how far it had run up. */
@@ -25,7 +27,9 @@ export function nextLive(
   now: { result: SimResult; fire: number; firing: boolean; failure: Failure },
 ): LiveFrame | null {
   if (now.failure) {
-    if (!prev) return null;
+    // An engine that never started, or that the air or a lack of power stopped, has no moment of
+    // failure worth holding: its figures are nothing. The forecast as it stands says more.
+    if (!prev || NEVER_STARTS.includes(now.failure)) return null;
     return prev.held ? prev : { result: now.result, fire: prev.fire, held: true };
   }
   return now.firing ? { result: now.result, fire: now.fire, held: false } : null;
@@ -60,4 +64,24 @@ export function restoreLine(failure: Exclude<Failure, null>, altitudeKm: number,
 const OWN_SPACE = new Set(['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT', 'SUMMARY']);
 export function spaceFires(tag: string): boolean {
   return !OWN_SPACE.has(tag);
+}
+
+/** The log's line when the world changes: its name, and the pressure at its surface. */
+export function worldLine(w: World): string {
+  const bar = w.pressure(0) / 1e5;
+  const pressure = bar >= 10 ? `${bar.toFixed(0)} bar` : bar >= 0.1 ? `${bar.toFixed(2)} bar` : `${(bar * 1000).toFixed(1)} mbar`;
+  return `World: ${w.name}. ${pressure} at ${w.surfaceName === 'Sea level' ? 'sea level' : 'the surface'}.`;
+}
+
+/** The name of the efficiency pair: at this world's surface, and in vacuum. */
+export function pairLabel(w: World): string {
+  return `${w.surfaceName} / vacuum`;
+}
+
+/** The lines the log writes on the way up and down a world's air, each at the height it belongs to. */
+export function climbLines(w: World): { km: number; up: string; down: string }[] {
+  return [
+    { km: w.thinningKm, up: `Passing ${w.thinningKm} km. The air is thinning.`, down: `Below ${w.thinningKm} km.` },
+    { km: w.vacuumKm, up: 'Vacuum.', down: 'Back in the air.' },
+  ];
 }

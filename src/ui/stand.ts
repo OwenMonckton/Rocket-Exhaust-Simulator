@@ -1,4 +1,4 @@
-import { RANGES } from '../physics/engine';
+import { WORLDS, type World } from '../physics/worlds';
 import type { StageLayout } from '../sim/runtime';
 import { curvePosition } from './controls';
 
@@ -10,20 +10,15 @@ export function standShare(altitudeKm: number): number {
   return Math.min(1, Math.max(0, 1 - altitudeKm / STAND_GONE_KM));
 }
 
-/** The heights marked on the picture's altitude scale: the same as the altitude slider's. */
-export const ALTITUDE_MARKS = [
-  { at: 0, label: 'Sea level' },
-  { at: 10, label: '10 km' },
-  { at: 40, label: '40 km' },
-  { at: 86, label: 'Vacuum' },
-];
+/** The heights marked on the picture's altitude scale on Earth: the same as the altitude slider's. Each world has its own. */
+export const ALTITUDE_MARKS = WORLDS.earth.marks;
 
 /** The altitude slider's spread: nearly all the air is in the first tens of kilometres. */
 const ALTITUDE_CURVE = 2;
 
-/** Where an altitude sits on the picture's scale, between its foot (the ground) and its top. */
-export function altitudeY(km: number, top: number, bottom: number): number {
-  return bottom - curvePosition(km, RANGES.altitudeKm, ALTITUDE_CURVE) * (bottom - top);
+/** Where an altitude sits on the picture's scale, between its foot (the ground) and its top, on a world whose range ends at `maxKm`. */
+export function altitudeY(km: number, top: number, bottom: number, maxKm = WORLDS.earth.maxAltitudeKm): number {
+  return bottom - curvePosition(km, { min: 0, max: maxKm }, ALTITUDE_CURVE) * (bottom - top);
 }
 
 /** Room the scale leaves above it (the view switch) and below it (the zoom buttons), px. */
@@ -114,11 +109,11 @@ export function createStand(svg: SVGSVGElement, marks: HTMLElement, focus: (id: 
   scale.setAttribute('class', 'altscale');
   const rail = document.createElementNS(NS, 'path');
   rail.setAttribute('class', 'rail');
-  const tickLabels = ALTITUDE_MARKS.map((m) => {
+  // Every world has the same number of marks; what they say and where they sit follows the world.
+  const tickLabels = ALTITUDE_MARKS.map(() => {
     const t = document.createElementNS(NS, 'text');
     t.setAttribute('class', 'tick-label');
     t.setAttribute('text-anchor', 'end');
-    t.textContent = m.label;
     return t;
   });
   const marker = document.createElementNS(NS, 'g');
@@ -137,7 +132,9 @@ export function createStand(svg: SVGSVGElement, marks: HTMLElement, focus: (id: 
   let lastKey = '';
 
   return {
-    update(l: StageLayout, altitudeKm: number, ids: string[]) {
+    update(l: StageLayout, altitudeKm: number, ids: string[], world: World = WORLDS.earth) {
+      if (earth.style.fill !== world.ground) earth.style.fill = world.ground;
+      const maxKm = world.maxAltitudeKm;
       const w = svg.clientWidth;
       const h = svg.clientHeight;
       const share = standShare(altitudeKm);
@@ -192,17 +189,18 @@ export function createStand(svg: SVGSVGElement, marks: HTMLElement, focus: (id: 
         const x = w - 22;
         const top = SCALE_TOP;
         const foot = h - SCALE_FOOT;
-        const scaleKey = `${w},${h}`;
+        const scaleKey = `${w},${h},${world.id}`;
         if (scaleKey !== lastScale) {
           lastScale = scaleKey;
-          rail.setAttribute('d', `M${x} ${top}V${foot}` + ALTITUDE_MARKS.map((m) => `M${x - 5} ${altitudeY(m.at, top, foot).toFixed(1)}h10`).join(''));
-          ALTITUDE_MARKS.forEach((m, i) => {
+          rail.setAttribute('d', `M${x} ${top}V${foot}` + world.marks.map((m) => `M${x - 5} ${altitudeY(m.at, top, foot, maxKm).toFixed(1)}h10`).join(''));
+          world.marks.forEach((m, i) => {
+            tickLabels[i].textContent = m.label;
             tickLabels[i].setAttribute('x', String(x - 10));
-            tickLabels[i].setAttribute('y', (altitudeY(m.at, top, foot) + 4).toFixed(1));
+            tickLabels[i].setAttribute('y', (altitudeY(m.at, top, foot, maxKm) + 4).toFixed(1));
           });
         }
-        const y = altitudeY(altitudeKm, top, foot);
-        const text = altitudeKm >= 86 ? `${altitudeKm.toFixed(0)} km` : `${altitudeKm.toFixed(1)} km`;
+        const y = altitudeY(altitudeKm, top, foot, maxKm);
+        const text = altitudeKm >= world.vacuumKm ? `${altitudeKm.toFixed(0)} km` : `${altitudeKm.toFixed(1)} km`;
         if (reading.textContent !== text) reading.textContent = text;
         pointer.setAttribute('d', `M${x - 1} ${y.toFixed(1)}l-8 -5v10z`);
         reading.setAttribute('x', String(x - 16));
@@ -213,8 +211,8 @@ export function createStand(svg: SVGSVGElement, marks: HTMLElement, focus: (id: 
         tag.setAttribute('width', tw.toFixed(1));
         tag.setAttribute('height', '18');
         // The fixed marks give way where the reading stands over them.
-        ALTITUDE_MARKS.forEach((m, i) => {
-          tickLabels[i].style.opacity = Math.abs(altitudeY(m.at, top, foot) - y) < 14 ? '0' : '';
+        world.marks.forEach((m, i) => {
+          tickLabels[i].style.opacity = Math.abs(altitudeY(m.at, top, foot, maxKm) - y) < 14 ? '0' : '';
         });
       }
 

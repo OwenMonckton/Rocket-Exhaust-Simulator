@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { WORLDS, WORLD_IDS } from '../physics/worlds';
+import { sweepStep } from '../sim/stageRules';
+import { formatAltitude } from './controls';
+import { TIPS } from './copy';
+import { simulate } from '../physics/engine';
+import { getPreset } from '../physics/presets';
+import { partEffect } from './partEffect';
+import { climbLines, nextLive, pairLabel, worldLine } from './runState';
+import { altitudeY } from './stand';
+
+describe('the line the log writes for a world', () => {
+  it('names it and gives the pressure at its surface in a unit that suits', () => {
+    expect(worldLine(WORLDS.earth)).toBe('World: Earth. 1.01 bar at sea level.');
+    expect(worldLine(WORLDS.venus)).toBe('World: Venus. 93 bar at the surface.');
+    expect(worldLine(WORLDS.mars)).toBe('World: Mars. 7.0 mbar at the surface.');
+    expect(worldLine(WORLDS.titan)).toBe('World: Titan. 1.47 bar at the surface.');
+  });
+});
+
+describe('altitude on each world', () => {
+  it('says "vacuum" from the top of that world’s air', () => {
+    expect(formatAltitude(100)).toBe('100 km, vacuum');
+    expect(formatAltitude(86, {})).toBe('86 km, vacuum');
+    expect(formatAltitude(100, { world: 'titan' })).toBe('100.0 km');
+    expect(formatAltitude(450, { world: 'titan' })).toBe('450 km, vacuum');
+    expect(formatAltitude(80, { world: 'mars' })).toBe('80 km, vacuum');
+    expect(formatAltitude(85, { world: 'venus' })).toBe('85.0 km');
+  });
+
+  it('spreads the picture’s scale over that world’s range', () => {
+    expect(altitudeY(100, 72, 472)).toBe(72);
+    expect(altitudeY(500, 72, 472, 500)).toBe(72);
+    expect(altitudeY(0, 72, 472, 500)).toBe(472);
+    expect(altitudeY(125, 72, 472, 500)).toBeCloseTo(272, 9);
+    // Every world has four marks, which the scale and the slider both lay out.
+    for (const id of WORLD_IDS) expect(WORLDS[id].marks, id).toHaveLength(4);
+  });
+
+  it('sweeps the whole of a world’s range in the same time, and stops at its ends', () => {
+    // A hundredth of the sweep's time moves a hundredth of the range.
+    expect(sweepStep(0, 1, 0.3, 100)).toEqual({ altitudeKm: 1, done: false });
+    expect(sweepStep(0, 1, 0.3, 500)).toEqual({ altitudeKm: 5, done: false });
+    expect(sweepStep(499, 1, 0.3, 500)).toEqual({ altitudeKm: 500, done: true });
+    expect(sweepStep(2, -1, 0.3, 500)).toEqual({ altitudeKm: 0, done: true });
+    expect(sweepStep(50, -1, 0.3, 100)).toEqual({ altitudeKm: 49, done: false });
+  });
+});
+
+describe('words that follow the world', () => {
+  it('names the efficiency pair after that world’s surface', () => {
+    expect(pairLabel(WORLDS.earth)).toBe('Sea level / vacuum');
+    expect(pairLabel(WORLDS.mars)).toBe('Surface / vacuum');
+  });
+
+  it('writes the climb’s log lines at heights that suit the world', () => {
+    expect(climbLines(WORLDS.earth)).toEqual([
+      { km: 10, up: 'Passing 10 km. The air is thinning.', down: 'Below 10 km.' },
+      { km: 86, up: 'Vacuum.', down: 'Back in the air.' },
+    ]);
+    expect(climbLines(WORLDS.titan)).toEqual([
+      { km: 50, up: 'Passing 50 km. The air is thinning.', down: 'Below 50 km.' },
+      { km: 450, up: 'Vacuum.', down: 'Back in the air.' },
+    ]);
+  });
+
+  it('has a tip for the picker, and none that still speaks only of Earth', () => {
+    expect(TIPS.world.length).toBeGreaterThan(30);
+    expect(TIPS.altitudeKm).not.toMatch(/86 km/);
+    expect(TIPS.exitDia).not.toMatch(/sea level/);
+  });
+});
+
+describe('an engine the air will not let start', () => {
+  const merlin = getPreset('merlin-1d')!.config;
+  const venus = { altitudeKm: 0, throttle: 1, world: 'venus' as const };
+  const blocked = simulate(merlin, venus);
+  const running = simulate(merlin, { altitudeKm: 0, throttle: 1 });
+
+  it('holds no "moment of failure": nothing ran, so the readings are the forecast as it stands', () => {
+    expect(blocked.failure).toBe('backpressure');
+    const live = nextLive(null, { result: running, fire: 1, firing: true, failure: null });
+    expect(nextLive(live, { result: blocked, fire: 0, firing: false, failure: 'backpressure' })).toBeNull();
+    expect(nextLive(live, { result: blocked, fire: 0, firing: false, failure: 'noVacuum' })).toBeNull();
+    expect(nextLive(live, { result: blocked, fire: 0, firing: false, failure: 'underpowered' })).toBeNull();
+    // A failure that broke a running engine is still held.
+    expect(nextLive(live, { result: running, fire: 0, firing: false, failure: 'burst' })).toMatchObject({ held: true });
+  });
+
+  it('says nothing under the parts about gas that is not flowing', () => {
+    for (const id of ['energy', 'exhaust', 'fuel', 'oxidiser']) expect(partEffect(id, { config: merlin, flight: venus }, blocked), id).toBe('');
+  });
+});

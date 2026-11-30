@@ -1,8 +1,9 @@
-import { RANGES, rangesFor } from '../physics/engine';
+import { RANGES, altitudeRange, rangesFor } from '../physics/engine';
+import { WORLDS, WORLD_IDS, worldOf } from '../physics/worlds';
 import { mixRange } from '../physics/gasSource';
 import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isElectric, propellantsFor } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
-import type { EngineConfig, EnergyId, ExhaustId, PropellantId } from '../physics/types';
+import type { EngineConfig, EnergyId, ExhaustId, FlightState, PropellantId, WorldId } from '../physics/types';
 import { FUELS, FUEL_IDS, NO_OXIDISER, OXIDISERS, OXIDISER_IDS, type Ingredient } from '../physics/chem/ingredients';
 import { simulate } from '../physics/engine';
 import type { AppState, Store } from '../state/store';
@@ -35,8 +36,8 @@ interface SliderSpec {
    * travel. Altitude uses it: nearly all the air is in the first tens of its hundred kilometres.
    */
   curve?: number;
-  /** Marks under the track, each at a value of the setting */
-  ticks?: { at: number; label: string }[];
+  /** Marks under the track, each at a value of the setting; they may change with the engine or where it is */
+  ticks?(s: AppState): { at: number; label: string }[];
 }
 
 /** How far along its track (0 to 1) a curved slider sits at a value. */
@@ -132,9 +133,9 @@ export function withRatio(dia: number, throatDia: number): string {
   return `${formatLength(dia)}, ratio ${((dia / throatDia) ** 2).toFixed(1)}`;
 }
 
-/** The altitude, saying so where it is vacuum. */
-export function formatAltitude(km: number): string {
-  return km >= 86 ? `${km.toFixed(0)} km, vacuum` : `${km.toFixed(1)} km`;
+/** The altitude, saying so where it is above the air of the world the flight is on. */
+export function formatAltitude(km: number, flight: Pick<FlightState, 'world'> = {}): string {
+  return km >= worldOf(flight).vacuumKm ? `${km.toFixed(0)} km, vacuum` : `${km.toFixed(1)} km`;
 }
 
 /** Electrical power, in watts below a kilowatt. */
@@ -436,17 +437,12 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           id: 'altitudeKm',
           label: 'Altitude',
           tip: TIPS.altitudeKm,
-          range: () => RANGES.altitudeKm,
+          range: (s) => altitudeRange(s.flight.world),
           get: (s) => s.flight.altitudeKm,
           set: (v) => store.set({ flight: { altitudeKm: Math.round(v * 10) / 10 } }),
-          format: formatAltitude,
+          format: (v, s) => formatAltitude(v, s.flight),
           curve: 2,
-          ticks: [
-            { at: 0, label: 'Sea level' },
-            { at: 10, label: '10 km' },
-            { at: 40, label: '40 km' },
-            { at: 86, label: 'Vacuum' },
-          ],
+          ticks: (s) => worldOf(s.flight).marks,
         },
         {
           id: 'throttle',
@@ -555,14 +551,46 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
       input.step = '1';
       row.append(head, input);
       if (spec.ticks && spec.curve) {
+        const curve = spec.curve;
+        const ticks = spec.ticks;
         const marks = el('span', 'ticks');
         marks.setAttribute('aria-hidden', 'true');
-        for (const t of spec.ticks) {
-          const mark = el('span', 'tick', t.label);
-          mark.style.setProperty('--at', String(curvePosition(t.at, spec.range(store.get()), spec.curve)));
-          marks.append(mark);
-        }
         row.append(marks);
+        // Redrawn only when the marks or the range they sit on change (a different world).
+        let drawn = '';
+        syncers.push((s) => {
+          const list = ticks(s);
+          const range = spec.range(s);
+          const key = `${range.max}|${list.map((t) => `${t.at}:${t.label}`).join('|')}`;
+          if (key === drawn) return;
+          drawn = key;
+          marks.replaceChildren(
+            ...list.map((t) => {
+              const mark = el('span', 'tick', t.label);
+              mark.style.setProperty('--at', String(curvePosition(t.at, range, curve)));
+              return mark;
+            }),
+          );
+        });
+      }
+      // The world the engine is on is picked beside the altitude it gives meaning to.
+      if (spec.id === 'altitudeKm') {
+        const world = el('select', 'world');
+        world.id = 'world';
+        world.title = TIPS.world;
+        world.setAttribute('aria-label', 'World');
+        for (const id of WORLD_IDS) {
+          const opt = el('option', undefined, WORLDS[id].name);
+          opt.value = id;
+          opt.title = WORLDS[id].tip;
+          world.append(opt);
+        }
+        world.addEventListener('change', () => store.set({ flight: { world: world.value as WorldId } }));
+        name.after(world);
+        syncers.push((s) => {
+          const id = worldOf(s.flight).id;
+          if (world.value !== id) world.value = id;
+        });
       }
       box.append(row);
 
