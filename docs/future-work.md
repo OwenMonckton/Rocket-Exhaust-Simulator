@@ -1787,9 +1787,8 @@ owner asked for it to be worked through. Each item is struck off here when it is
    625 tonnes on Titan, 95 on Venus), from each world's surface gravity (Venus 8.87, Mars 3.71,
    Titan 1.352 m/s2). On Earth it still reads "86 tonnes of push". Efficiency (Isp) stays in
    seconds against Earth's gravity everywhere, as it is defined.
-3. **Wall stress that allows for the outside pressure.** On Venus the chamber wall only has to
-   hold the difference between inside and outside, so a real engine could run harder there than
-   the gauge allows. Earth's pinned figures must not move.
+3. ~~**Wall stress that allows for the outside pressure.**~~ Done 30 November 2026: see "Wall
+   stress on other worlds".
 4. ~~**Picker cards that follow the world.**~~ Done 30 November 2026. A card for an engine made
    for the ground gives its thrust and efficiency at the surface of the world you are on, or "Will
    not start at the surface" where the air there holds it back. An engine made for space reads
@@ -1953,3 +1952,29 @@ checked to hold them in a status region.
   lands at the throat.
 - They are drawings of where the parts are, at no particular scale, as the reactor's core is.
   An aerospike's picture is drawn separately and shows neither. (`src/render/heaterShape.ts`.)
+
+## Wall stress on other worlds (30 November 2026)
+
+The chamber wall only has to hold the difference between the pressure inside and the pressure of
+the air outside. The wall-stress gauge counted the inside alone. Off Earth it now counts the
+difference.
+
+- **Venus is where it matters.** Its surface air is at 93 bar. A stock Raptor 2 (300 bar inside)
+  reads 60% wall stress there against 87% on Earth: nearly a third of the load is taken off.
+- **An engine that holds at Venus's surface can burst as it climbs.** The help falls away as the
+  air thins. A Raptor with its wall thinned until the gauge reads 120% on Earth holds on Venus's
+  surface at 83%, and bursts on the way up; by 120 km it reads the full 120%.
+- **Titan** (1.5 bar) takes 1.5 bar off: under 2% for a Merlin. **Mars** takes off next to
+  nothing.
+- **Earth is exactly as it was**, at every altitude: the outside pressure is still left out
+  there. Earth's air is one bar at most, about 1% of a typical chamber's pressure, and every
+  example's wall was sized without it. So on Earth the gauge reads up to about 1% high at the
+  ground, as it always has, and the examples' pinned figures did not move. The price is that
+  Earth and the other worlds are not treated quite alike.
+- **The examples' walls are still sized on Earth**, so a stock engine reads lower on Venus than
+  its maker meant; nothing re-sizes a wall for the world it is on.
+- **A beam thruster's gauges are untouched.** It has no chamber wall and only runs in a vacuum.
+- The gauge's tooltip says the air outside helps on another world.
+
+One test's time limit was raised from 5 to 30 seconds (the aerospike sweep over every example).
+It takes a second alone, but ran past five beside the rest of the suite on a loaded machine.

@@ -112,7 +112,9 @@ describe('aerospike', () => {
         }
       }
     }
-  });
+    // A second alone, but it sweeps every example, and beside the rest of the suite on a busy
+    // machine it has run past the usual five.
+  }, 30000);
   it('loses nothing at sea level by having a spike far too big for it', () => {
     // The air decides how far the gas expands, so past a point a bigger spike changes nothing.
     const spike = { ...base, exhaust: 'aerospike' as const };

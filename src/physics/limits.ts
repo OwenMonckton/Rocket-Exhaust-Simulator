@@ -14,17 +14,23 @@ function heatSources(cfg: EngineConfig, pcBar: number, tc: number): { throat: nu
   return { throat, core };
 }
 
-/** Each limit is a fraction of its allowable: 1 or more means the engine fails. */
-export function computeLimits(cfg: EngineConfig, pcBar: number, tc: number): Limits {
-  const structural = (pcBar * cfg.chamberDia) / (2 * cfg.wall) / SIGMA_ALLOW_BAR;
+/**
+ * Each limit is a fraction of its allowable: 1 or more means the engine fails.
+ *
+ * `outsideBar` is the pressure of the air round the engine that is counted as helping the wall:
+ * the wall only has to hold the difference between inside and outside. The caller gives it on
+ * other worlds and leaves it out on Earth (engine.ts says why).
+ */
+export function computeLimits(cfg: EngineConfig, pcBar: number, tc: number, outsideBar = 0): Limits {
+  const structural = (Math.max(0, pcBar - outsideBar) * cfg.chamberDia) / (2 * cfg.wall) / SIGMA_ALLOW_BAR;
   const heat = heatSources(cfg, pcBar, tc);
   const refDia = ENERGY_SOURCES[cfg.energy].instabilityRefDia;
   const instability = Math.pow(cfg.chamberDia / refDia, 1.5) * (0.9 + (0.1 * pcBar) / 70);
   return { structural, heating: Math.max(heat.throat, heat.core), instability };
 }
 
-export function failureFor(cfg: EngineConfig, pcBar: number, tc: number): Failure {
-  const l = computeLimits(cfg, pcBar, tc);
+export function failureFor(cfg: EngineConfig, pcBar: number, tc: number, outsideBar = 0): Failure {
+  const l = computeLimits(cfg, pcBar, tc, outsideBar);
   if (l.structural >= 1) return 'burst';
   if (l.heating >= 1) {
     const heat = heatSources(cfg, pcBar, tc);

@@ -296,7 +296,12 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
 
   const lStar = ((Math.PI / 4) * cfg.chamberDia ** 2 * cfg.chamberLen) / at;
 
-  const limits = computeLimits(cfg, pcBar, gas.tc);
+  // The air outside presses in on the chamber wall, which then only has to hold the difference.
+  // That is counted on other worlds: Venus's 93 bar takes a third of the load off a Raptor's wall.
+  // On Earth it is left out, as it always was. Earth's air is one bar at most, about 1% of a
+  // typical chamber's pressure, and every example's wall was sized without it.
+  const outsideBar = flight.world ? worldOf(flight).pressure(flight.altitudeKm * 1000) / 1e5 : 0;
+  const limits = computeLimits(cfg, pcBar, gas.tc, outsideBar);
   const shudder = Math.min(1, Math.max(0, (limits.instability - 0.7) / 0.3));
   const span = prop.ofMax - prop.ofMin;
   const rough =
@@ -467,7 +472,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     rough,
     shudder,
     limits,
-    failure: gasSource.failure ?? (blocked ? 'backpressure' : failureFor(cfg, pcBar, gas.tc)),
+    failure: gasSource.failure ?? (blocked ? 'backpressure' : failureFor(cfg, pcBar, gas.tc, outsideBar)),
     exhaust: gasSource.exhaust,
     notes: gasSource.notes,
     calculated: gasSource.calculated,

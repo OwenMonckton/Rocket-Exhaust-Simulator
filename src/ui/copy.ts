@@ -459,7 +459,7 @@ export function failureCopy(failure: Exclude<Failure, null>, energy: EnergyId): 
 }
 
 export const LIMIT_COPY = {
-  structural: { label: 'Wall stress', tip: 'How close the chamber walls are to bursting from the pressure inside.' },
+  structural: { label: 'Wall stress', tip: 'How close the chamber walls are to bursting from the pressure inside. On another world the air outside presses back and takes some of that load: a great deal on Venus, so an engine that holds at the surface there can burst as it climbs.' },
   heating: { label: 'Heat load', tip: 'How close the hottest part is to melting: the throat, or the reactor core in a nuclear thermal engine. Throat heat rises with chamber pressure and with smaller throats.' },
   instability: { label: 'Instability', tip: 'How close the chamber is to shaking itself apart. Rises with chamber width.' },
 };
