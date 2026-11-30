@@ -1,4 +1,4 @@
-import { RANGES, sanitize, sanitizeFlight } from '../physics/engine';
+import { RANGES, altitudeRange, sanitize, sanitizeFlight } from '../physics/engine';
 import { ENERGY_SOURCES, isBeam, isEnergyId } from '../physics/parts';
 import { getPreset } from '../physics/presets';
 import { starterEngine, withEnergy, withExhaust, withPair, withPropellant } from '../physics/reshape';
@@ -37,10 +37,10 @@ export function isModified(cfg: EngineConfig): boolean {
 
 /**
  * Where an engine just picked stands: a beam thruster only runs in a vacuum, so picking one takes
- * it to the top of the altitude range. Every other engine stays where the last one was.
+ * it to the top of its world's altitude range. Every other engine stays where the last one was.
  */
 export function flightFor(config: EngineConfig, flight: FlightState): FlightState {
-  return isBeam(config.energy) ? { ...flight, altitudeKm: RANGES.altitudeKm.max } : flight;
+  return isBeam(config.energy) ? { ...flight, altitudeKm: altitudeRange(flight.world).max } : flight;
 }
 
 export function defaultState(): AppState {
@@ -88,7 +88,12 @@ export function createStore(initial: AppState): Store {
         if (propellant && propellant !== config.propellant) config = withPropellant(config, propellant);
         config = sanitize({ ...config, ...rest });
       }
-      const flight = patch.flight ? sanitizeFlight({ ...state.flight, ...patch.flight }) : state.flight;
+      let flight = patch.flight ? sanitizeFlight({ ...state.flight, ...patch.flight }) : state.flight;
+      // Arriving on a different world, the engine stands on its surface (or, a beam thruster, at
+      // the top of its air): the height it was at on the last world means nothing here.
+      if (patch.flight && 'world' in patch.flight && flight.world !== state.flight.world) {
+        flight = flightFor(config, sanitizeFlight({ ...flight, altitudeKm: 0 }));
+      }
       state = { config, flight };
       emit();
     },

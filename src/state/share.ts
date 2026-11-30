@@ -10,7 +10,7 @@ export interface AppState {
   flight: FlightState;
 }
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 
 /** The plug a link made before plugs existed is given. */
 const DEFAULT_PLUG = RANGES.plugShare.fallback;
@@ -19,7 +19,7 @@ const DEFAULT_PLUG = RANGES.plugShare.fallback;
 const DEFAULT_ELECTRIC = [RANGES.powerKW.fallback, RANGES.voltage.fallback];
 
 /** How many entries a link of each version that names its exhaust freely carries. */
-const LENGTHS: Record<string, number> = { v4: 22, v5: 23, v6: 25 };
+const LENGTHS: Record<string, number> = { v4: 22, v5: 23, v6: 25, v7: 26 };
 
 /** What the propellant names in links made before engines had separate parts are called now. */
 const OLD_PROPELLANTS: Record<string, PropellantId> = { nuclear: 'ntr-hydrogen' };
@@ -62,6 +62,8 @@ export function encodeState(s: AppState): string {
     c.plugShare,
     c.powerKW,
     c.voltage,
+    // The world it is on comes last, by name, so that it is the one entry after the numbers.
+    s.flight.world ?? 'earth',
   ];
   return `${VERSION}.${toBase64Url(JSON.stringify(packed))}`;
 }
@@ -82,9 +84,10 @@ function unpack(
   // exhaust any of them does not know opens as a bell rather than refusing the link.
   if (version in LENGTHS) {
     if (a.length !== LENGTHS[version]) return null;
-    const [, energy, exhaust, propellant, fuel, oxidiser, ...n] = a;
+    // v7 adds the world at the very end; it is read where the link is opened, not here.
+    const [, energy, exhaust, propellant, fuel, oxidiser, ...n] = version === 'v7' ? a.slice(0, 25) : a;
     if (!isEnergyId(energy) || typeof exhaust !== 'string' || !isPropellantId(propellant) || !allNumbers(n)) return null;
-    const numbers = version === 'v6' ? n : version === 'v5' ? [...n, ...DEFAULT_ELECTRIC] : [...n, DEFAULT_PLUG, ...DEFAULT_ELECTRIC];
+    const numbers = version === 'v6' || version === 'v7' ? n : version === 'v5' ? [...n, ...DEFAULT_ELECTRIC] : [...n, DEFAULT_PLUG, ...DEFAULT_ELECTRIC];
     return { parts: { energy, exhaust: isExhaustId(exhaust) ? exhaust : 'bell', propellant }, fuel, oxidiser, n: numbers };
   }
   // v3 adds the fuel and oxidiser after the propellant. An unknown one is not a reason to refuse
@@ -158,7 +161,9 @@ export function decodeState(hash: string): AppState | null {
       powerKW: n[17],
       voltage: n[18],
     });
-    return { config, flight: sanitizeFlight({ altitudeKm: n[9], throttle: n[10] }) };
+    // Only a v7 link names a world. One it names that this build does not know opens on Earth.
+    const world = text.slice(0, dot) === 'v7' ? (a[25] as FlightState['world']) : undefined;
+    return { config, flight: sanitizeFlight({ altitudeKm: n[9], throttle: n[10], world }) };
   } catch {
     return null;
   }

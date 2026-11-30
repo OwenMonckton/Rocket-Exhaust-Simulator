@@ -3,7 +3,8 @@ import { sanitize, simulate } from '../physics/engine';
 import { starterEngine, withEnergy } from '../physics/reshape';
 import type { EngineConfig } from '../physics/types';
 import type { StageLayout } from '../sim/runtime';
-import { movedToVacuum, rumbleShare, simulationOffered, skyOnly } from '../sim/stageRules';
+import { movedToVacuum, rumbleShare, simulationOffered, skyOnly, vacuumLine } from '../sim/stageRules';
+import { WORLDS } from '../physics/worlds';
 import { silhouettePath } from '../ui/picker';
 import { calloutsFor } from '../ui/stand';
 import { BEAM_BODY_LENGTH, beamAcross, beamAlpha, beamColour, beamShape } from './beamView';
@@ -123,6 +124,13 @@ describe('the note that a thruster was taken to space', () => {
     expect(movedToVacuum({ beam: true, altitude: 99.5 }, { beam: true, altitude: 100 })).toBe(false);
     expect(movedToVacuum({ beam: false, altitude: 0 }, { beam: false, altitude: 100 })).toBe(false);
     expect(movedToVacuum({ beam: true, altitude: 0 }, { beam: true, altitude: 50 })).toBe(false);
+    // On another world the top of the range and the top of the air are that world's.
+    expect(movedToVacuum({ beam: false, altitude: 200 }, { beam: true, altitude: 500 }, WORLDS.titan)).toBe(true);
+    expect(movedToVacuum({ beam: true, altitude: 460 }, { beam: true, altitude: 500 }, WORLDS.titan)).toBe(false);
+    expect(movedToVacuum({ beam: false, altitude: 90 }, { beam: true, altitude: 120 }, WORLDS.venus)).toBe(true);
+    expect(movedToVacuum({ beam: false, altitude: 0 }, { beam: true, altitude: 100 }, WORLDS.titan)).toBe(false);
+    expect(vacuumLine(WORLDS.earth)).toBe('Altitude set to 100 km: this thruster only runs in a vacuum.');
+    expect(vacuumLine(WORLDS.titan)).toBe('Altitude set to 500 km: this thruster only runs in a vacuum.');
   });
 });
 

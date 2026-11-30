@@ -20,7 +20,8 @@ const kilowatts = (w: number) => (w < 1000 ? `${Math.round(w)} W` : w < 10000 ? 
  * Empty where no figure would be real.
  */
 export function partEffect(id: string, s: PartState, r: SimResult): string {
-  if (!showsFigures(r)) return '';
+  // Nothing to say about gas that is not flowing: the air outside is holding it in.
+  if (!showsFigures(r) || r.failure === 'backpressure') return '';
   const kind = ENERGY_SOURCES[s.config.energy].kind;
   switch (id) {
     case 'energy':

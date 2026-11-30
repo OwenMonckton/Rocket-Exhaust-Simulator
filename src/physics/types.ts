@@ -142,10 +142,15 @@ export interface EngineConfig {
   voltage: number;
 }
 
+/** The worlds an engine can be fired on: those with a surface and air thick enough to matter. */
+export type WorldId = 'earth' | 'venus' | 'mars' | 'titan';
+
 export interface FlightState {
   altitudeKm: number;
   /** 0.4–1 */
   throttle: number;
+  /** The world the engine is on. Left out, Earth. */
+  world?: WorldId;
 }
 
 /**
@@ -170,7 +175,9 @@ export type Failure =
   /** A gridded ion thruster asked for more current than its grids can pass */
   | 'gridOverload'
   /** A Hall thruster whose channel cannot shed its waste heat */
-  | 'channelOverheat';
+  | 'channelOverheat'
+  /** The outside air presses back too hard for the chamber to push its gas out through the throat */
+  | 'backpressure';
 
 export interface Limits {
   structural: number;

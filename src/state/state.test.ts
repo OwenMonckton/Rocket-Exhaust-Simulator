@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANGES, sanitize, simulate } from '../physics/engine';
+import { RANGES, altitudeRange, sanitize, sanitizeFlight, simulate } from '../physics/engine';
 import { PRESETS, getPreset } from '../physics/presets';
 import { decodeState, encodeState } from './share';
 import { starterEngine } from '../physics/reshape';
@@ -48,9 +48,9 @@ describe('share links', () => {
   });
   it('writes links that carry the three parts', () => {
     const text = encodeState({ config: getPreset('nerva')!.config, flight: { altitudeKm: 100, throttle: 1 } });
-    expect(text.startsWith('v6.')).toBe(true);
+    expect(text.startsWith('v7.')).toBe(true);
     const packed = JSON.parse(atob(text.slice(3).replace(/-/g, '+').replace(/_/g, '/')));
-    expect(packed).toHaveLength(25);
+    expect(packed).toHaveLength(26);
     expect(packed.slice(0, 4)).toEqual(['nerva', 'reactor', 'bell', 'ntr-hydrogen']);
     expect(packed.slice(4, 6)).toEqual([getPreset('nerva')!.config.fuel, getPreset('nerva')!.config.oxidiser]);
   });
@@ -136,7 +136,7 @@ describe('share links', () => {
     const cfg = sanitize({ ...starterEngine(), chamberPressureBar: 137 });
     const packed = JSON.parse(atob(encodeState({ config: cfg, flight: { altitudeKm: 0, throttle: 1 } }).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     packed[2] = 'expansion-deflection';
-    const link = 'v6.' + btoa(JSON.stringify(packed)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const link = 'v7.' + btoa(JSON.stringify(packed)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const opened = decodeState(link)!.config;
     expect(opened.exhaust).toBe('bell');
     expect(opened.chamberPressureBar).toBe(137);
@@ -316,13 +316,14 @@ describe('power and voltage in links (electric thrusters, task 1)', () => {
   it('opens a v5 link with the usual power and voltage', () => {
     const config = sanitize({ ...starterEngine(), chamberPressureBar: 137, powerKW: 4.2, voltage: 650 });
     const v5 = 'v5.' + b64(unpacked(encodeState({ config, flight })).slice(0, 23));
+    expect(unpacked(encodeState({ config, flight }))).toHaveLength(26);
     expect(decodeState(v5)!.config).toEqual({ ...config, powerKW: 2, voltage: 300 });
   });
 
   it('refuses a v6 link whose power is not a number, and one of v5 length', () => {
     const packed = unpacked(encodeState({ config: starterEngine(), flight }));
-    expect(decodeState('v6.' + b64(packed))).not.toBeNull();
-    const bad = [...packed];
+    expect(decodeState('v6.' + b64(packed.slice(0, 25)))).not.toBeNull();
+    const bad = packed.slice(0, 25);
     bad[23] = 'lots';
     expect(decodeState('v6.' + b64(bad))).toBeNull();
     expect(decodeState('v6.' + b64(packed.slice(0, 23)))).toBeNull();
@@ -390,5 +391,66 @@ describe('an electric example that has been changed (final review)', () => {
     const nstar = getPreset('nstar')!.config;
     expect(isModified(sanitize({ ...nstar, voltage: 2000 }))).toBe(true);
     for (const p of PRESETS) expect(isModified(p.config), p.id).toBe(false);
+  });
+});
+
+describe('the world in the flight state and in links (other worlds, task 2)', () => {
+  const b64 = (a: unknown[]) => btoa(JSON.stringify(a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unpacked = (text: string) => JSON.parse(atob(text.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as unknown[];
+  const config = starterEngine();
+
+  it('keeps Earth as the world that needs no naming, and gives each world its own altitude range', () => {
+    expect(sanitizeFlight({ altitudeKm: 12, throttle: 1 })).toEqual({ altitudeKm: 12, throttle: 1 });
+    expect(sanitizeFlight({ altitudeKm: 12, throttle: 1, world: 'earth' })).toEqual({ altitudeKm: 12, throttle: 1 });
+    expect(sanitizeFlight({ altitudeKm: 12, throttle: 1, world: 'pluto' as never })).toEqual({ altitudeKm: 12, throttle: 1 });
+    expect(sanitizeFlight({ altitudeKm: 400, throttle: 1, world: 'titan' })).toEqual({ altitudeKm: 400, throttle: 1, world: 'titan' });
+    // A height that is fine on Titan is brought down to the top of Earth's range, or Venus's.
+    expect(sanitizeFlight({ altitudeKm: 400, throttle: 1 }).altitudeKm).toBe(100);
+    expect(sanitizeFlight({ altitudeKm: 400, throttle: 1, world: 'venus' }).altitudeKm).toBe(120);
+    expect(sanitizeFlight({ altitudeKm: NaN, throttle: 1, world: 'mars' }).altitudeKm).toBe(0);
+    expect(altitudeRange()).toEqual(RANGES.altitudeKm);
+    expect(altitudeRange('titan')).toEqual({ min: 0, max: 500, fallback: 0 });
+  });
+
+  it('round-trips a world in a v7 link', () => {
+    const s = { config, flight: { altitudeKm: 400, throttle: 0.8, world: 'titan' as const } };
+    const link = encodeState(s);
+    expect(link.startsWith('v7.')).toBe(true);
+    expect(unpacked(link).at(-1)).toBe('titan');
+    expect(decodeState(link)).toEqual(s);
+    expect(unpacked(encodeState({ config, flight: { altitudeKm: 0, throttle: 1 } })).at(-1)).toBe('earth');
+  });
+
+  it('opens a v6 link, and a v7 link naming a world it does not know, on Earth', () => {
+    const packed = unpacked(encodeState({ config, flight: { altitudeKm: 30, throttle: 1, world: 'mars' } }));
+    expect(decodeState('v6.' + b64(packed.slice(0, 25)))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
+    const odd = [...packed];
+    odd[25] = 'pluto';
+    expect(decodeState('v7.' + b64(odd))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
+    odd[25] = 7;
+    expect(decodeState('v7.' + b64(odd))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
+    expect(decodeState('v7.' + b64(packed.slice(0, 25)))).toBeNull();
+  });
+
+  it('puts the engine at the surface of a world just picked, or at the top of its range for a beam thruster', () => {
+    const store = createStore(defaultState());
+    store.set({ flight: { altitudeKm: 40, throttle: 0.7 } });
+    store.set({ flight: { world: 'titan' } });
+    expect(store.get().flight).toEqual({ altitudeKm: 0, throttle: 0.7, world: 'titan' });
+    store.set({ flight: { altitudeKm: 300 } });
+    expect(store.get().flight.world).toBe('titan');
+    store.set({ config: { chamberPressureBar: 120 } });
+    expect(store.get().flight).toEqual({ altitudeKm: 300, throttle: 0.7, world: 'titan' });
+    // Picking the world it is already on changes nothing.
+    store.set({ flight: { world: 'titan' } });
+    expect(store.get().flight.altitudeKm).toBe(300);
+    store.loadPreset('rs-25');
+    expect(store.get().flight.world).toBe('titan');
+    store.setEnergy('ion');
+    expect(store.get().flight).toMatchObject({ altitudeKm: 500, world: 'titan' });
+    store.set({ flight: { world: 'venus' } });
+    expect(store.get().flight).toMatchObject({ altitudeKm: 120, world: 'venus' });
+    store.set({ flight: { world: 'earth' } });
+    expect(store.get().flight).toEqual({ altitudeKm: 100, throttle: 0.7 });
   });
 });

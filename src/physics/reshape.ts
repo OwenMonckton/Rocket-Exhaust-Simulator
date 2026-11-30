@@ -215,7 +215,9 @@ function settled(next: EngineConfig, heatBefore: number): EngineConfig {
   // propellant that takes more to boil than the last one did would leave an engine that will not
   // start, so the power is raised, a twentieth at a time, to the least that starts it.
   if (isElectric(next.energy)) {
-    const flight = { altitudeKm: 0, throttle: 1 };
+    // Judged in vacuum: at sea level the air holds back an engine of a bar or two whatever its
+    // power, which would hide whether the power is enough.
+    const flight = { altitudeKm: 100, throttle: 1 };
     if (simulate(next, flight).failure !== 'underpowered') return next;
     for (let kW = next.powerKW * 1.05; kW <= RANGES.powerKW.max; kW *= 1.05) {
       const raised = sanitize({ ...next, powerKW: Number(kW.toPrecision(3)) });

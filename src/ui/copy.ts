@@ -8,7 +8,7 @@ export const TIPS = {
   chamberDia: 'Width of the combustion chamber. Wider chambers strain the walls more and are prone to instability.',
   chamberLen: 'Length of the combustion chamber. Too short and the propellant leaves before it finishes burning.',
   throatDia: 'The narrowest point. A wider throat lets more propellant through, which means more thrust.',
-  exitDia: 'Width of the nozzle exit. Bigger suits thin air and vacuum; smaller suits sea level.',
+  exitDia: 'Width of the nozzle exit. Bigger suits thin air and vacuum; smaller suits thick air near the ground.',
   nozzleLenPct: 'How long the bell is. Longer bells point the exhaust straighter for slightly better efficiency.',
   coneAngleDeg: "How steeply the cone's wall opens out. A wide cone is short and light, but the jet leaves it spread sideways, which wastes thrust. A narrow cone points the jet straighter, but it has to be longer and heavier.",
   innerExitDia: 'Width of the nozzle at the kink, where the short inner bell opens into the outer one. Near the ground only the inner bell works, so size it for the ground: the closer it is to the right size there, the less thrust is wasted low down.',
@@ -25,7 +25,8 @@ export const TIPS = {
   mixtureRatio: 'Kilograms of oxidiser burned per kilogram of fuel. Lower is fuel-rich, higher is oxidiser-rich.',
   noMixture: 'There is no oxidiser, so there is nothing to mix the fuel with and no ratio to set. Pick an oxidiser to set one.',
   deploy: 'Slide the nozzle extension into place, or stow it. The longer nozzle is far more efficient in vacuum.',
-  altitudeKm: 'How high the engine is. The air thins out as you climb, and is effectively gone by 86 km.',
+  altitudeKm: 'How high the engine is. The air thins out as you climb, and each world\u2019s runs out at a different height.',
+  world: 'The world the engine is on. Each has its own air: how hard it presses at the surface, and how high it reaches. Changing world keeps the engine and puts it on the surface.',
   throttle: 'Run the engine below full power by lowering chamber pressure.',
   ascent: 'Fire the engine and climb from the ground to space over about 30 seconds.',
   descent: 'Fire the engine and come down from space to the ground over about 30 seconds.',
@@ -161,7 +162,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   noVacuum: {
     title: 'Needs a vacuum',
-    text: 'This thruster makes a thin glow of charged gas and throws it out with a voltage, and that only works in a vacuum: in air the voltage simply arcs across. The thruster is unharmed. Take it above about 80 km and switch it on again. Real ones need an even harder vacuum than that. Switching on with nothing changed goes back to the last setup that ran.',
+    text: 'This thruster makes a thin glow of charged gas and throws it out with a voltage, and that only works in a vacuum: in air the voltage simply arcs across. The thruster is unharmed. Take it up until the altitude reads vacuum and switch it on again. Real ones need an even harder vacuum than that.',
   },
   gridOverload: {
     title: 'Grids overloaded',
@@ -170,6 +171,10 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   channelOverheat: {
     title: 'Channel overheated',
     text: 'The power that does not become thrust ends up heating the channel walls, and this was more than they can shed: the thruster tripped off. It is unharmed. Lower the power or widen the thruster.',
+  },
+  backpressure: {
+    title: 'The air is pressing back too hard',
+    text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get up to speed in the throat. No figure for it here would be real, and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner.',
   },
   unsolved: {
     title: 'No answer',
@@ -189,7 +194,8 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   detonation: 'A propellant here would explode in the engine.',
   unsolved: 'No figures: the chemistry would not settle.',
   underpowered: 'Not enough power to turn the propellant into gas.',
-  noVacuum: 'This thruster only runs in a vacuum: take it above about 80 km.',
+  backpressure: 'The air outside is pressing back too hard for this engine to start here.',
+  noVacuum: 'This thruster only runs in a vacuum: take it up until the altitude reads vacuum.',
   gridOverload: 'Past its limit: the grids cannot pass this much current.',
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
 };

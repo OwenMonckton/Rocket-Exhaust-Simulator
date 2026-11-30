@@ -6,7 +6,7 @@
 // chapter 2). The shares below are that book's typical figures, set once so that the example
 // thrusters as a group come out near their published thrust and Isp; docs/future-work.md has the
 // comparison.
-import { ambientPressure } from './atmosphere';
+import { worldOf } from './worlds';
 import type { EngineConfig, Failure, FlightState, RGB, SimResult } from './types';
 
 const E = 1.602176634e-19;  // C, the charge of one electron
@@ -98,7 +98,7 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
   const type = cfg.energy as BeamType;
   const propellant: BeamPropellantId = isBeamPropellant(cfg.propellant) ? cfg.propellant : 'xenon';
   const m = BEAM_PROPELLANTS[propellant].massU * U;
-  const pa = ambientPressure(flight.altitudeKm * 1000);
+  const pa = worldOf(flight).pressure(flight.altitudeKm * 1000);
   const power = cfg.powerKW * 1000 * flight.throttle;
   const shares = beamShares(type, propellant, cfg.voltage);
   const vNet = cfg.voltage - shares.lostVolts;

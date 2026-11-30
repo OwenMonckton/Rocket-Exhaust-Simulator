@@ -228,3 +228,23 @@ describe('picking another propellant for a heated-gas engine (final review)', ()
     expect(withPropellant(flood, 'rj-water').powerKW).toBe(flood.powerKW);
   });
 });
+
+describe('picking another propellant at a low chamber pressure (final review, other worlds)', () => {
+  it('still raises the power to what the new propellant needs, though sea-level air would hold such an engine back', () => {
+    // A resistojet on ammonia at 1.5 bar: sea-level air holds it back whatever its power.
+    const low = resistojet({ propellant: 'rj-ammonia', chamberPressureBar: 1.5, powerKW: 0.2 });
+    expect(simulate(low, { altitudeKm: 0, throttle: 1 }).failure).toBe('backpressure');
+    // Unchanged, water would not boil on that power; the swap gives it what it needs.
+    expect(simulate(sanitize({ ...low, propellant: 'rj-water' }), space).failure).toBe('underpowered');
+    const water = withPropellant(low, 'rj-water');
+    expect(water.powerKW).toBeGreaterThan(low.powerKW);
+    expect(simulate(water, space).failure).toBeNull();
+  });
+
+  it('holds the MR-510 back at sea level once it is throttled right down, as the air would', () => {
+    const mr = getPreset('mr-510')!.config;
+    expect(simulate(mr, { altitudeKm: 0, throttle: 1 }).failure).toBeNull();
+    expect(simulate(mr, { altitudeKm: 0, throttle: 0.4 }).failure).toBe('backpressure');
+    expect(simulate(mr, { altitudeKm: 100, throttle: 0.4 }).failure).toBeNull();
+  });
+});

@@ -1,21 +1,20 @@
 import { createRumble } from '../audio/rumble';
-import { SEA_LEVEL_PRESSURE } from '../physics/atmosphere';
-import { simulate } from '../physics/engine';
+import { altitudeRange, simulate } from '../physics/engine';
 import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { getPreset } from '../physics/presets';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { resolveGas } from '../physics/gasSource';
-import type { EnergyId, ExhaustId, Failure, PropellantId, SimResult } from '../physics/types';
+import type { EnergyId, ExhaustId, Failure, PropellantId, SimResult, WorldId } from '../physics/types';
 import { machFromAreaRatio } from '../physics/nozzle';
 import { drawEngine, type FlowOverlay } from '../render/engineView';
 import { ENGINE_NX, type ColumnReading } from '../render/engineSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt, viewTransform, type View } from '../render/geometry';
 import { createPlumeRenderer, type EngineGas } from '../render/plume';
-import { edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
+import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type AppState, type Store } from '../state/store';
 import { engineAfterRebuild, latchesNow } from './rebuild';
-import { rumbleShare, simulationOffered, skyOnly } from './stageRules';
+import { rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -26,6 +25,8 @@ export interface FrameInfo {
   energy: EnergyId;
   /** The engine's propellant */
   propellant: PropellantId;
+  /** The world it is on; absent on Earth */
+  world?: WorldId;
   stock: SimResult | null;
   stockName: string | null;
   firing: boolean;
@@ -94,7 +95,6 @@ export type Sweep = 0 | 1 | -1;
 
 const RAMP_UP_S = 1.0;
 const RAMP_DOWN_S = 0.6;
-const SWEEP_S = 30;
 /** Frames at full power before figures are taken from the simulated gas: about a second, for it to settle. */
 const SETTLE_FRAMES = 60;
 /** Seconds between readings of the simulated gas for those figures. */
@@ -158,9 +158,10 @@ export function createRuntime(
     const timeS = now / 1000;
 
     if (sweep !== 0 && firing) {
-      const alt = store.get().flight.altitudeKm + (sweep * dt * 100) / SWEEP_S;
-      if (alt >= 100 || alt <= 0) sweep = 0;
-      store.set({ flight: { altitudeKm: Math.min(100, Math.max(0, alt)) } });
+      const flight = store.get().flight;
+      const step = sweepStep(flight.altitudeKm, sweep, dt, altitudeRange(flight.world).max);
+      if (step.done) sweep = 0;
+      store.set({ flight: { altitudeKm: step.altitudeKm } });
     }
 
     const state = store.get();
@@ -260,7 +261,8 @@ export function createRuntime(
     // centreline, gas arriving as a ring, and a hollow behind the plug that the outside air may
     // or may not reach. The grid takes the whole nozzle, from the ring to the mouth and beyond.
     // (Null where the bell is too long for the grid: the plume is then simulated from the mouth.)
-    const edSim = useSim && profile.plug ? edSimInputs(state.config, result, fire, profile) : null;
+    const air = airFor(state.flight);
+    const edSim = useSim && profile.plug ? edSimInputs(state.config, result, fire, profile, air) : null;
     const ext = profile.extension;
     const fixedFlow = ext ? fixedExitFlow(state.config, result, wholeNozzle) : null;
     const fromFixed = ext && fixedFlow && (useSim || state.config.extDeploy < 0.98) ? { ext, flow: fixedFlow } : null;
@@ -293,7 +295,7 @@ export function createRuntime(
     const sim = edSim
       ? edSim.inputs
       : spikeSim
-      ? spikeSimInputs(state.config, result, fire, spikeSim)
+      ? spikeSimInputs(state.config, result, fire, spikeSim, air)
       : useSim
         ? simInputs(
             state.config,
@@ -304,6 +306,7 @@ export function createRuntime(
               : wholeFlow
                 ? { flow: wholeFlow }
                 : undefined,
+            air,
           )
         : null;
     // An aerospike has no bell for the jet to follow.
@@ -500,7 +503,7 @@ export function createRuntime(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawEngine(ctx, state.config, result, view, { fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt }, w, h);
     const throttle = ENERGY_SOURCES[state.config.energy].throttleable ? state.flight.throttle : 1;
-    rumble.setLevel(rumbleShare(state.config) * fire * (0.45 + 0.55 * throttle), result.pa / SEA_LEVEL_PRESSURE);
+    rumble.setLevel(rumbleShare(state.config) * fire * (0.45 + 0.55 * throttle), rumbleAir(result.pa));
 
     // The readouts don't need to update every frame.
     if (frameCount++ % 4 === 0) {
@@ -511,6 +514,7 @@ export function createRuntime(
         exhaust: state.config.exhaust,
         energy: state.config.energy,
         propellant: state.config.propellant,
+        world: state.flight.world,
         stock: preset && modified ? simulate(preset.config, state.flight) : null,
         stockName: preset?.name ?? null,
         firing,
@@ -570,8 +574,9 @@ export function createRuntime(
       }
       // Start from the far end if the engine is off, or if it is already where it is headed.
       const alt = store.get().flight.altitudeKm;
-      if (direction === 1 && (alt >= 99.9 || !firing)) store.set({ flight: { altitudeKm: 0 } });
-      if (direction === -1 && (alt <= 0.1 || !firing)) store.set({ flight: { altitudeKm: 100 } });
+      const top = altitudeRange(store.get().flight.world).max;
+      if (direction === 1 && (alt >= top - 0.1 || !firing)) store.set({ flight: { altitudeKm: 0 } });
+      if (direction === -1 && (alt <= 0.1 || !firing)) store.set({ flight: { altitudeKm: top } });
       if (burnt >= 1) burnt = 0;
       firing = true;
       sweep = direction;

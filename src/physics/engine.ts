@@ -1,4 +1,3 @@
-import { SEA_LEVEL_PRESSURE, ambientPressure } from './atmosphere';
 import { computeLimits, failureFor } from './limits';
 import {
   areaRatio,
@@ -14,7 +13,8 @@ import { simulateBeam } from './electric';
 import { ENERGY_SOURCES, isBeam, isElectric, isEnergyId, propellantsFor } from './parts';
 import { EXHAUSTS, defaultInnerExitDia, isExhaustId } from './exhausts';
 import { PROPELLANTS, isPropellantId } from './propellants';
-import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult } from './types';
+import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult, WorldId } from './types';
+import { isWorldId, worldOf } from './worlds';
 
 const G0 = 9.80665;
 /** Baseline combustion efficiency of a well-sized chamber. */
@@ -215,11 +215,31 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
   };
 }
 
+/** The altitude range on a world: from its surface to the top of its slider. Earth's, with none named. */
+export function altitudeRange(world?: WorldId): Range {
+  return { min: 0, max: worldOf({ world }).maxAltitudeKm, fallback: 0 };
+}
+
+/**
+ * Force a flight state into a valid one. Earth is the world that needs no naming: the world is
+ * kept only where it is one of the others, so an engine on Earth is exactly what it always was.
+ */
 export function sanitizeFlight(f: FlightState): FlightState {
+  const world = isWorldId(f?.world) && f.world !== 'earth' ? f.world : undefined;
   return {
-    altitudeKm: clampTo(f?.altitudeKm, RANGES.altitudeKm),
+    altitudeKm: clampTo(f?.altitudeKm, altitudeRange(world)),
     throttle: clampTo(f?.throttle, RANGES.throttle),
+    ...(world ? { world } : {}),
   };
+}
+
+/**
+ * How many times the outside pressure the chamber pressure must be for the gas to reach the speed
+ * of sound at the throat, which every figure here assumes it does. Below it the air outside holds
+ * the gas back, and the engine does not start.
+ */
+export function chokeRatio(gamma: number): number {
+  return Math.pow((gamma + 1) / 2, gamma / (gamma - 1));
 }
 
 /** Exit diameter of the nozzle the gas is expanding through, allowing for a part-deployed extension. */
@@ -405,9 +425,15 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     return { thrust: n * Math.max(0, THRUST_EFF * thrust), state, mach, pExit, area, ve, eff };
   };
 
-  const pa = ambientPressure(flight.altitudeKm * 1000);
+  const world = worldOf(flight);
+  const pa = world.pressure(flight.altitudeKm * 1000);
+  const surface = world.pressure(0);
+  // The air outside can press back too hard for the gas to get out: here, or at this world's surface.
+  const needs = chokeRatio(g);
+  const blocked = pc < needs * pa;
+  const still = { thrust: 0 };
   const now = thrustAt(pa);
-  const sl = thrustAt(SEA_LEVEL_PRESSURE);
+  const sl = pc < needs * surface ? still : thrustAt(surface);
   const vac = thrustAt(0);
 
   // An electric engine's own figures. `throttle` turns its power down with its flow.
@@ -417,9 +443,9 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     : undefined;
 
   return {
-    ...(electric ? { electric } : {}),
-    thrust: now.thrust,
-    isp: now.thrust / (massFlow * G0),
+    ...(electric ? { electric: blocked ? { ...electric, thrustEfficiency: 0 } : electric } : {}),
+    thrust: blocked ? 0 : now.thrust,
+    isp: blocked ? 0 : now.thrust / (massFlow * G0),
     ispSeaLevel: sl.thrust / (massFlow * G0),
     ispVacuum: vac.thrust / (massFlow * G0),
     massFlow,
@@ -441,7 +467,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     rough,
     shudder,
     limits,
-    failure: gasSource.failure ?? failureFor(cfg, pcBar, gas.tc),
+    failure: gasSource.failure ?? (blocked ? 'backpressure' : failureFor(cfg, pcBar, gas.tc)),
     exhaust: gasSource.exhaust,
     notes: gasSource.notes,
     calculated: gasSource.calculated,

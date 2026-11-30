@@ -1,10 +1,11 @@
 import { BEAM_PROPELLANTS, isBeamPropellant } from '../physics/electric';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
-import type { EnergyId, ExhaustId, Limits, PropellantId, SimResult } from '../physics/types';
+import type { EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } from '../physics/types';
 import type { SimulatedFigures } from '../render/simFigures';
 import { colourNote } from '../physics/plumeLook';
-import { FROZEN_RUN_LINE } from './runState';
+import { FROZEN_RUN_LINE, pairLabel } from './runState';
+import { worldOf } from '../physics/worlds';
 import { LIMIT_COPY, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, showsFigures } from './copy';
 
 export interface ReadoutInfo {
@@ -22,6 +23,8 @@ export interface ReadoutInfo {
   simulated: SimulatedFigures | null;
   /** Why there are none, in a few words */
   simulatedNote: string;
+  /** The world the engine is on, which names the surface figure. Left out, Earth. */
+  world?: WorldId;
   /** How far the engine has run up: 0 unlit, 1 at full power. Left out, the engine is taken as running. */
   fire?: number;
   /** True while a failure is showing and these are the engine's last live readings, held */
@@ -150,7 +153,7 @@ const html = `
       <span class="k">Efficiency (Isp)</span><span class="v mid" data-r="isp"></span><span class="d" data-r="ispSub"></span>
     </div>
     <div class="stat" data-r="ispBothRow" title="Efficiency this engine would have on the ground, and in space.">
-      <span class="k">Sea level / vacuum</span><span class="v small" data-r="ispBoth"></span><span class="d" data-r="ispBothSub"></span>
+      <span class="k" data-r="pairLabel">Sea level / vacuum</span><span class="v small" data-r="ispBoth"></span><span class="d" data-r="ispBothSub"></span>
     </div>
   </div>
   <div class="stat nozzle" data-r="nozzleRow" title="Exhaust pressure at the nozzle exit compared with the surrounding air. The closer they match, the better the nozzle is working.">
@@ -227,7 +230,8 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
   const TEMP_TIP = tempRow.title;
   const hideable = ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'];
 
-  return ({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false }) => {
+  return ({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world }) => {
+    set('pairLabel', pairLabel(worldOf({ world })));
     const shown = gaugesFor(energy);
     const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire) : null;
     const hidden = rowsHidden(energy);
@@ -290,6 +294,12 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     set('state', STATE_COPY[r.state].label);
     state.dataset.state = r.state;
     set('stateText', expansionText(r, exhaustId));
+    // Held in by the air outside, the nozzle is doing nothing to name.
+    if (r.failure === 'backpressure') {
+      set('state', 'No flow');
+      state.dataset.state = 'separated';
+      set('stateText', limitNote(r));
+    }
     if (beam) {
       for (const name of ['run', 'power', 'temp', 'tempLabel', 'tempSub', 'flowSub'] as const) set(name, beam[name]);
       // An example that has been changed still says how far its flow is from stock.

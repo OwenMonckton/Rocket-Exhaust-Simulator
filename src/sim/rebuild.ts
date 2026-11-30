@@ -7,7 +7,7 @@ import type { AppState } from '../state/store';
 const LIT_FAILURE_RAMP = 0.6;
 
 /** The failures of an engine that never starts: there is nothing to see first. */
-const NEVER_STARTS: Failure[] = ['inert', 'unsolved', 'underpowered', 'noVacuum'];
+export const NEVER_STARTS: Failure[] = ['inert', 'unsolved', 'underpowered', 'noVacuum', 'backpressure'];
 
 /**
  * Whether a failure shows now, `fire` into the start-up ramp. An engine that never lights (nothing to
@@ -21,8 +21,12 @@ export function latchesNow(failure: Failure, fire: number): boolean {
 
 /**
  * The engine to stand after Relight or Rebuild: the one now set up, if it would run (the user may
- * have done what the failure box said while it was showing), or else the last one that ran.
+ * have done what the failure box said while it was showing), or else the last one that ran on
+ * this world.
  */
 export function engineAfterRebuild(current: AppState, lastGood: AppState): AppState {
+  // Never back to another world: the last setup that ran may have run somewhere else, and a
+  // restart is not a journey. There the engine stays as it is, to be put right where it stands.
+  if (lastGood.flight.world !== current.flight.world) return current;
   return simulate(current.config, current.flight).failure ? lastGood : current;
 }
