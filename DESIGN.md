@@ -280,6 +280,8 @@ Each part picker in the Build column carries a number in a small ring (20px) bef
 
 **Worlds.** The picture is the one place colour leaves the console's palette, and it does so to show where the engine is. Each world has a sky (overhead and horizon colours, fading to the black of space over the heights its air does) and a ground colour: Earth blue over dark green-grey, Venus dull yellow-orange over dark basalt, Mars butterscotch over rust, Titan dim orange-brown. The stand is the same steel everywhere. The World menu is an ordinary dropdown in the altitude row's heading, between the label and the reading; none of the world colours is used in the console.
 
+**The thrust trace.** At the head of the test log, a strip 56px tall: this run's thrust against time as a 1.5px Off-White line, the run before as a 1px Dim line behind it, a 1px Line-coloured foot, the scale's top figure in Dim condensed type in the corner, and a Dim caption beneath saying what each line is. A failure ends the line with a Red-text dot. No fill, no grid, no axis labels beyond the one figure.
+
 ### Redline gauges (signature)
 One gauge per limit (wall stress, heat load, instability): a label on the left, a bold percentage on the right, and a 12px Well bar beneath.
 - The bar is ticked every tenth with faint off-white lines.

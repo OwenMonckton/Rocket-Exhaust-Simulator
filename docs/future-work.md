@@ -1781,9 +1781,7 @@ owner asked for it to be worked through. Each item is struck off here when it is
 
 ### Would noticeably improve the app
 
-1. **A thrust trace during a run.** A small graph of thrust as the test goes on, so that an ascent
-   leaves a record that can be compared between engines. The one item from the first UI critique
-   that was never done.
+1. ~~**A thrust trace during a run.**~~ Done 30 November 2026: see "Thrust trace" below.
 2. **Local gravity on other worlds.** "Tonnes of push" is in Earth tonnes everywhere. What an
    engine could lift on Mars or Titan would make the worlds matter more.
 3. **Wall stress that allows for the outside pressure.** On Venus the chamber wall only has to
@@ -1814,3 +1812,26 @@ owner asked for it to be worked through. Each item is struck off here when it is
 14. **Exhaust reacting with other worlds' air**, such as an oxidiser-rich exhaust burning in
     Titan's methane.
 15. **A fresh UI critique**, to see where the score stands after everything since 29/40.
+
+## Thrust trace
+
+Built 30 November 2026. Design: `docs/superpowers/specs/2026-11-30-thrust-trace-design.md`.
+
+- **A strip chart at the head of the test log**, 56px tall: thrust against time since ignition,
+  from the same figure the readings column shows. It starts afresh at each ignition and draws only
+  while the engine is lit. A point is kept every quarter of a second; a run of more than ten
+  minutes is thinned to every other point, again and again, so it never grows without end.
+- **The run before stays behind it in grey**, on the same scale, through a change of engine or
+  world, so two runs can be compared. A start that was refused draws nothing and does not push
+  the last good run out. It is forgotten when the page is reloaded.
+- **The scale** runs up to the higher of the two runs (written in the strip's corner) and along to
+  the longer, never less than 30 seconds.
+- **A failure ends the line with a red dot.**
+- **The line under it says what is drawn**, with each run's highest thrust: "This run: up to
+  913 kN. Last run, in grey: Merlin 1D on Earth, up to 845 kN." A screen reader gets that line;
+  the chart itself is hidden from it.
+- The test log's box grew from 182px to 256px to keep five lines of text under the strip.
+
+Left: the trace is against time only. Thrust against altitude, the curve a nozzle is judged by,
+was set aside because it draws nothing unless the altitude is moving. Nothing marks on the trace
+where the log wrote its lines.

@@ -15,6 +15,7 @@ import { worldOf } from './physics/worlds';
 import { createStand } from './ui/stand';
 import { createTestLog, stamp } from './ui/testlog';
 import { createTips } from './ui/tips';
+import { createTrace } from './ui/trace';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +26,7 @@ if (!linked) store.loadPreset('merlin-1d');
 
 createTips($('tip'));
 const log = createTestLog($('log'));
+const trace = createTrace($('trace'));
 
 // --- Header ---------------------------------------------------------------
 const resetBtn = $<HTMLButtonElement>('reset');
@@ -145,6 +147,8 @@ const record = (info: FrameInfo) => {
     // A beam thruster is switched on: nothing is lit, and nothing flashes or shakes.
     const beam = isBeam(store.get().config.energy);
     log.add(beam ? 'Switched on.' : 'Ignition.', 'fire');
+    // The trace begins with the run, named for what is running and where.
+    trace.start(`${articleName()} on ${worldOf(store.get().flight).name}`);
     seen.full = false;
     seen.state = '';
     // The flash and the shake of the stand as it lights.
@@ -171,7 +175,13 @@ const record = (info: FrameInfo) => {
       if (seen.altitude >= line.km && altitude < line.km) log.add(line.down);
     }
   }
-  if (info.failure && !seen.failure) log.add(`${failureCopy(info.failure, store.get().config.energy).title}.`, 'fail');
+  // The trace follows the thrust the readings show, run up with the engine as it lights.
+  if (info.firing && !info.failure) trace.sample(log.elapsed() ?? 0, info.fire < 1 ? info.result.thrust * info.fire : info.result.thrust);
+  if (info.failure && !seen.failure) {
+    // The line ends where the engine did.
+    if (seen.firing) trace.fail();
+    log.add(`${failureCopy(info.failure, store.get().config.energy).title}.`, 'fail');
+  }
   else if (!info.firing && seen.firing && !info.failure) log.add('Shutdown.');
   if (!info.failure && seen.failure) log.add(restoreLine(seen.failure, altitude, store.get().config.energy));
   seen.firing = info.firing;
