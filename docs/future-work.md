@@ -2119,7 +2119,7 @@ After the pacing, the next question was what one step of the plume solver costs 
   to three columns past the farthest thing that is solid or part of the nozzle: the exit plane
   on a plain bell, the end of an extension's wall, the base of a spike, the mouth of an
   expansion-deflection nozzle's bell. The lean shader takes every column after that (`leanFrom`).
-  On a plain bell that is about nine columns in ten.
+  On a plain bell that is about 85 columns in a hundred.
 
 ### Proof that the gas did not change
 
