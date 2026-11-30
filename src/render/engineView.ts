@@ -6,6 +6,7 @@ import type { EngineConfig, Failure, RGB, SimResult } from '../physics/types';
 import { drawAerospike } from './aerospikeView';
 import { FUEL_COLOUR, OX_COLOUR, css, drawFailure, drawScaleBar, heatMap, lerp3, rand } from './drawUtil';
 import { drawBeamThruster } from './beamView';
+import { arcPath, arcShape, heaterCoil } from './heaterShape';
 import { GRAIN_END, engineProfile, grainBore, grainLabel, radiusAt, type EngineProfile, type View } from './geometry';
 
 export type FlowOverlay = 'none' | 'mach' | 'temp';
@@ -508,6 +509,78 @@ export function drawEngine(
     ctx.strokeStyle = '#1b1e25';
     ctx.lineWidth = 1;
     ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
+  }
+
+  // --- Heater coil (resistojet) ---------------------------------------------
+  // A wire wound down the chamber, glowing by the electricity put through it; the gas is heated
+  // as it flows past.
+  if (cfg.energy === 'resistojet') {
+    const hot = anim.failure ? 0 : anim.fire;
+    const warmth = Math.min(1, Math.max(0, (result.tc - 700) / 1500));
+    const coil = heaterCoil(cfg.chamberLen, rc);
+    const wire = Math.max(1.5, Math.min(4, 0.09 * rc * ppm));
+    const trace = () => {
+      ctx.beginPath();
+      coil.forEach((q, i) => (i === 0 ? ctx.moveTo(X(q.x), cy + q.r * ppm) : ctx.lineTo(X(q.x), cy + q.r * ppm)));
+    };
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (hot > 0.01) {
+      trace();
+      ctx.strokeStyle = css(lerp3([1.0, 0.35, 0.1], [1.0, 0.8, 0.45], warmth), 0.35 * hot);
+      ctx.lineWidth = wire * 3;
+      ctx.stroke();
+    }
+    trace();
+    ctx.strokeStyle = css(lerp3([0.42, 0.44, 0.5], lerp3([0.95, 0.35, 0.12], [1.0, 0.93, 0.75], warmth), hot));
+    ctx.lineWidth = wire;
+    ctx.stroke();
+  }
+
+  // --- Rod and arc (arcjet) -------------------------------------------------
+  // An arc struck from the tip of a rod, through the throat, to the nozzle wall. The gas is
+  // heated by the arc as it squeezes through the throat beside it.
+  if (cfg.energy === 'arcjet') {
+    const hot = anim.failure ? 0 : anim.fire;
+    const shape = arcShape(profile, cfg);
+    const rodPx = Math.max(1.5, shape.rodR * ppm);
+    const tip = X(shape.tipX);
+    // The rod: tungsten, tapering to a point, its tip glowing where the arc leaves it.
+    const rod = ctx.createLinearGradient(X(0), 0, tip, 0);
+    rod.addColorStop(0, '#6b717c');
+    rod.addColorStop(0.75, css(lerp3([0.42, 0.44, 0.49], [0.9, 0.45, 0.2], hot)));
+    rod.addColorStop(1, css(lerp3([0.42, 0.44, 0.49], [1.0, 0.95, 0.85], hot)));
+    ctx.beginPath();
+    ctx.moveTo(X(0), cy - rodPx);
+    ctx.lineTo(tip - 2.5 * rodPx, cy - rodPx);
+    ctx.lineTo(tip, cy);
+    ctx.lineTo(tip - 2.5 * rodPx, cy + rodPx);
+    ctx.lineTo(X(0), cy + rodPx);
+    ctx.closePath();
+    ctx.fillStyle = rod;
+    ctx.fill();
+    ctx.strokeStyle = '#1b1e25';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (hot > 0.05) {
+      // The arc lands on one side of the nozzle at a time, and wanders round it.
+      const side = Math.floor(anim.timeS * 3) % 2 === 0 ? -1 : 1;
+      const path = arcPath(profile, shape, anim.timeS);
+      const trace = () => {
+        ctx.beginPath();
+        path.forEach((q, i) => (i === 0 ? ctx.moveTo(X(q.x), cy + side * q.r * ppm) : ctx.lineTo(X(q.x), cy + side * q.r * ppm)));
+      };
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      trace();
+      ctx.strokeStyle = `rgba(120,170,255,${0.45 * hot})`;
+      ctx.lineWidth = Math.max(4, 2.2 * rodPx);
+      ctx.stroke();
+      trace();
+      ctx.strokeStyle = `rgba(240,246,255,${hot})`;
+      ctx.lineWidth = Math.max(1.5, 0.6 * rodPx);
+      ctx.stroke();
+    }
   }
 
   // --- Walls ---------------------------------------------------------------

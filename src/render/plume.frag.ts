@@ -318,6 +318,16 @@ void main() {
       if (uUseSim > 0.5) {
         // Fine turbulence the coarse grid cannot resolve: jiggle where we look.
         vec2 q = vec2(xs + (n2 - 0.5) * 0.14 * uTurb * min(1.0, xs * 0.25), y / (1.0 + 0.6 * wobble));
+        // Well outside the jet, the only exhaust is what the start-up threw there: a flat disc of
+        // gas pushed ahead of the plume, which seen edge-on is a slab with a straight front and
+        // back. Real gas billows. So out there the place looked at is pushed up or down the plume
+        // by a slow drifting noise, more the farther out, which breaks those straight edges up.
+        // The jet itself, its diamonds and a plume in vacuum are left exactly where they are.
+        float billow = smoothstep(0.9, 2.0, y / max(1.0, uSettle)) * (1.0 - clamp(uBloom * 2.0, 0.0, 1.0));
+        if (billow > 0.0) {
+          float n3 = fbm(vec2(p.y * 1.3 + 5.0, xs * 0.45 - t * 2.2));
+          q.x = max(0.0, q.x + (n3 - 0.5) * 2.2 * billow);
+        }
         // Beside the nozzle (x below zero) look at the gas exactly where it is.
         if (x < 0.0) q = vec2(x, y);
         vec2 size = uSimGrid * uSimCell - vec2(uSimUp, 0.0);
@@ -336,7 +346,12 @@ void main() {
         // The plume is a round column and a camera sees right through it, so add up
         // the glow along the line of sight instead of showing a single slice.
         // Only look as far out as the plume can plausibly reach.
-        float reach = mix(min(size.y, max(1.6, 1.3 * uSettle) + 0.16 * xs), size.y, clamp(uBloom * 2.0, 0.0, 1.0));
+        float near = mix(min(size.y, max(1.6, 1.3 * uSettle) + 0.16 * xs), size.y, clamp(uBloom * 2.0, 0.0, 1.0));
+        // Past that, the gas is faded out over a further stretch, not cut off. The start-up's
+        // puff of exhaust is wider than the settled plume, and a cut gave it a flat top and
+        // bottom: with its straight front, a rectangle.
+        float reach = min(size.y, 1.45 * near);
+        float outFade = reach > near ? falloff(near, reach, q.y) : 1.0;
         // Looking into a nozzle extension, the far wall hides whatever is behind it, so only the
         // gas inside counts. Beside the extension the view is clear, and any exhaust that has
         // curled back around the outside of it is visible as usual.
@@ -394,7 +409,7 @@ void main() {
         }
         // Scaled so a path one exit radius long through the gas looks about as bright as the slice did.
         em = sum * (2.0 * depth / float(SAMPLES)) * 0.55;
-        em *= (0.85 + 0.3 * n2) * sqrt(exp(-xs / uLen * 2.3)) * edgeFade;
+        em *= (0.85 + 0.3 * n2) * sqrt(exp(-xs / uLen * 2.3)) * edgeFade * outFade;
       }
 
       // Soft glow around the nozzle exit.

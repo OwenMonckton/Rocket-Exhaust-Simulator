@@ -90,6 +90,38 @@ body {
   outline-offset: 2px;
 }
 
+/* On the page for a screen reader, not for the eye. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The first stop for the Tab key: the Build column's thirty controls come before Fire otherwise.
+   Out of sight until the keyboard reaches it. */
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  font: 700 13px/1.2 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
 /* The product's name is stencilled like an instrument; the sections of the page are named in
    ordinary case, so a capital label means a reading or a control on the stand. */
 h1 {

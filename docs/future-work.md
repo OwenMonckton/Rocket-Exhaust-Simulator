@@ -1809,10 +1809,12 @@ owner asked for it to be worked through. Each item is struck off here when it is
 9. ~~**An Ascend sweep on Venus**~~ Done 30 November 2026. A climb started with the engine off
    begins at the lowest height the engine can start at (about 8 km for a Merlin on Venus), and the
    log says so.
-10. **The plume shows vertical seams at sea level.**
-11. **Thrust and the gauges are not read out as they change**, and Fire is the 32nd tab stop.
-12. **A heated-gas electric engine is drawn as an ordinary small engine**: no heater coil or arc
-    in the cutaway.
+10. ~~**The plume shows vertical seams at sea level.**~~ Fixed, 30 November 2026: see "Three polish
+    items".
+11. ~~**Thrust and the gauges are not read out as they change**, and Fire is the 32nd tab stop.~~
+    Both done, 30 November 2026: see "Three polish items".
+12. ~~**A heated-gas electric engine is drawn as an ordinary small engine**~~ The coil and the arc
+    are drawn, 30 November 2026: see "Three polish items".
 
 ### Bigger ideas, not started
 
@@ -1899,3 +1901,55 @@ The aerospike test that holds a spike to no better than a perfectly matched nozz
 in a thousand; the MR-502 passed it by 1.15 parts. A gas worked out by the solver is fitted afresh
 for each nozzle size, so the matched nozzle's gas is a hair different from the spike's. The test
 now allows two parts in a thousand.
+
+## Three polish items (30 November 2026)
+
+### The plume's seams at sea level
+
+The record had guessed the seams were "where the gas simulation's regions meet". They were not.
+When an engine lights, the simulation throws a flat disc of exhaust ahead of the plume, as a real
+start-up does. Seen edge-on that disc is a slab, with a straight front and back. The picture then
+stopped looking for gas beyond a set distance from the centreline, which cut the slab's top and
+bottom off flat: a rectangle, for the second or two it took to drift away. Settled plumes never
+had it.
+
+Two changes, both to how the simulated gas is drawn and neither to the simulation:
+
+- **The cut is now a fade.** The picture looks 45% farther out than it did, and thins the gas
+  to nothing over that extra stretch.
+- **Gas well outside the jet billows.** There, the place the picture looks at is pushed up or
+  down the plume by a slow drifting noise, more the farther out. That breaks the straight front
+  and back into a ragged puff. The jet itself, its shock diamonds and a plume in vacuum are left
+  exactly where they were.
+
+Checked by eye on the F-1, the RS-25 and the solid booster at sea level, at start-up and settled.
+It cannot be checked by a test: the tests have no graphics card. On the solid booster the front
+of the puff can show for a moment as a thin bright zigzag; it was left.
+
+### Read out to a screen reader, and a short way to Fire
+
+- **The readings are said as one sentence**: "Live readings. Thrust 845 kN. Efficiency 283 s.
+  Wall stress 60%, Heat load 34%, Instability 25%." and then the warning under the gauges, if
+  there is one. The figures change many times a second, so it is said once a change has held
+  still for 1.2 seconds, and every 6 seconds through a long change such as a climb. What is on
+  the page when it opens is not said. (`src/ui/spoken.ts`.)
+- **The line that says what the figures are** ("Forecast: the engine is unlit") was read out on
+  its own before; it is now the start of that sentence, so it is not said twice.
+- **"Skip to the Fire button" is the first stop for the Tab key.** It is out of sight until the
+  keyboard reaches it. Fire was the 32nd stop because the Build column's controls come first;
+  they still do, in the order they are seen. The link moves the keyboard to Fire without
+  changing the page's address, which carries the engine.
+
+Not tested with a real screen reader: the sentence and its timing are tested, and the page was
+checked to hold them in a status region.
+
+### The heater coil and the arc
+
+- **A resistojet shows its heater**: a wire wound down the chamber, grey when cold, glowing
+  from orange to near white with the gas temperature when lit.
+- **An arcjet shows its rod and arc**: a tungsten rod down the centreline to just short of the
+  throat, and when lit a flickering blue-white arc from its tip, through the throat, to the
+  nozzle wall just past it. With a plug in the throat (an expansion-deflection nozzle) the arc
+  lands at the throat.
+- They are drawings of where the parts are, at no particular scale, as the reactor's core is.
+  An aerospike's picture is drawn separately and shows neither. (`src/render/heaterShape.ts`.)

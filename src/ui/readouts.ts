@@ -1,3 +1,4 @@
+import { createSpeaker, spokenLine } from './spoken';
 import { BEAM_PROPELLANTS, isBeamPropellant } from '../physics/electric';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
@@ -151,7 +152,8 @@ export function delta(now: number, stock: number): string {
 }
 
 const html = `
-  <p class="run" data-r="run" aria-live="polite"></p>
+  <p class="sr-only" role="status" data-r="spoken"></p>
+  <p class="run" data-r="run"></p>
   <div class="gauges" data-r="meters"></div>
   <div class="hero" title="The push the engine produces right now. Under it, the mass that push would hold up against gravity where the engine is: far more on Mars or Titan, where things weigh less.">
     <span class="k">Thrust</span>
@@ -239,7 +241,31 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
   const TEMP_TIP = tempRow.title;
   const hideable = ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'];
 
-  return ({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world }) => {
+  // The figures change many times a second, so a screen reader is not pointed at them. It is
+  // given one sentence of them, once they have held still (src/ui/spoken.ts).
+  const spoken = get('spoken');
+  const speak = createSpeaker();
+  const say = () => {
+    const thrust = get('thrust').textContent ?? '';
+    const line = spokenLine({
+      run: get('run').textContent ?? '',
+      thrust: thrust === dash ? '' : `${thrust} ${get('thrustUnit').textContent ?? ''}`.trim(),
+      isp: get('isp').textContent ?? '',
+      gauges: (Object.keys(meterEls) as (keyof Limits)[])
+        .filter((key) => !meterEls[key].box.hidden)
+        .map((key) => ({ label: meterEls[key].label.textContent ?? '', pct: parseInt(meterEls[key].value.textContent ?? '0', 10) || 0 })),
+      notes: notes.textContent ?? '',
+    });
+    const now = speak(line, performance.now());
+    if (now !== null) spoken.textContent = now;
+  };
+
+  return (info) => {
+    paint(info);
+    say();
+  };
+
+  function paint({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world }: ReadoutInfo): void {
     set('pairLabel', pairLabel(worldOf({ world })));
     const shown = gaugesFor(energy);
     const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire) : null;
@@ -341,5 +367,5 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     }
     const text = msgs.join(' ');
     if (notes.textContent !== text) notes.textContent = text;
-  };
+  }
 }

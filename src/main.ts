@@ -122,6 +122,12 @@ partsBox.addEventListener('focusout', () => stand.highlight(null));
 
 const fireBtn = $<HTMLButtonElement>('fire');
 const arm = $('arm');
+// The skip link takes the keyboard straight to Fire. Done here, not by the link's own address:
+// the page's address carries the engine, and must not be changed to "#fire".
+document.querySelector<HTMLAnchorElement>('.skip')!.addEventListener('click', (e) => {
+  e.preventDefault();
+  fireBtn.focus();
+});
 const stage = $('stage');
 const clock = $('clock');
 const failureBox = $('failure');
