@@ -175,7 +175,9 @@ export type Failure =
   /** A gridded ion thruster asked for more current than its grids can pass */
   | 'gridOverload'
   /** A Hall thruster whose channel cannot shed its waste heat */
-  | 'channelOverheat';
+  | 'channelOverheat'
+  /** The outside air presses back too hard for the chamber to push its gas out through the throat */
+  | 'backpressure';
 
 export interface Limits {
   structural: number;

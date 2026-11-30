@@ -1,4 +1,3 @@
-import { SEA_LEVEL_PRESSURE, ambientPressure } from './atmosphere';
 import { computeLimits, failureFor } from './limits';
 import {
   areaRatio,
@@ -234,6 +233,15 @@ export function sanitizeFlight(f: FlightState): FlightState {
   };
 }
 
+/**
+ * How many times the outside pressure the chamber pressure must be for the gas to reach the speed
+ * of sound at the throat, which every figure here assumes it does. Below it the air outside holds
+ * the gas back, and the engine does not start.
+ */
+export function chokeRatio(gamma: number): number {
+  return Math.pow((gamma + 1) / 2, gamma / (gamma - 1));
+}
+
 /** Exit diameter of the nozzle the gas is expanding through, allowing for a part-deployed extension. */
 export function flowExitDiameter(cfg: EngineConfig): number {
   // With no nozzle the gas leaves at the throat.
@@ -417,9 +425,15 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     return { thrust: n * Math.max(0, THRUST_EFF * thrust), state, mach, pExit, area, ve, eff };
   };
 
-  const pa = ambientPressure(flight.altitudeKm * 1000);
+  const world = worldOf(flight);
+  const pa = world.pressure(flight.altitudeKm * 1000);
+  const surface = world.pressure(0);
+  // The air outside can press back too hard for the gas to get out: here, or at this world's surface.
+  const needs = chokeRatio(g);
+  const blocked = pc < needs * pa;
+  const still = { thrust: 0 };
   const now = thrustAt(pa);
-  const sl = thrustAt(SEA_LEVEL_PRESSURE);
+  const sl = pc < needs * surface ? still : thrustAt(surface);
   const vac = thrustAt(0);
 
   // An electric engine's own figures. `throttle` turns its power down with its flow.
@@ -429,9 +443,9 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     : undefined;
 
   return {
-    ...(electric ? { electric } : {}),
-    thrust: now.thrust,
-    isp: now.thrust / (massFlow * G0),
+    ...(electric ? { electric: blocked ? { ...electric, thrustEfficiency: 0 } : electric } : {}),
+    thrust: blocked ? 0 : now.thrust,
+    isp: blocked ? 0 : now.thrust / (massFlow * G0),
     ispSeaLevel: sl.thrust / (massFlow * G0),
     ispVacuum: vac.thrust / (massFlow * G0),
     massFlow,
@@ -453,7 +467,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     rough,
     shudder,
     limits,
-    failure: gasSource.failure ?? failureFor(cfg, pcBar, gas.tc),
+    failure: gasSource.failure ?? (blocked ? 'backpressure' : failureFor(cfg, pcBar, gas.tc)),
     exhaust: gasSource.exhaust,
     notes: gasSource.notes,
     calculated: gasSource.calculated,

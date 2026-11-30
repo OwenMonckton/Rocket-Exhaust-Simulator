@@ -7,7 +7,7 @@ import type { AppState } from '../state/store';
 const LIT_FAILURE_RAMP = 0.6;
 
 /** The failures of an engine that never starts: there is nothing to see first. */
-const NEVER_STARTS: Failure[] = ['inert', 'unsolved', 'underpowered', 'noVacuum'];
+const NEVER_STARTS: Failure[] = ['inert', 'unsolved', 'underpowered', 'noVacuum', 'backpressure'];
 
 /**
  * Whether a failure shows now, `fire` into the start-up ramp. An engine that never lights (nothing to

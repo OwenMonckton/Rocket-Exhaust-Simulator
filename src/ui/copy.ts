@@ -171,6 +171,10 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     title: 'Channel overheated',
     text: 'The power that does not become thrust ends up heating the channel walls, and this was more than they can shed: the thruster tripped off. It is unharmed. Lower the power or widen the thruster.',
   },
+  backpressure: {
+    title: 'The air is pressing back too hard',
+    text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get out and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner. Starting again with nothing changed goes back to the last setup that ran.',
+  },
   unsolved: {
     title: 'No answer',
     text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Relighting with nothing changed goes back to the last setup that ran.',
@@ -189,6 +193,7 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   detonation: 'A propellant here would explode in the engine.',
   unsolved: 'No figures: the chemistry would not settle.',
   underpowered: 'Not enough power to turn the propellant into gas.',
+  backpressure: 'The air outside is pressing back too hard for this engine to start here.',
   noVacuum: 'This thruster only runs in a vacuum: take it above about 80 km.',
   gridOverload: 'Past its limit: the grids cannot pass this much current.',
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
