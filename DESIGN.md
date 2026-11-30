@@ -278,6 +278,8 @@ Each part picker in the Build column carries a number in a small ring (20px) bef
 
 **The altitude scale.** Down the picture's right edge runs a thin Off-White rail marked Sea level, 10 km, 40 km and Vacuum, spread as the altitude slider is. A marker with the altitude in a Well-coloured label rides it, so the climb shows once the stand has fallen away. The fixed marks give way where the marker stands over them.
 
+**Worlds.** The picture is the one place colour leaves the console's palette, and it does so to show where the engine is. Each world has a sky (overhead and horizon colours, fading to the black of space over the heights its air does) and a ground colour: Earth blue over dark green-grey, Venus dull yellow-orange over dark basalt, Mars butterscotch over rust, Titan dim orange-brown. The stand is the same steel everywhere. The World menu is an ordinary dropdown in the altitude row's heading, between the label and the reading; none of the world colours is used in the console.
+
 ### Redline gauges (signature)
 One gauge per limit (wall stress, heat load, instability): a label on the left, a bold percentage on the right, and a 12px Well bar beneath.
 - The bar is ticked every tenth with faint off-white lines.

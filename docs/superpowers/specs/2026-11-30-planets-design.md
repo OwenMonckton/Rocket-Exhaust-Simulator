@@ -1,6 +1,6 @@
 # Other worlds: Venus, Mars and Titan
 
-Status: approved, 30 November 2026. A builder's check found one wrong claim (that the outside-pressure rule could not bite on Earth); the design now says what happens there.
+Status: approved and built, 30 November 2026. Changed while building: Earth carries no world in the flight state; Venus's range is 120 km and Titan's 500 km; an engine that never started holds no "moment of failure". `docs/future-work.md`, "Other worlds", says what was built and where each profile came from. A builder's check found one wrong claim (that the outside-pressure rule could not bite on Earth); the design now says what happens there.
 
 ## What it is for
 

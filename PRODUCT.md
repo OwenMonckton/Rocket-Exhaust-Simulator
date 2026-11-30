@@ -14,7 +14,7 @@ They use it on a laptop or desktop screen. A phone must work, with a simpler lay
 
 ## Product Purpose
 
-A 2D rocket engine simulator that runs in the browser. You pick an example engine or build your own, fire it, and watch a simulated exhaust plume change as the engine climbs from sea level to vacuum, while the readouts show thrust, efficiency and what the nozzle is doing.
+A 2D rocket engine simulator that runs in the browser. You pick an example engine or build your own, fire it, and watch a simulated exhaust plume change as the engine climbs from sea level to vacuum, while the readouts show thrust, efficiency and what the nozzle is doing. The same engine can be fired on Venus, Mars or Titan to see what a different air does to it.
 
 Success is enthusiast-level fun: someone builds an engine they are curious about, sees it behave believably, and understands why.
 

@@ -1625,3 +1625,132 @@ match.
 5. **One separator convention.** Paired figures take a slash ("283 s / 313 s"); lists and figures
    with a qualifier take commas and words ("845 kN, 283 s at sea level"; "Steam 63%, hydrogen 29%
    and more"; "100 km, vacuum"). No more middle dots.
+
+## Other worlds: Venus, Mars and Titan
+
+Built 30 November 2026. Design: `docs/superpowers/specs/2026-11-30-planets-design.md`. Plan:
+`docs/superpowers/plans/2026-11-30-planets.md`.
+
+### Why these four
+
+The owner wanted to fire an engine on other worlds, and to leave out any where the result would
+look the same as everywhere else. An engine behaves the same in every vacuum, so only worlds with
+a solid surface and thick air were kept: Venus, Earth, Mars and Titan. Titan is the only moon with
+a thick atmosphere; the others' are a billionth of Earth's or less.
+
+### What was built
+
+- **A World menu in the console**, in the altitude row's heading, since it says where the engine
+  is. Changing world keeps the engine and the throttle, ends a running test, and stands the engine
+  on the surface (a beam thruster goes to the top of the range, where it can run).
+- **Each world is one record** (`src/physics/worlds.ts`): pressure and temperature against
+  altitude, the top of its air, its altitude range and marks, what its air is made of, whether it
+  has oxygen, and its sky and ground colours.
+- **Earth is the world that needs no naming.** A flight state on Earth carries no world at all, so
+  everything on Earth is exactly what it was. Share links moved to `v7`, which adds the world;
+  older links open on Earth.
+- **The formula takes the outside pressure from the world.** Everything it already did with
+  outside pressure carries over. The efficiency pair reads "Surface / vacuum" off Earth and is
+  worked out at that world's surface.
+- **The picture follows the world**: its sky fading to black over the heights its air does, its
+  ground, and the altitude scale and slider with that world's range and marks. Sweeps cover the
+  whole range in the same 30 seconds on every world.
+- **The gas simulation gets that world's air**: its pressure, and how dense it is for that
+  pressure (what it is made of and how warm it is at that height).
+
+### The air of each world
+
+| | Venus | Earth | Mars | Titan |
+|---|---|---|---|---|
+| Surface pressure | 93.3 bar (92.1 atm) | 1.013 bar | 6.99 mbar | 1.467 bar |
+| Surface temperature | 735 K | (simulation uses 250 K throughout) | 242 K | 93.65 K |
+| Top of the air (under 1 Pa below it) | 110 km | 86 km | 80 km | 450 km |
+| Altitude range | 0 to 120 km | 0 to 100 km | 0 to 100 km | 0 to 500 km |
+| Air's gas constant, J/(kg K) | 188.9 | 287.05 | 188.9 | 299.1 |
+
+Where each profile comes from:
+
+- **Venus**: the Venus International Reference Atmosphere's mean profile, as tabulated in
+  Wikipedia's "Atmosphere of Venus", every 10 km to 100 km. **The table's rows were typed from
+  memory and only partly confirmed**: a search confirmed about 92 atm at the surface, about one
+  atmosphere at 50 km, and 0.22 bar and 268 K at 60 km (the table has 0.236 atm and 263 K). The
+  last row, 0.17 Pa at 110 km, is not from the table: it carries the 100 km figure up at the scale
+  height that row implies, to bring the pressure under a pascal before the air ends.
+- **Mars**: NASA Glenn Research Center's curve fit, confirmed: 0.699 exp(-0.00009 h) kPa, with its
+  two straight-line temperatures, held at 130 K where the fit would run on down. Its surface
+  figure (6.99 mbar) is a little above the 6.1 mbar often quoted as Mars's mean.
+- **Titan**: three points are measured by the Huygens probe (confirmed by a search): 1467 hPa and
+  93.65 K at the surface, about 115 hPa at the 44 km tropopause, about 0.3 hPa and 187 K at
+  250 km. **The other rows are worked out, not measured**: pressure carried up from the surface by
+  the weight of the air through temperatures drawn to join those points. They land within 1% and
+  4% of the two measured points. Above 250 km there is nothing here to check them against.
+
+### What three engines do at each surface
+
+| | Earth | Venus | Mars | Titan |
+|---|---|---|---|---|
+| Merlin 1D | 845 kN, 283 s, over-expanded | Will not start | 933 kN, 313 s, under-expanded | 806 kN, 270 s, over-expanded |
+| Raptor 2 | 2,261 kN, 327 s | 931 kN, 135 s, flow separated | 2,416 kN, 349 s, under-expanded | 2,190 kN, 317 s |
+| RL10B-2 | 70 kN, 293 s, flow separated | Will not start | 108 kN, 453 s, under-expanded | 66 kN, 280 s, flow separated |
+
+### The air pressing back (new, and it applies on Earth too)
+
+A nozzle only works while the chamber pressure is above the outside pressure by the ratio at which
+the gas reaches the speed of sound in the throat: about 1.8 for a flame's gas, 2.05 for a gas of
+single atoms (`chokeRatio` in `src/physics/engine.ts`). Below it the engine does not start, with
+the failure "The air is pressing back too hard", unharmed. A running engine throttled or brought
+down into it shuts down the same way.
+
+- On Venus's surface only the examples above about 166 bar light: Raptor 2, RS-25, RD-180, RD-170.
+- **On Earth it reaches a few engines that used to show figures**: a small electric engine set
+  below about 2 bar, at sea level. None of the seventeen examples is affected, and their pinned
+  figures did not move. The owner chose this over exempting Earth.
+
+### Decisions made during the build, in order
+
+1. **Earth carries no world in the flight state.** It was going to be named like the others; left
+   unnamed, every existing comparison and link on Earth holds without change.
+2. **Venus's range is 0 to 120 km and Titan's 0 to 500 km**, where the design proposed 150 and
+   600: the profiles put the top of the air at 110 and 450 km.
+3. **The World menu sits in the altitude row's heading**, between "Altitude" and the reading. It
+   adds no height to the console on a desktop; on a phone the reading drops to a line of its own
+   and the pinned part ends at 611 of 812 pixels.
+4. **The plume's roughness, soot, smoke and afterglow are held at their Earth sea-level look in
+   thicker air**, and the rumble at its sea-level loudness.
+5. **Unburnt fuel flares only on Earth.**
+6. **An engine that never started holds no "moment of failure".** The readings column holds the
+   last live frame at a failure; for an engine the air or a lack of power stopped, that frame is
+   nothing, so the forecast shows instead, the nozzle reads "No flow", and the lines under the
+   part pickers are blank.
+
+### Proof that Earth did not move
+
+- Both snapshot files are untouched.
+- A test runs every example at three altitudes on Earth unnamed, on Earth named, and on a world
+  the build does not know, and requires identical results; another does the same for the drawn
+  plume and the gas simulation's inputs, and pins Earth's sky colours.
+
+### Seen in a browser
+
+At 1440 by 900: a Merlin firing on Mars under a butterscotch sky over rust ground; the same engine
+refusing on Venus with its notice; a Raptor running on Venus with its jet torn off the wall; a
+Merlin climbing on Titan. At 375 wide: a Raptor on Venus. No console errors.
+
+### What was left
+
+- **Local gravity.** Efficiency (Isp) is defined against Earth's gravity; "tonnes of push" stays
+  in Earth tonnes.
+- **The outside pressure helping the chamber wall hold.** On Venus the wall only has to hold the
+  difference, so real engines there could run at higher pressures than the wall-stress gauge
+  allows. Left as it is so that Earth's pinned figures do not move.
+- **Venus's heat on the engine**, weather, clouds, day and night.
+- **Exhaust reacting with the other worlds' air.** An oxidiser-rich exhaust would burn in Titan's
+  methane.
+- **The gas simulation's air on Earth is still one temperature (250 K) at every height**, as it
+  always was; the other worlds use their real temperatures.
+- **On Venus's surface the simulated air is about half as dense for its pressure as Earth's**
+  (hot carbon dioxide against the simulation's cool Earth air). The stubby plume there comes from
+  the pressure, which is right, but the comparison of densities between worlds is not exact.
+- **An altitude sweep on Venus with an engine that cannot start at the surface** stops at once
+  with the notice; the builder has to raise the altitude by hand first.
+- **The picker's cards still give each example's figures on Earth**, whichever world you are on.
