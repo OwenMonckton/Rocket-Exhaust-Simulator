@@ -14,7 +14,7 @@ import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, si
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type AppState, type Store } from '../state/store';
 import { engineAfterRebuild, latchesNow } from './rebuild';
-import { rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStep } from './stageRules';
+import { rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -575,7 +575,8 @@ export function createRuntime(
       // Start from the far end if the engine is off, or if it is already where it is headed.
       const alt = store.get().flight.altitudeKm;
       const top = altitudeRange(store.get().flight.world).max;
-      if (direction === 1 && (alt >= top - 0.1 || !firing)) store.set({ flight: { altitudeKm: 0 } });
+      // A climb from off starts where the engine can: on Venus that may be some way up.
+      if (direction === 1 && (alt >= top - 0.1 || !firing)) store.set({ flight: { altitudeKm: sweepStartKm(store.get().config, store.get().flight) } });
       if (direction === -1 && (alt <= 0.1 || !firing)) store.set({ flight: { altitudeKm: top } });
       if (burnt >= 1) burnt = 0;
       firing = true;

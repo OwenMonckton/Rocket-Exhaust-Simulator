@@ -3,7 +3,7 @@ import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { NO_SIMULATION_NOTE, movedToVacuum, simulationOffered, vacuumLine } from './sim/stageRules';
+import { NO_SIMULATION_NOTE, climbStartLine, movedToVacuum, simulationOffered, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -88,6 +88,7 @@ const syncHeader = () => {
   const heading = deployTarget ?? (cfg.extDeploy > 0.5 ? 1 : 0);
   deployBtn.textContent = heading === 1 ? 'Stow nozzle' : 'Deploy nozzle';
   picker.setCurrent(preset ? preset.id : '');
+  picker.setWorld(store.get().flight.world);
   resetBtn.hidden = !modified;
   engineName.textContent = preset ? (modified ? `Modified ${preset.name}` : preset.name) : 'Your engine';
   blurb.textContent = preset ? preset.blurb : 'Your own engine. Pick its parts in the Build panel, or change to an example.';
@@ -252,7 +253,14 @@ fireBtn.addEventListener('click', () => runtime.toggleFire());
 // Space fires or shuts down from anywhere that does not use Space itself. Say so.
 fireBtn.setAttribute('aria-keyshortcuts', 'Space');
 fireBtn.title = 'Fire the engine, or shut it down. Shortcut: Space.';
-for (const s of sweeps) s.button.addEventListener('click', () => runtime.toggleSweep(s.direction));
+for (const s of sweeps) {
+  s.button.addEventListener('click', () => {
+    runtime.toggleSweep(s.direction);
+    // A climb that had to start above the surface says so.
+    const km = store.get().flight.altitudeKm;
+    if (s.direction === 1 && km > 0 && km < 0.999 * worldOf(store.get().flight).maxAltitudeKm && !seen.firing) log.add(climbStartLine(km));
+  });
+}
 rebuildBtn.addEventListener('click', () => runtime.rebuild());
 
 // The Display menu closes when you click away from it.

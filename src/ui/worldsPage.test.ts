@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WORLDS, WORLD_IDS } from '../physics/worlds';
-import { sweepStep } from '../sim/stageRules';
+import { climbStartLine, sweepStartKm, sweepStep } from '../sim/stageRules';
+import { cardFigure } from './picker';
 import { formatAltitude } from './controls';
 import { TIPS, failureCopy } from './copy';
 import { simulate } from '../physics/engine';
@@ -102,5 +103,37 @@ describe('wording that must be true on every world (final review)', () => {
     const text = failureCopy('backpressure', 'combustion').text;
     expect(text).not.toMatch(/cannot get out/);
     expect(text).toMatch(/speed/);
+  });
+});
+
+describe('what is next, items 4 and 9', () => {
+  const merlin = getPreset('merlin-1d')!;
+  const raptor = getPreset('raptor-2')!;
+
+  it('gives each card the engine\u2019s figures on the world you are on', () => {
+    expect(cardFigure(merlin)).toMatch(/^845 kN, 283 s at sea level$/);
+    expect(cardFigure(merlin, 'earth')).toBe(cardFigure(merlin));
+    expect(cardFigure(merlin, 'mars')).toBe('933 kN, 313 s at the surface');
+    expect(cardFigure(raptor, 'venus')).toBe('931 kN, 135 s at the surface');
+    // An engine the air there will not let start says so, not a row of noughts.
+    expect(cardFigure(merlin, 'venus')).toBe('Will not start at the surface');
+    // A vacuum engine is the same in every vacuum.
+    expect(cardFigure(getPreset('merlin-vac')!, 'titan')).toBe(cardFigure(getPreset('merlin-vac')!));
+    for (const id of WORLD_IDS) for (const p of [merlin, raptor, getPreset('nstar')!]) expect(cardFigure(p, id)).not.toMatch(/NaN|undefined/);
+  });
+
+  it('starts a climb from the lowest height the engine can start at', () => {
+    expect(sweepStartKm(merlin.config, { altitudeKm: 0, throttle: 1 })).toBe(0);
+    expect(sweepStartKm(raptor.config, { altitudeKm: 0, throttle: 1, world: 'venus' })).toBe(0);
+    const km = sweepStartKm(merlin.config, { altitudeKm: 0, throttle: 1, world: 'venus' });
+    expect(km).toBeGreaterThan(5);
+    expect(km).toBeLessThan(12);
+    expect(simulate(merlin.config, { altitudeKm: km, throttle: 1, world: 'venus' }).failure).toBeNull();
+    expect(simulate(merlin.config, { altitudeKm: km - 0.7, throttle: 1, world: 'venus' }).failure).toBe('backpressure');
+    // Throttled down, it has to start higher still.
+    expect(sweepStartKm(merlin.config, { altitudeKm: 0, throttle: 0.5, world: 'venus' })).toBeGreaterThan(km);
+    // A thruster that needs a vacuum is not this rule's business: it starts at the foot, as before.
+    expect(sweepStartKm(getPreset('nstar')!.config, { altitudeKm: 0, throttle: 1, world: 'mars' })).toBe(0);
+    expect(climbStartLine(8.4)).toBe('Starting the climb at 8.4 km: the air below is too thick for this engine.');
   });
 });

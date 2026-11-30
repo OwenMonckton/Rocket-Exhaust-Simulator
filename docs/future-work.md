@@ -1787,7 +1787,10 @@ owner asked for it to be worked through. Each item is struck off here when it is
 3. **Wall stress that allows for the outside pressure.** On Venus the chamber wall only has to
    hold the difference between inside and outside, so a real engine could run harder there than
    the gauge allows. Earth's pinned figures must not move.
-4. **Picker cards that follow the world.** They always give each example's figures on Earth.
+4. ~~**Picker cards that follow the world.**~~ Done 30 November 2026. A card for an engine made
+   for the ground gives its thrust and efficiency at the surface of the world you are on, or "Will
+   not start at the surface" where the air there holds it back. An engine made for space reads
+   the same on every world.
 
 ### Honesty gaps in the figures
 
@@ -1799,8 +1802,9 @@ owner asked for it to be worked through. Each item is struck off here when it is
 
 ### Smaller polish
 
-9. **An Ascend sweep on Venus** stops at once for an engine that cannot start at the surface. It
-   could start from the lowest height where the engine can.
+9. ~~**An Ascend sweep on Venus**~~ Done 30 November 2026. A climb started with the engine off
+   begins at the lowest height the engine can start at (about 8 km for a Merlin on Venus), and the
+   log says so.
 10. **The plume shows vertical seams at sea level.**
 11. **Thrust and the gauges are not read out as they change**, and Fire is the 32nd tab stop.
 12. **A heated-gas electric engine is drawn as an ordinary small engine**: no heater coil or arc

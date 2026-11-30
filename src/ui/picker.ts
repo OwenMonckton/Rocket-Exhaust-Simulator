@@ -1,6 +1,8 @@
 import { simulate } from '../physics/engine';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PRESETS, type Preset } from '../physics/presets';
+import type { WorldId } from '../physics/types';
+import { worldOf } from '../physics/worlds';
 import { fmtThrust } from './readouts';
 import type { EngineConfig } from '../physics/types';
 import { engineProfile } from '../render/geometry';
@@ -66,17 +68,26 @@ export function firstSentence(text: string): string {
   return text.match(/^.*?[.!?](?=\s+[A-Z\u2018\u201C"']|$)/)?.[0] ?? text;
 }
 
-/** A card's figure: its thrust and efficiency from the physics, where the engine is meant to run. */
-export function cardFigure(p: Preset): string {
+/**
+ * A card's figure: its thrust and efficiency from the physics, where the engine is meant to run.
+ * An engine made for the ground is given at the surface of the world the builder is on; one made
+ * for space is the same in every vacuum.
+ */
+export function cardFigure(p: Preset, world?: WorldId): string {
   const space = p.published.atVacuum;
-  const r = simulate(p.config, { altitudeKm: space ? 100 : 0, throttle: 1 });
+  const w = worldOf({ world });
+  const r = simulate(p.config, { altitudeKm: space ? w.maxAltitudeKm : 0, throttle: 1, world });
+  const where = space ? 'in vacuum' : w.surfaceName === 'Sea level' ? 'at sea level' : 'at the surface';
+  if (r.failure === 'backpressure') return `Will not start ${where}`;
   const thrust = r.thrust >= 1000 ? `${Math.round(r.thrust / 1000)} kN` : fmtThrust(r.thrust);
-  return `${thrust}, ${Math.round(r.isp).toLocaleString('en-US')} s ${space ? 'in vacuum' : 'at sea level'}`;
+  return `${thrust}, ${Math.round(r.isp).toLocaleString('en-US')} s ${where}`;
 }
 
 export interface Picker {
   /** Mark the engine in use; an empty id is the user's own engine */
   setCurrent(id: string): void;
+  /** Give the cards' figures for the world the builder is on */
+  setWorld(world?: WorldId): void;
   open(): void;
   close(): void;
 }
@@ -159,7 +170,16 @@ export function createPicker(
   opener.addEventListener('click', () => (box.hidden ? open() : close()));
   closer.addEventListener('click', close);
 
+  let shownOn: WorldId | undefined | null = null;
   return {
+    setWorld(world) {
+      if (world === shownOn) return;
+      shownOn = world;
+      for (const p of PRESETS) {
+        const figure = buttons.get(p.id)?.querySelector('.engine-figure');
+        if (figure) figure.textContent = cardFigure(p, world);
+      }
+    },
     setCurrent(id) {
       for (const [key, b] of buttons) {
         if (key === id) b.setAttribute('aria-current', 'true');

@@ -1,8 +1,9 @@
 // What the stage does differently for an electric engine. Kept apart from the frame loop so the
 // rules can be tested without a canvas.
 import { isBeam, isElectric } from '../physics/parts';
-import type { EngineConfig } from '../physics/types';
-import { WORLDS, type World } from '../physics/worlds';
+import { simulate } from '../physics/engine';
+import type { EngineConfig, FlightState } from '../physics/types';
+import { WORLDS, worldOf, type World } from '../physics/worlds';
 
 /**
  * True for a beam thruster: there is no hot gas, so the plume layer draws only the sky behind it,
@@ -35,6 +36,31 @@ export function movedToVacuum(
 /** The log's line when a beam thruster has been taken to the top of a world's range. */
 export function vacuumLine(world: Pick<World, 'maxAltitudeKm'>): string {
   return `Altitude set to ${world.maxAltitudeKm} km: this thruster only runs in a vacuum.`;
+}
+
+/**
+ * The height a climb starts from: the surface, unless the air there presses back too hard for
+ * this engine to start, and then the lowest height (to a tenth of a kilometre) at which it can.
+ */
+export function sweepStartKm(config: EngineConfig, flight: FlightState): number {
+  const held = (km: number) => simulate(config, { ...flight, altitudeKm: km }).failure === 'backpressure';
+  if (!held(0)) return 0;
+  const top = worldOf(flight).maxAltitudeKm;
+  if (held(top)) return 0;
+  // The air only thins with height, so the lowest height it lets go is found by halving.
+  let lo = 0;
+  let hi = top;
+  while (hi - lo > 0.05) {
+    const mid = (lo + hi) / 2;
+    if (held(mid)) lo = mid;
+    else hi = mid;
+  }
+  return Math.ceil(hi * 10) / 10;
+}
+
+/** The log's line when a climb starts above the surface. */
+export function climbStartLine(km: number): string {
+  return `Starting the climb at ${km.toFixed(1)} km: the air below is too thick for this engine.`;
 }
 
 /** Seconds an altitude sweep takes to cover a world's whole range. */
