@@ -1,3 +1,4 @@
+import { worldOf } from '../physics/worlds';
 import { SEA_LEVEL_PRESSURE } from '../physics/atmosphere';
 import { areaRatio, machFromAreaRatio, machFromPressureRatio, pressureRatio } from '../physics/nozzle';
 import { ENERGY_SOURCES } from '../physics/parts';
@@ -65,9 +66,23 @@ const OX_RICH_TINT: RGB = [0.86, 0.92, 1.0];
  */
 export const VACUUM_FLOOR = 1 / 20000;
 
-const R_AIR = 287.05;
-/** One representative air temperature (K); the solver only needs air to be cold and dense next to exhaust. */
-const AIR_TEMP = 250;
+/** The outside air as the gas simulation needs it: its gas constant, J/(kg K), and its temperature, K. */
+export interface OutsideAir {
+  R: number;
+  T: number;
+}
+
+/**
+ * Earth's air: one representative temperature, since the solver only needs air to be cold and
+ * dense next to exhaust. (WORLDS.earth carries the same two figures.)
+ */
+const EARTH_AIR: OutsideAir = { R: 287.05, T: 250 };
+
+/** The air of the world a flight state is on, at its altitude. */
+export function airFor(flight: FlightState): OutsideAir {
+  const world = worldOf(flight);
+  return { R: world.airR, T: world.temperature(flight.altitudeKm * 1000) };
+}
 
 /** The gas as it leaves a fixed nozzle that has a deployable extension, whatever the extension is doing. */
 export interface FixedExitFlow {
@@ -126,6 +141,7 @@ export function simInputs(
   r: SimResult,
   fire: number,
   start?: { flow: FixedExitFlow; wallSlope?: number },
+  air: OutsideAir = EARTH_AIR,
 ): SimInputs {
   const g = r.gamma;
   const mach = start ? start.flow.mach : r.exitMach;
@@ -148,7 +164,7 @@ export function simInputs(
     // Air is denser than hot exhaust at the same pressure. The ratio is capped: against an
     // exhaust as hot and thin as a nuclear salt-water rocket's, true air would be thousands of
     // times denser and the plume would take minutes to push through it.
-    rhoAmb: pAmb * Math.min(30, (gasR * exitTemp) / (R_AIR * AIR_TEMP)),
+    rhoAmb: pAmb * Math.min(30, (gasR * exitTemp) / (air.R * air.T)),
     fire: clamp(fire, 0, 1),
     t0,
     // A jet that has already left the wall leaves straighter and more evenly.
@@ -163,7 +179,7 @@ export function simInputs(
  * lip and its unit of length the lip's radius. It is given the spike's shape and the gas as it
  * leaves the thrust cells; everything from there on, it works out for itself.
  */
-export function spikeSimInputs(cfg: EngineConfig, r: SimResult, fire: number, spike: SpikeGeometry): SimInputs {
+export function spikeSimInputs(cfg: EngineConfig, r: SimResult, fire: number, spike: SpikeGeometry, air?: OutsideAir): SimInputs {
   const lipR = spike.lip.r;
   // The gas leaving the cells: part-expanded, at the Mach number the spike's surface starts from.
   const mach = spike.contour[0].mach;
@@ -179,7 +195,7 @@ export function spikeSimInputs(cfg: EngineConfig, r: SimResult, fire: number, sp
   const g = r.gamma;
   const expansion = pressureRatio(machFromAreaRatio(r.expansionRatio, g), g) / pressureRatio(mach, g);
   return {
-    ...simInputs(cfg, r, fire, { flow, wallSlope: 0 }),
+    ...simInputs(cfg, r, fire, { flow, wallSlope: 0 }, air),
     // The cells deliver the same gas all the way across the ring.
     profile: 0,
     spike: {
@@ -242,6 +258,7 @@ export function edSimInputs(
   r: SimResult,
   fire: number,
   profile: EngineProfile,
+  air?: OutsideAir,
 ): { inputs: SimInputs; wall: SimWall; grid: EdGrid } | null {
   if (!profile.plug) return null;
   const rw = ringWallRadius(cfg);
@@ -270,7 +287,7 @@ export function edSimInputs(
   const expansion = pressureRatio(machFromAreaRatio(r.expansionRatio, g), g) / pressureRatio(ED_ENTRY_MACH, g);
   return {
     inputs: {
-      ...simInputs(cfg, r, fire, { flow, wallSlope: 0 }),
+      ...simInputs(cfg, r, fire, { flow, wallSlope: 0 }, air),
       // The ring delivers the same gas all the way across.
       profile: 0,
       spike: {
@@ -292,7 +309,11 @@ export function edSimInputs(
 export function plumeParams(cfg: EngineConfig, r: SimResult, flight: FlightState, fire: number): PlumeParams {
   const gasSource = resolveGas(cfg, r.pc / 1e5, r.expansionRatio);
   const look = gasSource.look;
-  const paFrac = r.pa / SEA_LEVEL_PRESSURE;
+  const world = worldOf(flight);
+  // How thick the air is beside Earth's at sea level, for how rough, sooty and bright the plume is
+  // drawn. Held at one where the air is thicker still (Venus, Titan's surface): the crushing shows
+  // in the plume's size and in the figures, not in six times the soot.
+  const paFrac = Math.min(1, r.pa / SEA_LEVEL_PRESSURE);
   const pressureRatio = r.pa > 0 ? clamp(r.pe / r.pa, 0.05, 400) : 400;
   const logPr = Math.log(pressureRatio);
   const bloom = clamp(logPr / Math.log(400), 0, 1);
@@ -349,12 +370,14 @@ export function plumeParams(cfg: EngineConfig, r: SimResult, flight: FlightState
     opacity,
     soot,
     smoke: look.smoke * air,
-    afterburn: look.afterburnStrength * (derived ? 1 : clamp(0.35 + 0.9 * rich, 0, 1.2)) * Math.sqrt(paFrac),
+    // Unburnt fuel flares where it meets the air only if the air has oxygen in it.
+    afterburn: world.hasOxygen ? look.afterburnStrength * (derived ? 1 : clamp(0.35 + 0.9 * rich, 0, 1.2)) * Math.sqrt(paFrac) : 0,
     afterburnColor: look.afterburn,
     particles: look.particles * (derived || rich > 0 ? 1 : 1 + 0.6 * rich),
     separated: jetLeftWall(r.state),
-    skyTop: mix3([0.16, 0.38, 0.74], [0.0, 0.0, 0.015], smooth(0, 45000, altM)),
-    skyBottom: mix3([0.56, 0.74, 0.93], [0.008, 0.01, 0.03], smooth(4000, 60000, altM)),
-    stars: smooth(25000, 70000, altM),
+    // The world's own sky, fading to the black of space over the heights its air does.
+    skyTop: mix3(world.sky.top, [0.0, 0.0, 0.015], smooth(world.sky.topFadeKm[0] * 1000, world.sky.topFadeKm[1] * 1000, altM)),
+    skyBottom: mix3(world.sky.horizon, [0.008, 0.01, 0.03], smooth(world.sky.horizonFadeKm[0] * 1000, world.sky.horizonFadeKm[1] * 1000, altM)),
+    stars: smooth(world.sky.starsKm[0] * 1000, world.sky.starsKm[1] * 1000, altM),
   };
 }

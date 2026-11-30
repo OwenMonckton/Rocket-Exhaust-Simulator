@@ -1,5 +1,4 @@
 import { createRumble } from '../audio/rumble';
-import { SEA_LEVEL_PRESSURE } from '../physics/atmosphere';
 import { simulate } from '../physics/engine';
 import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { getPreset } from '../physics/presets';
@@ -11,11 +10,11 @@ import { drawEngine, type FlowOverlay } from '../render/engineView';
 import { ENGINE_NX, type ColumnReading } from '../render/engineSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt, viewTransform, type View } from '../render/geometry';
 import { createPlumeRenderer, type EngineGas } from '../render/plume';
-import { edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
+import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type AppState, type Store } from '../state/store';
 import { engineAfterRebuild, latchesNow } from './rebuild';
-import { rumbleShare, simulationOffered, skyOnly } from './stageRules';
+import { rumbleAir, rumbleShare, simulationOffered, skyOnly } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -260,7 +259,8 @@ export function createRuntime(
     // centreline, gas arriving as a ring, and a hollow behind the plug that the outside air may
     // or may not reach. The grid takes the whole nozzle, from the ring to the mouth and beyond.
     // (Null where the bell is too long for the grid: the plume is then simulated from the mouth.)
-    const edSim = useSim && profile.plug ? edSimInputs(state.config, result, fire, profile) : null;
+    const air = airFor(state.flight);
+    const edSim = useSim && profile.plug ? edSimInputs(state.config, result, fire, profile, air) : null;
     const ext = profile.extension;
     const fixedFlow = ext ? fixedExitFlow(state.config, result, wholeNozzle) : null;
     const fromFixed = ext && fixedFlow && (useSim || state.config.extDeploy < 0.98) ? { ext, flow: fixedFlow } : null;
@@ -293,7 +293,7 @@ export function createRuntime(
     const sim = edSim
       ? edSim.inputs
       : spikeSim
-      ? spikeSimInputs(state.config, result, fire, spikeSim)
+      ? spikeSimInputs(state.config, result, fire, spikeSim, air)
       : useSim
         ? simInputs(
             state.config,
@@ -304,6 +304,7 @@ export function createRuntime(
               : wholeFlow
                 ? { flow: wholeFlow }
                 : undefined,
+            air,
           )
         : null;
     // An aerospike has no bell for the jet to follow.
@@ -500,7 +501,7 @@ export function createRuntime(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawEngine(ctx, state.config, result, view, { fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt }, w, h);
     const throttle = ENERGY_SOURCES[state.config.energy].throttleable ? state.flight.throttle : 1;
-    rumble.setLevel(rumbleShare(state.config) * fire * (0.45 + 0.55 * throttle), result.pa / SEA_LEVEL_PRESSURE);
+    rumble.setLevel(rumbleShare(state.config) * fire * (0.45 + 0.55 * throttle), rumbleAir(result.pa));
 
     // The readouts don't need to update every frame.
     if (frameCount++ % 4 === 0) {

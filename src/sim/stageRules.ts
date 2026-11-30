@@ -28,6 +28,14 @@ export function movedToVacuum(before: { beam: boolean; altitude: number }, now: 
 }
 
 /**
+ * How well the air carries the engine's rumble, 0 to 1: with its pressure, up to what Earth's is
+ * at sea level. Thicker air than that (Venus) is no louder here.
+ */
+export function rumbleAir(pa: number): number {
+  return Math.min(1, Math.max(0, pa / 101325));
+}
+
+/**
  * The share of an ordinary engine's rumble this one makes: none from a beam thruster, which is
  * silent, and little from a heated-gas electric engine, whose push is a fraction of a newton.
  */
