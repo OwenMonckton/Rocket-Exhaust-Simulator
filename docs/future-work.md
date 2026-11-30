@@ -1797,11 +1797,12 @@ owner asked for it to be worked through. Each item is struck off here when it is
 
 ### Honesty gaps in the figures
 
-5. **Venus's pressure table** is only partly confirmed against a source.
-6. **The XR-5 Hall thruster's published figures and width** were never confirmed.
+5. ~~**Venus's pressure table**~~ Confirmed row for row, 30 November 2026: see "Sources check".
+6. ~~**The XR-5 Hall thruster's published figures**~~ Found and corrected, 30 November 2026: see
+   "Sources check". Its width is still an assumption.
 7. **The expansion-deflection nozzle**: the simulation reads about 10% under the formula when the
    hollow behind the plug is sealed. The owner has not said whether to bring the formula down.
-8. **No resistojet example**, so its heating share is untuned.
+8. ~~**No resistojet example**~~ The MR-502 was added, 30 November 2026: see "Sources check".
 
 ### Smaller polish
 
@@ -1842,3 +1843,59 @@ Built 30 November 2026. Design: `docs/superpowers/specs/2026-11-30-thrust-trace-
 Left: the trace is against time only. Thrust against altitude, the curve a nozzle is judged by,
 was set aside because it draws nothing unless the altitude is moving. Nothing marks on the trace
 where the log wrote its lines.
+
+## Sources check (30 November 2026)
+
+Three figures in the simulator rested on memory. Each was looked up; two papers were read in full
+from their PDFs.
+
+### Venus's pressure table: confirmed
+
+Every row typed from memory matched the published table: 18 rows of height, temperature and
+pressure from the surface to 100 km. The table is from Blumenthal, Kay, Palen and Smith,
+*Understanding Our Universe* (2012), p. 167, as Wikipedia's "Atmosphere of Venus" reproduces it;
+it had been credited here to the Venus International Reference Atmosphere, which was wrong. The
+profile now carries all 18 rows (it had every other one below 70 km), and a test holds each to
+the table. The row at 110 km is still carried up from the 100 km row, not from a source.
+
+### The XR-5 (BPT-4000): the remembered figures were wrong
+
+Remembered: 290 mN and 1,790 s at 4.5 kW and 300 V. Measured, on the qualification thruster
+(Welander et al., NASA/TM-2006-214453, Table 2):
+
+| Power, voltage | Thrust | Isp | The formula |
+|---|---|---|---|
+| 4.5 kW, 400 V | 254 mN | 2,150 s | 254 mN, 1,963 s |
+| 4.5 kW, 300 V | 278 mN | 1,960 s | 287 mN, 1,668 s |
+| 3.0 kW, 400 V | 171 mN | 2,010 s | 169 mN, 1,963 s |
+| 3.0 kW, 300 V | 190 mN | 1,840 s | 192 mN, 1,668 s |
+
+- **The example is now the 4.5 kW, 400 V point**, where the formula is within 1% on thrust and 9%
+  on Isp.
+- **One constant changed, for every Hall thruster**: the share of xenon that leaves as ions, from
+  0.90 to 0.93. That moved the SPT-100's Isp from 1,615 to 1,668 s (published 1,600) and both Hall
+  examples' pinned figures, which were updated; no other example's moved.
+- **The formula reads this thruster's Isp 9 to 15% low**, and that is a limit of the formula, not
+  of the example: it gives every Hall thruster the same Isp at a voltage, and this is a markedly
+  better one than the SPT-100 (59% of its power into thrust against 48%). A test pins the thrust
+  within 5% and the Isp shortfall under 16% at all four points.
+- **Its channel width is still not sourced.** Neither paper gives it. The 170 mm is an assumption;
+  only its heat gauge depends on it.
+
+### A resistojet example: the MR-502
+
+Hoskins et al., "30 Years of Electric Propulsion Flight Experience at Aerojet Rocketdyne"
+(IEPC-2013-439): "up to 0.8 N thrust with up to 885 W at 303 s specific impulse". Sized to 0.8 N on
+885 W, the example gives 302 s with the resistojet's heating share left at its textbook 0.8. So
+that share is now checked against a real engine, and needed no tuning. The gas reaches 1,730 K,
+72% of the heater's limit. Its chamber pressure and nozzle are not in the paper: 4 bar and an area
+ratio of 100 are assumed. There are now eighteen examples.
+
+The same paper confirms the MR-510 arcjet's "over 585 s mission average specific impulse at 2 kW".
+
+### One test loosened
+
+The aerospike test that holds a spike to no better than a perfectly matched nozzle allowed one part
+in a thousand; the MR-502 passed it by 1.15 parts. A gas worked out by the solver is fitted afresh
+for each nozzle size, so the matched nozzle's gas is a hair different from the spike's. The test
+now allows two parts in a thousand.

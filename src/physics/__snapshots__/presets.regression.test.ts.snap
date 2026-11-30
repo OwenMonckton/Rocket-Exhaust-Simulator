@@ -105,6 +105,41 @@ exports[`example engines > figures for merlin-vac 1`] = `
 }
 `;
 
+exports[`example engines > figures for mr-502 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 2.373403485,
+    "failure": null,
+    "heating": 0.7206286855,
+    "instability": 4.209379614e-7,
+    "isp": 145.8975239,
+    "ispSeaLevel": 145.8975239,
+    "ispVacuum": 301.5800318,
+    "massFlow": 0.0002707119366,
+    "pe": 28375.21086,
+    "state": "separated",
+    "structural": 0.02,
+    "tc": 1729.508845,
+    "thrust": 0.3873254219,
+  },
+  "vacuum": {
+    "exitMach": 6.345472847,
+    "failure": null,
+    "heating": 0.7206286855,
+    "instability": 4.209379614e-7,
+    "isp": 301.5800318,
+    "ispSeaLevel": 145.8975239,
+    "ispVacuum": 301.5800318,
+    "massFlow": 0.0002707119366,
+    "pe": 129.2885755,
+    "state": "under",
+    "structural": 0.02,
+    "tc": 1729.508845,
+    "thrust": 0.8006277962,
+  },
+}
+`;
+
 exports[`example engines > figures for mr-510 1`] = `
 {
   "seaLevel": {
@@ -495,11 +530,11 @@ exports[`example engines > figures for spt-100 1`] = `
   "seaLevel": {
     "exitMach": 0,
     "failure": "noVacuum",
-    "heating": 0.4722700119,
+    "heating": 0.456181357,
     "instability": 0,
     "isp": 0,
     "ispSeaLevel": 0,
-    "ispVacuum": 1614.659078,
+    "ispVacuum": 1668.481047,
     "massFlow": 0,
     "pe": 0,
     "state": "ideal",
@@ -510,12 +545,12 @@ exports[`example engines > figures for spt-100 1`] = `
   "vacuum": {
     "exitMach": 0,
     "failure": null,
-    "heating": 0.4722700119,
+    "heating": 0.456181357,
     "instability": 0,
-    "isp": 1614.659078,
+    "isp": 1668.481047,
     "ispSeaLevel": 0,
-    "ispVacuum": 1614.659078,
-    "massFlow": 0.000005442899862,
+    "ispVacuum": 1668.481047,
+    "massFlow": 0.000005267322447,
     "pe": 0,
     "state": "ideal",
     "structural": 0,
@@ -530,11 +565,11 @@ exports[`example engines > figures for xr-5 1`] = `
   "seaLevel": {
     "exitMach": 0,
     "failure": "noVacuum",
-    "heating": 0.5447174301,
+    "heating": 0.5040354441,
     "instability": 0,
     "isp": 0,
     "ispSeaLevel": 0,
-    "ispVacuum": 1614.659078,
+    "ispVacuum": 1963.296327,
     "massFlow": 0,
     "pe": 0,
     "state": "ideal",
@@ -545,17 +580,17 @@ exports[`example engines > figures for xr-5 1`] = `
   "vacuum": {
     "exitMach": 0,
     "failure": null,
-    "heating": 0.5447174301,
+    "heating": 0.5040354441,
     "instability": 0,
-    "isp": 1614.659078,
+    "isp": 1963.296327,
     "ispSeaLevel": 0,
-    "ispVacuum": 1614.659078,
-    "massFlow": 0.00001814299954,
+    "ispVacuum": 1963.296327,
+    "massFlow": 0.00001316830612,
     "pe": 0,
     "state": "ideal",
     "structural": 0,
     "tc": 0,
-    "thrust": 0.2872834475,
+    "thrust": 0.2535341373,
   },
 }
 `;

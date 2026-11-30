@@ -15,7 +15,7 @@ describe('the engine picker, grouped (critique P2)', () => {
     expect([...ids].sort()).toEqual(PRESETS.map((p) => p.id).sort());
     expect(groups[0].presets[0].id).toBe('merlin-1d');
     expect(groups.find((g) => g.title === 'Nuclear')!.presets.map((p) => p.id)).toEqual(['nerva', 'nswr']);
-    expect(groups.find((g) => g.title === 'Electric')!.presets.map((p) => p.id)).toEqual(['mr-510', 'nstar', 'next', 'spt-100', 'xr-5']);
+    expect(groups.find((g) => g.title === 'Electric')!.presets.map((p) => p.id)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5']);
     for (const g of groups) expect(g.presets.length, g.title).toBeGreaterThan(0);
   });
 

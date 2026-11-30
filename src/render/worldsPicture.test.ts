@@ -76,7 +76,7 @@ describe('the other worlds’ pictures', () => {
 
   it('gives the gas simulation each world’s own air: cold Titan’s is denser for its pressure than Earth’s', () => {
     expect(airFor(on('titan', 0))).toEqual({ R: 299.1, T: 93.65 });
-    expect(airFor(on('venus', 0)).T).toBe(735);
+    expect(airFor(on('venus', 0)).T).toBeCloseTo(735.15, 6);
     const r = simulate(merlin, on(undefined, 0));
     const earth = simInputs(merlin, r, 1);
     const titan = simInputs(merlin, r, 1, undefined, airFor(on('titan', 0)));

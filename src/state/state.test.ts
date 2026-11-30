@@ -383,7 +383,7 @@ describe('a beam thruster and the altitude (electric thrusters, task 8)', () => 
 
 describe('an electric example that has been changed (final review)', () => {
   it('is noticed as modified when its power or voltage is changed', () => {
-    for (const id of ['mr-510', 'nstar', 'next', 'spt-100', 'xr-5']) {
+    for (const id of ['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5']) {
       const stock = getPreset(id)!.config;
       expect(isModified(stock), id).toBe(false);
       expect(isModified(sanitize({ ...stock, powerKW: stock.powerKW * 2 })), `${id} power`).toBe(true);

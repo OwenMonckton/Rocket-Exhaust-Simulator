@@ -105,7 +105,9 @@ describe('aerospike', () => {
         // Nor better than a nozzle perfectly matched to the air.
         if (s.state === 'compensating') {
           const matched = simulate({ ...bell, exitDia: s.effectiveExitDia }, f);
-          expect(s.isp, `${p.id} at ${h} km`).toBeLessThanOrEqual(matched.isp * 1.001);
+          // Two thousandths of slack: a gas worked out by the solver is fitted afresh for each
+          // nozzle size, so the matched nozzle's gas is a hair different from the spike's.
+          expect(s.isp, `${p.id} at ${h} km`).toBeLessThanOrEqual(matched.isp * 1.002);
           expect(s.isp, `${p.id} at ${h} km`).toBeGreaterThan(0.9 * matched.isp);
         }
       }

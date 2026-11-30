@@ -66,17 +66,35 @@ export function fromProfile(rows: [km: number, pa: number, k: number][], vacuumK
 
 const ATM = 101325;
 
-// Venus. The Venus International Reference Atmosphere's mean profile (Seiff et al., 1985), as
-// tabulated in Wikipedia's "Atmosphere of Venus": pressure in Earth atmospheres, temperature in K.
-// Checked against two other sources: about one atmosphere at 50 km (Britannica), and 0.22 bar and
-// 268 K at 60 km (New Mexico State University's planetary datasets). The last row is not from the
+// Venus. The table of height, temperature and pressure in Blumenthal, Kay, Palen and Smith,
+// Understanding Our Universe (W. W. Norton, 2012), p. 167, as reproduced row for row in Wikipedia's
+// "Atmosphere of Venus": pressure in Earth atmospheres, temperature in degrees Celsius. Checked
+// against two other sources: about one atmosphere at 50 km (Britannica), and 0.22 bar and 268 K
+// at 60 km (New Mexico State University's planetary datasets). The last row is not from the
 // table, which stops at 100 km with 2.7 Pa still to go: it carries the pressure on up at the
 // scale height the 100 km row implies (3.6 km), to bring it under a pascal before the air ends.
+const ZERO_C = 273.15;
 const VENUS = fromProfile(
   [
-    [0, 92.1 * ATM, 735], [10, 47.39 * ATM, 658], [20, 22.52 * ATM, 579], [30, 9.851 * ATM, 495],
-    [40, 3.501 * ATM, 416], [50, 1.066 * ATM, 348], [60, 0.2357 * ATM, 263], [70, 0.0369 * ATM, 230],
-    [80, 0.00476 * ATM, 197], [90, 0.0003736 * ATM, 169], [100, 0.0000266 * ATM, 161], [110, 0.17, 161],
+    [0, 92.1 * ATM, 462 + ZERO_C],
+    [5, 66.65 * ATM, 424 + ZERO_C],
+    [10, 47.39 * ATM, 385 + ZERO_C],
+    [15, 33.04 * ATM, 348 + ZERO_C],
+    [20, 22.52 * ATM, 306 + ZERO_C],
+    [25, 14.93 * ATM, 264 + ZERO_C],
+    [30, 9.851 * ATM, 222 + ZERO_C],
+    [35, 5.917 * ATM, 180 + ZERO_C],
+    [40, 3.501 * ATM, 143 + ZERO_C],
+    [45, 1.979 * ATM, 110 + ZERO_C],
+    [50, 1.066 * ATM, 75 + ZERO_C],
+    [55, 0.5314 * ATM, 27 + ZERO_C],
+    [60, 0.2357 * ATM, -10 + ZERO_C],
+    [65, 0.09765 * ATM, -30 + ZERO_C],
+    [70, 0.0369 * ATM, -43 + ZERO_C],
+    [80, 0.00476 * ATM, -76 + ZERO_C],
+    [90, 0.0003736 * ATM, -104 + ZERO_C],
+    [100, 0.0000266 * ATM, -112 + ZERO_C],
+    [110, 0.17, -112 + ZERO_C],
   ],
   110,
 );

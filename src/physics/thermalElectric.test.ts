@@ -248,3 +248,22 @@ describe('picking another propellant at a low chamber pressure (final review, ot
     expect(simulate(mr, { altitudeKm: 100, throttle: 0.4 }).failure).toBeNull();
   });
 });
+
+describe('the MR-502 resistojet example (sources check)', () => {
+  const p = getPreset('mr-502')!;
+  const r = simulate(p.config, space);
+
+  it('gives its published 0.8 N at 303 s on 885 W, with the heating share untouched', () => {
+    expect(p.config).toMatchObject({ energy: 'resistojet', propellant: 'rj-hydrazine', powerKW: 0.885 });
+    expect(Math.abs(r.thrust - 0.8) / 0.8).toBeLessThan(0.02);
+    expect(Math.abs(r.ispVacuum - 303) / 303).toBeLessThan(0.05);
+    // A textbook figure, now checked against a real engine and found to need no tuning.
+    expect(ENERGY_SOURCES.resistojet.heatingShare).toBe(0.8);
+  });
+
+  it('runs inside its limits, with the heater the nearest of them', () => {
+    expect(r.failure).toBeNull();
+    expect(r.limits.heating).toBeGreaterThan(0.4);
+    expect(r.limits.heating).toBeLessThan(0.9);
+  });
+});

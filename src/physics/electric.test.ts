@@ -233,11 +233,12 @@ describe('the four beam thruster examples', () => {
     { id: 'nstar', energy: 'ion', powerKW: 2.3, voltage: 1100, thrust: 0.092, isp: 3100 },
     { id: 'next', energy: 'ion', powerKW: 6.9, voltage: 1800, thrust: 0.236, isp: 4190 },
     { id: 'spt-100', energy: 'hall', powerKW: 1.35, voltage: 300, thrust: 0.083, isp: 1600 },
-    { id: 'xr-5', energy: 'hall', powerKW: 4.5, voltage: 300, thrust: 0.29, isp: 1790 },
+    // The BPT-4000's qualification thruster at 4.5 kW and 400 V (NASA/TM-2006-214453, Table 2).
+    { id: 'xr-5', energy: 'hall', powerKW: 4.5, voltage: 400, thrust: 0.254, isp: 2150 },
   ] as const;
 
   it('are in the picker, after the twelve engines and the arcjet', () => {
-    expect(PRESETS.map((p) => p.id).slice(12)).toEqual(['mr-510', 'nstar', 'next', 'spt-100', 'xr-5']);
+    expect(PRESETS.map((p) => p.id).slice(12)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5']);
   });
 
   for (const want of published) {
@@ -264,5 +265,30 @@ describe('the four beam thruster examples', () => {
     expect(eff('nstar')).toBeGreaterThan(0.55);
     expect(eff('next')).toBeGreaterThan(eff('nstar'));
     expect(eff('next')).toBeLessThan(0.8);
+  });
+});
+
+describe('the Hall formula against the BPT-4000\u2019s other measured points (sources check)', () => {
+  // NASA/TM-2006-214453, Table 2: thrust (mN) and specific impulse (s) of the qualification thruster.
+  const measured = [
+    { powerKW: 4.5, voltage: 400, mN: 254, isp: 2150 },
+    { powerKW: 4.5, voltage: 300, mN: 278, isp: 1960 },
+    { powerKW: 3.0, voltage: 400, mN: 171, isp: 2010 },
+    { powerKW: 3.0, voltage: 300, mN: 190, isp: 1840 },
+  ];
+
+  it('gives its thrust within 5% at all four', () => {
+    for (const m of measured) {
+      const r = simulate(sanitize({ ...getPreset('xr-5')!.config, powerKW: m.powerKW, voltage: m.voltage }), space);
+      expect(Math.abs(r.thrust * 1000 - m.mN) / m.mN, `${m.powerKW} kW ${m.voltage} V thrust ${r.thrust}`).toBeLessThan(0.05);
+    }
+  });
+
+  it('reads its efficiency low, by up to 15%: every Hall thruster here has the same Isp at a voltage, and this is a better one than most', () => {
+    for (const m of measured) {
+      const r = simulate(sanitize({ ...getPreset('xr-5')!.config, powerKW: m.powerKW, voltage: m.voltage }), space);
+      expect(r.isp, `${m.powerKW} kW ${m.voltage} V`).toBeLessThan(m.isp);
+      expect((m.isp - r.isp) / m.isp, `${m.powerKW} kW ${m.voltage} V isp ${r.isp}`).toBeLessThan(0.16);
+    }
   });
 });

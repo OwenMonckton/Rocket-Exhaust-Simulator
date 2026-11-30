@@ -62,8 +62,14 @@ const HALL_LOST_V = 40;
 /** The share of the current that is ions leaving; the rest is electrons crossing the field the wrong way. */
 const HALL_ELECTRICAL_SHARE = 0.8;
 const HALL_BEAM_SHARE = 0.9;
-/** The share of xenon that leaves as ions. A lighter atom crosses the channel faster and is likelier to get out un-ionised. */
-const HALL_USED_SHARE_XENON = 0.9;
+/**
+ * The share of xenon that leaves as ions. A lighter atom crosses the channel faster and is likelier
+ * to get out un-ionised. Set between the two Hall examples: at 0.93 the SPT-100's Isp reads 4% over
+ * its published figure and the BPT-4000's 9% under its measured one at 400 V. Real Hall thrusters
+ * differ in this more than one figure can say; the formula gives every one of them the same Isp
+ * at a voltage.
+ */
+const HALL_USED_SHARE_XENON = 0.93;
 const HALL_USED_MASS_POWER = 0.15;
 /** The channel's share of the thruster's face. */
 const HALL_CHANNEL_SHARE = 0.4;

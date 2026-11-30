@@ -100,7 +100,8 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     mixKind: 'power',
     kind: 'thermal',
     // Most of a heater's power reaches the gas; the rest is lost as the body's own glow. A textbook
-    // figure (Sutton, Rocket Propulsion Elements, gives 65 to 90%), not tuned: there is no example.
+    // figure (Sutton, Rocket Propulsion Elements, gives 65 to 90%). Not tuned, but checked: with it
+    // the MR-502 example gives its published 0.8 N on 885 W at an Isp within 5% of its 303 s.
     heatingShare: 0.8,
     // The heater must be hotter than the gas it heats, and a heater fails a little above this.
     coreTempLimit: 2400,

@@ -145,10 +145,22 @@ const SPECS: Spec[] = [
     published: { thrustKN: 1200, atVacuum: false, ispSL: 240, ispVac: 265 },
   },
   {
+    id: 'mr-502',
+    name: 'MR-502 resistojet',
+    blurb: 'Aerojet\u2019s hydrazine resistojet, in production since 1987 and flown on over 150 satellites, every Iridium among them. A heater takes hydrazine\u2019s own hot gas from about 230 s of efficiency to 300.',
+    // "Up to 0.8 N thrust with up to 885 W at 303 s specific impulse" (Hoskins et al., "30 Years of
+    // Electric Propulsion Flight Experience at Aerojet Rocketdyne", IEPC-2013-439). The chamber
+    // pressure and nozzle are not given there: 4 bar and an area ratio of 100 are assumed.
+    propellant: 'rj-hydrazine', pcBar: 4, of: 0, eps: 100, contraction: 5, lStar: 2,
+    nozzleLenPct: 80, structural: 0.5, powerKW: 0.885,
+    published: { thrustKN: 0.0008, atVacuum: true, ispVac: 303 },
+  },
+  {
     id: 'mr-510',
     name: 'MR-510 arcjet',
     blurb: 'Aerojet arcjet that keeps Lockheed Martin A2100 communications satellites on station. Two kilowatts of arc on hydrazine, for about twice the efficiency of a hydrazine thruster alone.',
-    // Published: 222 to 258 mN at 585 to 615 s on 1.53 to 2.04 kW (L3Harris electric propulsion data
+    // "Over 585 s mission average specific impulse at 2 kW into each thruster" (Hoskins et al.,
+    // IEPC-2013-439). Thrust: 222 to 258 mN at 585 to 615 s on 1.53 to 2.04 kW (L3Harris electric propulsion data
     // sheet; satcatalog.com gives the same thrust and Isp ranges). Taken here at the high-thrust end.
     // The chamber pressure and nozzle are not published: 4 bar and an area ratio of 100 are typical.
     propellant: 'aj-hydrazine', pcBar: 4, of: 0, eps: 100, contraction: 5, lStar: 2,
@@ -190,12 +202,14 @@ const SPECS: Spec[] = [
     id: 'xr-5',
     name: 'XR-5 Hall thruster',
     blurb: 'Aerojet Rocketdyne\u2019s 4.5 kW Hall thruster, once called the BPT-4000. In 2010 it became the first American Hall thruster on a working satellite, and later rescued it by raising its orbit alone.',
-    // The 4.5 kW rating and 300 to 400 V range are confirmed (Wikipedia; University of Michigan
-    // PEPL). The thrust and Isp at 300 V, 290 mN and 1,790 s, are the commonly quoted data-sheet
-    // figures and were NOT confirmed against a source when this was written; nor was the channel
-    // width, taken as 170 mm. docs/future-work.md says so.
-    ...BEAM_SPEC, powerKW: 4.5, beam: { type: 'hall', voltage: 300, diameterM: 0.17 },
-    published: { thrustKN: 0.00029, atVacuum: true, ispVac: 1790 },
+    // The qualification thruster's measured performance (Welander et al., NASA/TM-2006-214453,
+    // Table 2): at 4.5 kW, 254 mN and 2,150 s at 400 V, and 278 mN and 1,960 s at 300 V; at 3 kW,
+    // 171 mN and 2,010 s at 400 V, and 190 mN and 1,840 s at 300 V. Taken here at 4.5 kW and
+    // 400 V. The formula gives its thrust within 4% at all four points but reads its Isp 9 to 15%
+    // low (docs/future-work.md). Its channel width is not in that paper or any source found: the
+    // 170 mm here is an assumption, and only its heat gauge depends on it.
+    ...BEAM_SPEC, powerKW: 4.5, beam: { type: 'hall', voltage: 400, diameterM: 0.17 },
+    published: { thrustKN: 0.000254, atVacuum: true, ispVac: 2150 },
   },
 ];
 

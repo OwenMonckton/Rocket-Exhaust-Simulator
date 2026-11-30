@@ -29,7 +29,7 @@ describe('the four worlds', () => {
   it('have the surfaces their sources give', () => {
     // Venus: 92.1 atm and 735 K (the Venus International Reference Atmosphere's surface).
     expect(WORLDS.venus.pressure(0) / 101325).toBeCloseTo(92.1, 1);
-    expect(WORLDS.venus.temperature(0)).toBeCloseTo(735, 0);
+    expect(WORLDS.venus.temperature(0)).toBeCloseTo(735.15, 6);
     // Mars: NASA Glenn's fit, 0.699 kPa and -31 C at the surface.
     expect(WORLDS.mars.pressure(0)).toBeCloseTo(699, 6);
     expect(WORLDS.mars.temperature(0)).toBeCloseTo(242.1, 1);
@@ -102,5 +102,20 @@ describe('a table of an atmosphere', () => {
     expect(air.pressure(50000)).toBe(0);
     expect(air.temperature(50000)).toBe(100);
     expect(air.pressure(-100)).toBe(100);
+  });
+});
+
+describe('Venus\u2019s table, row for row (sources check)', () => {
+  it('has every row of the published table, at its pressure in atmospheres and its temperature', () => {
+    // Blumenthal, Kay, Palen and Smith, Understanding Our Universe (2012), p. 167: km, C, atm.
+    const table: [number, number, number][] = [
+      [0, 462, 92.1], [5, 424, 66.65], [10, 385, 47.39], [15, 348, 33.04], [20, 306, 22.52], [25, 264, 14.93],
+      [30, 222, 9.851], [35, 180, 5.917], [40, 143, 3.501], [45, 110, 1.979], [50, 75, 1.066], [55, 27, 0.5314],
+      [60, -10, 0.2357], [65, -30, 0.09765], [70, -43, 0.0369], [80, -76, 0.00476], [90, -104, 0.0003736], [100, -112, 0.0000266],
+    ];
+    for (const [km, celsius, atm] of table) {
+      expect(WORLDS.venus.pressure(km * 1000) / 101325 / atm, `${km} km pressure`).toBeCloseTo(1, 9);
+      expect(WORLDS.venus.temperature(km * 1000), `${km} km temperature`).toBeCloseTo(celsius + 273.15, 6);
+    }
   });
 });
