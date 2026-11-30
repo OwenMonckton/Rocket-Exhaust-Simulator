@@ -1772,3 +1772,45 @@ Merlin climbing on Titan. At 375 wide: a Raptor on Venus. No console errors.
 - **An altitude sweep on Venus with an engine that cannot start at the surface** stops at once
   with the notice; the builder has to raise the altitude by hand first.
 - **The picker's cards still give each example's figures on Earth**, whichever world you are on.
+
+## What is next (listed 30 November 2026)
+
+Every planned piece is built: the five parts of the engine builder, the redesign, and the other
+worlds. This is what is left, gathered from the sections above into one list, in the order the
+owner asked for it to be worked through. Each item is struck off here when it is done.
+
+### Would noticeably improve the app
+
+1. **A thrust trace during a run.** A small graph of thrust as the test goes on, so that an ascent
+   leaves a record that can be compared between engines. The one item from the first UI critique
+   that was never done.
+2. **Local gravity on other worlds.** "Tonnes of push" is in Earth tonnes everywhere. What an
+   engine could lift on Mars or Titan would make the worlds matter more.
+3. **Wall stress that allows for the outside pressure.** On Venus the chamber wall only has to
+   hold the difference between inside and outside, so a real engine could run harder there than
+   the gauge allows. Earth's pinned figures must not move.
+4. **Picker cards that follow the world.** They always give each example's figures on Earth.
+
+### Honesty gaps in the figures
+
+5. **Venus's pressure table** is only partly confirmed against a source.
+6. **The XR-5 Hall thruster's published figures and width** were never confirmed.
+7. **The expansion-deflection nozzle**: the simulation reads about 10% under the formula when the
+   hollow behind the plug is sealed. The owner has not said whether to bring the formula down.
+8. **No resistojet example**, so its heating share is untuned.
+
+### Smaller polish
+
+9. **An Ascend sweep on Venus** stops at once for an engine that cannot start at the surface. It
+   could start from the lowest height where the engine can.
+10. **The plume shows vertical seams at sea level.**
+11. **Thrust and the gauges are not read out as they change**, and Fire is the 32nd tab stop.
+12. **A heated-gas electric engine is drawn as an ordinary small engine**: no heater coil or arc
+    in the cutaway.
+
+### Bigger ideas, not started
+
+13. **More electric thrusters**: magnetoplasmadynamic, VASIMR.
+14. **Exhaust reacting with other worlds' air**, such as an oxidiser-rich exhaust burning in
+    Titan's methane.
+15. **A fresh UI critique**, to see where the score stands after everything since 29/40.
