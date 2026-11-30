@@ -76,7 +76,7 @@ export interface EngineSim {
   /** Radius of the passage at each station (ENGINE_NX + 1 texels wide) */
   readonly radiusTexture: WebGLTexture;
   /** Advance on its own for one display frame, every cell at its own pace: quick to settle. */
-  step(inputs: EngineSimInputs): void;
+  step(inputs: EngineSimInputs, share?: number): void;
   /**
    * Run in step with the plume solver instead: `begin` once a frame, then `advance` by the
    * plume solver's time step each time that solver takes one, then `finish`.
@@ -649,9 +649,10 @@ export function createEngineSim(gl: WebGL2RenderingContext): EngineSim | null {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       for (const unit of [3, 2, 1, 0]) bind(unit, null);
     },
-    step(inputs: EngineSimInputs) {
+    // `share` is the share of a full frame's steps to take (see pacing.ts).
+    step(inputs: EngineSimInputs, share = 1) {
       sim.begin(inputs, null);
-      sim.advance(0, STEPS_PER_FRAME, null);
+      sim.advance(0, Math.max(1, Math.round(STEPS_PER_FRAME * share)), null);
       sim.finish();
     },
   };

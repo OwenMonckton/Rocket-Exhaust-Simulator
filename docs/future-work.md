@@ -2038,3 +2038,60 @@ The figure describes this simulator's plug: a simple cap that throws the gas ont
 an ordinary bell. A nozzle of this kind with a wall contoured for it should lose less; how much
 less is not known here. If a sourced figure for a sealed hollow turns up, it should replace this
 one.
+
+## Pacing the gas solvers to the machine (30 November 2026)
+
+The solvers took a fixed 48 steps every display frame, whatever the graphics card could manage.
+
+### What was measured first
+
+On the development machine (Intel UHD 730, a 494 by 550 pixel picture, another 3D program open),
+with each frame made to finish on the card before the next began:
+
+| F-1 firing at sea level | Time for one frame |
+|---|---|
+| Plume and engine gas both simulated | 144 ms |
+| Plume simulated, engine gas drawn | 114 ms |
+| Engine gas simulated, plume drawn | 25 ms |
+| Both drawn | 6 ms |
+
+So nearly all of a frame was the solvers' steps, about 2.7 ms for each step of the two together,
+and the page was running at about seven frames a second while an engine fired. Drawing the plume
+from the grid was a few milliseconds at most.
+
+### What was done (`src/render/pacing.ts`)
+
+- **The steps a frame gets now follow the machine.** When frames arrive late for a 60 Hz display
+  (slower than 21 ms, twice running), the number is cut by a third, and again until frames are on
+  time; never below 2. It then tries for more now and then, giving up at once if two frames
+  running are late, and waiting twice as long before the next try each time one fails.
+- **A machine that keeps up is left at the full 48**, including a fast display whose frames come
+  inside 16.7 ms.
+- **Once nothing has changed for a while, it eases off**: after 14,400 steps with the same
+  settings (five seconds at the full rate), a lit engine's steps come down gradually to 16 a
+  frame, and an unlit engine's to 2. Any change puts it back to full at once.
+- The figures "from the simulated gas" wait for the engine to settle; that wait is now counted in
+  solver steps, not frames, so a slow machine waits as long in the gas's own time.
+- The measuring tools in `src/dev/accuracy.ts` still take the full 48 every frame, so their
+  figures and fingerprints are as they were.
+
+### What it did
+
+The same F-1 on the same machine: **about 18 ms a frame, at 4 to 5 steps**, from 144 ms. The
+simulated figures still settle to what they did (thrust 3.1% under the readout).
+
+### What it costs, and what was not checked
+
+- **The gas takes the same wall-clock time to develop, or a little longer**, not less: a slow
+  card does about as many steps a second as before, in many short frames instead of a few long
+  ones. On this machine about 250 steps a second against about 330, so the plume takes about a
+  third longer to form after ignition. The page stays smooth while it does.
+- **A settled plume's own slow wobble runs at a third of its speed** on a machine fast enough to
+  be eased off (16 steps for 48). The flicker drawn over it is unchanged. This was not seen on a
+  fast machine, only reasoned: the development machine never reaches the full rate.
+- **Measured in the app's browser pane**, which does not run frames at the display's beat, so the
+  frames were driven one after another. A real display's timing was not observed.
+- **Not done**: fewer samples when drawing the plume, bigger time steps, working only where the
+  gas is, half-precision numbers. The first measurement says the drawing is not where the time
+  goes; the other three would each make a step cheaper or cover more time, and are the next
+  things to try if more is wanted.

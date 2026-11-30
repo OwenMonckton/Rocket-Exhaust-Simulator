@@ -455,7 +455,8 @@ export function createRuntime(
       // rate fell from 141 to 124. So it is asked for only once the engine has settled, and only
       // once a second, which is all the readouts need. Each reading comes back marked with how
       // settled the engine was when it was asked for; one from before it restarted does not count.
-      settledFrames = fire >= 1 ? settledFrames + 1 : 0;
+      // Counted in full frames' worth of solver steps: a slow machine takes fewer a frame (pacing.ts).
+      settledFrames = fire >= 1 ? settledFrames + (plume?.pace ?? 1) : 0;
       if (settledFrames === 0) latestReading = null;
       if (settledFrames >= SETTLE_FRAMES) {
         const ask = timeS - lastAskedS >= READ_EVERY_S;

@@ -1,6 +1,7 @@
 import { ENGINE_NX, createEngineSim, type ColumnReading, type EngineSim, type EngineSimInputs } from './engineSim';
-import { SIM_NX, SIM_NY, createFluidSim, wallShape, type FluidSim, type SimInputs, type SimWall } from './fluidSim';
-import { stepGas } from './gasSim';
+import { SIM_NX, SIM_NY, STEPS_PER_FRAME, createFluidSim, wallShape, type FluidSim, type SimInputs, type SimWall } from './fluidSim';
+import { stepGas, type EngineStep, type PlumeStep } from './gasSim';
+import { createPacer } from './pacing';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './plume.frag';
 import { VACUUM_FLOOR, type PlumeParams } from './plumeParams';
 
@@ -51,6 +52,11 @@ export interface PlumeRenderer {
   /** Pass `sim` to draw the plume from the gas simulation instead of the hand-shaped model. */
   draw(p: PlumeParams, target: PlumeTarget, timeS: number, sim?: SimInputs | null, engine?: EngineGas | null): void;
   resize(widthPx: number, heightPx: number): void;
+  /**
+   * The share of a full frame's solver steps the last frame took: 1 on a machine that keeps up
+   * with a changing plume, less on a slow one or once the gas has settled (pacing.ts).
+   */
+  readonly pace: number;
   /** Start the gas simulation again from still air. */
   resetSim(): void;
   /** Start the simulation of the gas inside the engine again. */
@@ -142,18 +148,28 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
     lost = !build();
   });
 
+  const pacer = createPacer();
+  let pace = 1;
+  let lastTimeS: number | null = null;
+  let resets = 0;
+
   return {
     get simAvailable() {
       return sim !== null;
+    },
+    get pace() {
+      return pace;
     },
     get engineSimAvailable() {
       return engineSim !== null;
     },
     resetSim() {
       sim?.reset();
+      resets++;
     },
     resetEngineSim() {
       engineSim?.reset();
+      resets++;
     },
     engineColumns(stamp, station, ask) {
       return lost ? null : (engineSim?.readColumns(stamp, station, ask) ?? null);
@@ -191,25 +207,33 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
         fadeY = Math.min(0.3 * height, 0.45 + 1.5 * Math.max(0, up - height));
       }
       // With both simulated they run as one, linked across the nozzle exit; see gasSim.
-      stepGas(
-        sim,
-        engineSim,
-        useSim ? { inputs: simInputs!, span: cell * SIM_NX, upstream, wall: target.wall } : null,
-        useEngine
-          ? {
-              inputs: engine!.inputs,
-              link:
-                useSim && engine!.feedsPlumeAtMach !== undefined
-                  ? {
-                      mach: engine!.feedsPlumeAtMach,
-                      unitRadius: target.radiusPx / engine!.scale,
-                      exitX: engine!.exit?.x ?? 0,
-                      exitRadius: engine!.exit?.radius ?? 1,
-                    }
-                  : undefined,
-            }
-          : null,
-      );
+      const plumeStep: PlumeStep | null = useSim ? { inputs: simInputs!, span: cell * SIM_NX, upstream, wall: target.wall } : null;
+      const engineStep: EngineStep | null = useEngine
+        ? {
+            inputs: engine!.inputs,
+            link:
+              useSim && engine!.feedsPlumeAtMach !== undefined
+                ? {
+                    mach: engine!.feedsPlumeAtMach,
+                    unitRadius: target.radiusPx / engine!.scale,
+                    exitX: engine!.exit?.x ?? 0,
+                    exitRadius: engine!.exit?.radius ?? 1,
+                  }
+                : undefined,
+          }
+        : null;
+      // How many steps this frame: fewer on a machine that cannot keep up, and fewer once
+      // nothing the solvers are asked for has changed for a while.
+      const steps = pacer.next({
+        intervalMs: lastTimeS === null ? 0 : (timeS - lastTimeS) * 1000,
+        key: JSON.stringify([plumeStep, engineStep, resets]),
+        lit: (simInputs?.fire ?? 0) > 0 || (engine?.inputs.fire ?? 0) > 0,
+      });
+      lastTimeS = timeS;
+      pace = steps / STEPS_PER_FRAME;
+      // For measuring in development: the steps the last frame took.
+      if (import.meta.env.DEV) (globalThis as { __steps?: number }).__steps = steps;
+      stepGas(sim, engineSim, plumeStep, engineStep, steps);
 
       gl.useProgram(program);
       gl.viewport(0, 0, canvas.width, canvas.height);

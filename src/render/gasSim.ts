@@ -51,15 +51,25 @@ export interface EngineStep {
   link?: GridLink;
 }
 
-/** Advance the gas by one display frame. */
-export function stepGas(plume: FluidSim | null, engine: EngineSim | null, plumeStep: PlumeStep | null, engineStep: EngineStep | null): void {
+/**
+ * Advance the gas by one display frame. `steps` is how many of the plume solver's steps to take:
+ * the full number unless the caller is pacing the solvers to the machine (pacing.ts). The engine
+ * solver on its own takes the same share of its own full number.
+ */
+export function stepGas(
+  plume: FluidSim | null,
+  engine: EngineSim | null,
+  plumeStep: PlumeStep | null,
+  engineStep: EngineStep | null,
+  steps = STEPS_PER_FRAME,
+): void {
   const link = plume && engine && plumeStep && engineStep ? engineStep.link : undefined;
-  if (engine && engineStep && !link) engine.step(engineStep.inputs);
+  if (engine && engineStep && !link) engine.step(engineStep.inputs, steps / STEPS_PER_FRAME);
   if (!plume || !plumeStep) return;
 
   if (!link) {
     plume.begin(plumeStep.inputs, plumeStep.span, plumeStep.wall, plumeStep.upstream, null);
-    plume.advance(STEPS_PER_FRAME, null);
+    plume.advance(steps, null);
     plume.finish();
     return;
   }
@@ -98,7 +108,7 @@ export function stepGas(plume: FluidSim | null, engine: EngineSim | null, plumeS
   // The same stretch of time, in the engine grid's units.
   const engineDt = dt * link.unitRadius * inlet.speed;
   const substeps = Math.min(MAX_ENGINE_SUBSTEPS, Math.max(1, Math.ceil(engineDt / engineStableStep(inputs))));
-  for (let n = 0; n < STEPS_PER_FRAME; n++) {
+  for (let n = 0; n < steps; n++) {
     engine!.advance(engineDt / substeps, substeps, plume.texture);
     plume.advance(1, engine!.texture);
   }
