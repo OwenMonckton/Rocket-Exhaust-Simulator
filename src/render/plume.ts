@@ -230,10 +230,12 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
         lit: (simInputs?.fire ?? 0) > 0 || (engine?.inputs.fire ?? 0) > 0,
       });
       lastTimeS = timeS;
-      pace = steps / STEPS_PER_FRAME;
-      // For measuring in development: the steps the last frame took.
-      if (import.meta.env.DEV) (globalThis as { __steps?: number }).__steps = steps;
-      stepGas(sim, engineSim, plumeStep, engineStep, steps);
+      // For measuring in development: `__forceSteps` sets the number, `__steps` reports it.
+      const dev = import.meta.env.DEV ? (globalThis as { __steps?: number; __forceSteps?: number }) : null;
+      const taken = dev?.__forceSteps ?? steps;
+      if (dev) dev.__steps = taken;
+      pace = taken / STEPS_PER_FRAME;
+      stepGas(sim, engineSim, plumeStep, engineStep, taken);
 
       gl.useProgram(program);
       gl.viewport(0, 0, canvas.width, canvas.height);

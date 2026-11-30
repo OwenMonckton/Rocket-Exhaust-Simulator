@@ -364,6 +364,7 @@ vec4 cell(ivec2 c, out float frac) {
     mirrored = true;
   }
   vec4 w;
+#ifndef LEAN
   if (inNozzle(c)) {
     if (uFire > 0.02) {
       vec2 p = position(c);
@@ -383,7 +384,9 @@ vec4 cell(ivec2 c, out float frac) {
     } else {
       w = ambient();
     }
-  } else {
+  } else
+#endif
+  {
     c.x = min(c.x, uGrid.x - 1);   // far end: let the flow leave freely
     w = toPrim(texelFetch(uCur, c, 0));
     frac = clamp(texelFetch(uCurS, c, 0).x / w.x, 0.0, 1.0);
@@ -499,18 +502,22 @@ vec4 bounce(vec4 w, ivec2 wallCell, ivec2 from) {
 
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
+#ifndef LEAN
   if (solidExtension(c) || solidSpike(c)) {
     outU = toCons(ambient());
     outS = vec4(0.0, 0.0, 0.0, 1.0);
     return;
   }
+#endif
   float f0, fxm2, fxm1, fxp1, fxp2, fym2, fym1, fyp1, fyp2;
   vec4 w0 = cell(c, f0);
+#ifndef LEAN
   if (inNozzle(c)) {
     outU = toCons(w0);
     outS = vec4(w0.x * f0, 0.0, 0.0, 1.0);
     return;
   }
+#endif
   vec4 xm2 = cell(c + ivec2(-2, 0), fxm2);
   vec4 xm1 = cell(c + ivec2(-1, 0), fxm1);
   vec4 xp1 = cell(c + ivec2(1, 0), fxp1);
@@ -520,6 +527,7 @@ void main() {
   vec4 yp1 = cell(c + ivec2(0, 1), fyp1);
   vec4 yp2 = cell(c + ivec2(0, 2), fyp2);
 
+#ifndef LEAN
   // Where a neighbour is solid wall, replace it (and whatever lies beyond) with mirror images.
   ivec2 n1 = c + ivec2(-1, 0);
   ivec2 n2 = c + ivec2(-2, 0);
@@ -537,6 +545,7 @@ void main() {
   n2 = c + ivec2(0, 2);
   if (blocked(c, n1)) { yp1 = bounce(w0, n1, c); fyp1 = f0; yp2 = bounce(ym1, n1, c); fyp2 = fym1; }
   else if (blocked(c, n2)) { yp2 = bounce(yp1, n2, c); fyp2 = fyp1; }
+#endif
 
   float sxL, sxR, syB, syT;
   vec4 fxL = faceFlux(xm2, xm1, w0, xp1, fxm2, fxm1, f0, fxp1, sxL);
@@ -567,8 +576,12 @@ void main() {
   // pressure and clears away stray exhaust, which is right for open air and wrong in there: it
   // would hold the hollow behind the plug at the outside pressure whatever the flow did. Inside
   // the bell, air arrives only by flowing in through the mouth.
+#ifdef LEAN
+  bool inBell = false;
+#else
   vec2 here = position(c);
   bool inBell = uEdOn > 0.5 && uWallOn > 0.5 && here.x >= 0.0 && here.x <= uWall.z && here.y < extensionRadius(here.x);
+#endif
   if (uFire > 0.02) {
     // Hold the surrounding air at ambient, leaving anything containing exhaust alone.
     float k = inBell ? 0.0 : uRelax * (1.0 - smoothstep(0.002, 0.02, frac));
@@ -608,6 +621,22 @@ void main() {
   outS = vec4(S1, 0.0, 0.0, 1.0);
 }
 `;
+
+// The same shader for cells of open gas, with everything to do with a nozzle, a spike or a wall
+// left out. Most of the grid is open gas, well downstream of all three, and on a graphics card
+// that works every branch out whether it is taken or not, those cells were paying for the lot.
+// The arithmetic a cell of open gas gets is the same, line for line. See `leanFrom` for which
+// cells it is used on.
+const LEAN_FRAG = FRAG.replace('precision highp float;', '#define LEAN 1\nprecision highp float;');
+
+/**
+ * The first column the lean shader may take, given the farthest downstream that anything solid or
+ * any part of the nozzle reaches (in exit radii from the exit plane). A cell reads its neighbours
+ * two columns either side, so the lean columns start three clear of it.
+ */
+export function leanFrom(reachRadii: number, upstreamRadii: number, dx: number): number {
+  return Math.min(SIM_NX, Math.max(0, Math.ceil((Math.max(0, reachRadii) + upstreamRadii) / dx) + 3));
+}
 
 // Carries the gas over to a grid of a different size. The grid is measured in exit radii,
 // so when the view zooms and the grid grows or shrinks, the gas has to be moved to where it
@@ -681,23 +710,33 @@ export function createFluidSim(gl: WebGL2RenderingContext): FluidSim | null {
     return p;
   };
   let program: WebGLProgram;
+  let leanProgram: WebGLProgram;
   let resampler: WebGLProgram;
   try {
     program = link(FRAG);
+    leanProgram = link(LEAN_FRAG);
     resampler = link(RESAMPLE);
   } catch (err) {
     console.error('Fluid simulation shader failed to build', err);
     return null;
   }
-  const u = (name: string) => gl.getUniformLocation(program, name);
-  const loc = {
-    prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), stage: u('uStage'),
-    grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), relax: u('uRelax'), fire: u('uFire'),
-    diverge: u('uDiverge'), profile: u('uProfile'), exitSpeed: u('uExitSpeed'), amb: u('uAmb'),
-    wallOn: u('uWallOn'), wall: u('uWall'), wallThick: u('uWallThick'), upstream: u('uUpstream'), wallCurve: u('uWallCurve'), wallShape: u('uWallShape'),
-    inletOn: u('uInletOn'), inlet: u('uInlet'), inletGrid: u('uInletGrid'), inletScale: u('uInletScale'), inletCold: u('uInletCold'), inletGeom: u('uInletGeom'),
-    edOn: u('uEdOn'), spikeOn: u('uSpikeOn'), spike: u('uSpike[0]'), spikeLen: u('uSpikeLen'), spikeDir: u('uSpikeDir'),
+  const locate = (from: WebGLProgram) => {
+    const u = (name: string) => gl.getUniformLocation(from, name);
+    return {
+      prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), stage: u('uStage'),
+      grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), relax: u('uRelax'), fire: u('uFire'),
+      diverge: u('uDiverge'), profile: u('uProfile'), exitSpeed: u('uExitSpeed'), amb: u('uAmb'),
+      wallOn: u('uWallOn'), wall: u('uWall'), wallThick: u('uWallThick'), upstream: u('uUpstream'), wallCurve: u('uWallCurve'), wallShape: u('uWallShape'),
+      inletOn: u('uInletOn'), inlet: u('uInlet'), inletGrid: u('uInletGrid'), inletScale: u('uInletScale'), inletCold: u('uInletCold'), inletGeom: u('uInletGeom'),
+      edOn: u('uEdOn'), spikeOn: u('uSpikeOn'), spike: u('uSpike[0]'), spikeLen: u('uSpikeLen'), spikeDir: u('uSpikeDir'),
+    };
   };
+  // The full shader's uniforms and the lean one's. The names are the same; those the lean one has
+  // no use for are null, and setting them does nothing.
+  const programs = [
+    { program, loc: locate(program) },
+    { program: leanProgram, loc: locate(leanProgram) },
+  ];
   const r = (name: string) => gl.getUniformLocation(resampler, name);
   const rloc = {
     srcU: r('uSrcU'), srcS: r('uSrcS'), grid: r('uGrid'),
@@ -768,6 +807,8 @@ export function createFluidSim(gl: WebGL2RenderingContext): FluidSim | null {
   // The size the gas currently in the textures was simulated at.
   let simulatedSpan = 0;
   let simulatedUpstream = 0;
+  // The first column the lean shader takes (see `leanFrom`).
+  let split = SIM_NX;
 
   const resample = (dxOld: number, upOld: number, dxNew: number, upNew: number) => {
     const from = targets[current];
@@ -815,54 +856,73 @@ export function createFluidSim(gl: WebGL2RenderingContext): FluidSim | null {
       const maxSpeed = 1.25 * Math.max(inputs.uExit + Math.sqrt(g), a0 * Math.sqrt(2 / (g - 1)));
       const dt = (CFL * dx) / maxSpeed;
 
-      gl.useProgram(program);
-      gl.uniform2i(loc.grid, SIM_NX, SIM_NY);
-      gl.uniform1f(loc.dx, dx);
-      gl.uniform1f(loc.dt, dt);
-      gl.uniform1f(loc.gamma, g);
-      gl.uniform1f(loc.relax, 0.02);
-      gl.uniform1f(loc.fire, inputs.fire);
-      gl.uniform1f(loc.diverge, inputs.divergence);
-      gl.uniform1f(loc.profile, inputs.profile);
-      gl.uniform1f(loc.exitSpeed, inputs.uExit);
-      gl.uniform2f(loc.amb, inputs.rhoAmb, inputs.pAmb);
       const hasWall = !!wall && wall.x1 > -upstreamRadii && wall.x1 > wall.x0;
-      gl.uniform1f(loc.wallOn, hasWall ? 1 : 0);
-      if (hasWall) {
-        gl.uniform4f(loc.wall, wall!.x0, wall!.r0, wall!.x1, wall!.r1);
-        const shape = wallShape(wall!);
-        gl.uniform2f(loc.wallShape, shape.slope, shape.curve);
-      }
-      // Walls are thick enough that gas cannot leak through between neighbouring cells.
-      gl.uniform1f(loc.wallThick, Math.max(3 * dx, 0.05));
-      gl.uniform1f(loc.upstream, upstreamRadii);
-      gl.uniform1f(loc.wallCurve, inputs.wallCurve);
-      gl.uniform1i(loc.prev, 0);
-      gl.uniform1i(loc.cur, 1);
-      gl.uniform1i(loc.prevS, 2);
-      gl.uniform1i(loc.curS, 3);
-      gl.uniform1i(loc.inlet, 4);
-      gl.uniform1f(loc.inletOn, inlet ? 1 : 0);
-      if (inlet) {
-        gl.uniform2i(loc.inletGrid, inlet.columns, inlet.rows);
-        gl.uniform3f(loc.inletScale, inlet.density, inlet.speed, inlet.pressure);
-        gl.uniform1f(loc.inletCold, inlet.coldTemp);
-        gl.uniform2f(loc.inletGeom, inlet.exitX, inlet.columnsPerRadius);
-      }
       const spike = inputs.spike;
-      gl.uniform1f(loc.edOn, inputs.ed ? 1 : 0);
-      gl.uniform1f(loc.spikeOn, spike ? 1 : 0);
-      if (spike) {
-        gl.uniform1fv(loc.spike, spike.radii.slice(0, SPIKE_SAMPLES));
-        gl.uniform1f(loc.spikeLen, Math.max(1e-3, spike.length));
-        gl.uniform2f(loc.spikeDir, Math.cos(spike.tilt), -Math.sin(spike.tilt));
+      // Columns from here on are open gas, clear of the nozzle, any wall and any spike.
+      split = leanFrom(Math.max(hasWall ? wall!.x1 : 0, spike ? spike.length : 0, inlet ? inlet.exitX : 0), upstreamRadii, dx);
+      for (const { program: each, loc } of programs) {
+        gl.useProgram(each);
+        gl.uniform2i(loc.grid, SIM_NX, SIM_NY);
+        gl.uniform1f(loc.dx, dx);
+        gl.uniform1f(loc.dt, dt);
+        gl.uniform1f(loc.gamma, g);
+        gl.uniform1f(loc.relax, 0.02);
+        gl.uniform1f(loc.fire, inputs.fire);
+        gl.uniform1f(loc.diverge, inputs.divergence);
+        gl.uniform1f(loc.profile, inputs.profile);
+        gl.uniform1f(loc.exitSpeed, inputs.uExit);
+        gl.uniform2f(loc.amb, inputs.rhoAmb, inputs.pAmb);
+        gl.uniform1f(loc.wallOn, hasWall ? 1 : 0);
+        if (hasWall) {
+          gl.uniform4f(loc.wall, wall!.x0, wall!.r0, wall!.x1, wall!.r1);
+          const shape = wallShape(wall!);
+          gl.uniform2f(loc.wallShape, shape.slope, shape.curve);
+        }
+        // Walls are thick enough that gas cannot leak through between neighbouring cells.
+        gl.uniform1f(loc.wallThick, Math.max(3 * dx, 0.05));
+        gl.uniform1f(loc.upstream, upstreamRadii);
+        gl.uniform1f(loc.wallCurve, inputs.wallCurve);
+        gl.uniform1i(loc.prev, 0);
+        gl.uniform1i(loc.cur, 1);
+        gl.uniform1i(loc.prevS, 2);
+        gl.uniform1i(loc.curS, 3);
+        gl.uniform1i(loc.inlet, 4);
+        gl.uniform1f(loc.inletOn, inlet ? 1 : 0);
+        if (inlet) {
+          gl.uniform2i(loc.inletGrid, inlet.columns, inlet.rows);
+          gl.uniform3f(loc.inletScale, inlet.density, inlet.speed, inlet.pressure);
+          gl.uniform1f(loc.inletCold, inlet.coldTemp);
+          gl.uniform2f(loc.inletGeom, inlet.exitX, inlet.columnsPerRadius);
+        }
+        gl.uniform1f(loc.edOn, inputs.ed ? 1 : 0);
+        gl.uniform1f(loc.spikeOn, spike ? 1 : 0);
+        if (spike) {
+          gl.uniform1fv(loc.spike, spike.radii.slice(0, SPIKE_SAMPLES));
+          gl.uniform1f(loc.spikeLen, Math.max(1e-3, spike.length));
+          gl.uniform2f(loc.spikeDir, Math.cos(spike.tilt), -Math.sin(spike.tilt));
+        }
       }
       return dt;
     },
     advance(steps: number, inlet?: WebGLTexture | null) {
-      gl.useProgram(program);
       gl.viewport(0, 0, SIM_NX, SIM_NY);
       bind(4, inlet ?? null);
+      // One stage: the full shader on the columns near the nozzle, the lean one on the rest.
+      const stage = (n: number) => {
+        if (split > 0) {
+          gl.useProgram(programs[0].program);
+          gl.uniform1i(programs[0].loc.stage, n);
+          gl.scissor(0, 0, split, SIM_NY);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        if (split < SIM_NX) {
+          gl.useProgram(programs[1].program);
+          gl.uniform1i(programs[1].loc.stage, n);
+          gl.scissor(split, 0, SIM_NX - split, SIM_NY);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+      };
+      gl.enable(gl.SCISSOR_TEST);
       for (let n = 0; n < steps; n++) {
         const a = targets[current];
         const b = targets[(current + 1) % 3];
@@ -873,16 +933,15 @@ export function createFluidSim(gl: WebGL2RenderingContext): FluidSim | null {
         bind(1, a.state);
         bind(3, a.scalar);
         gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
-        gl.uniform1i(loc.stage, 0);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        stage(0);
         // Stage two: (a, b) -> c
         bind(1, b.state);
         bind(3, b.scalar);
         gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
-        gl.uniform1i(loc.stage, 1);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        stage(1);
         current = (current + 2) % 3;
       }
+      gl.disable(gl.SCISSOR_TEST);
       sim.texture = targets[current].state;
       sim.scalarTexture = targets[current].scalar;
     },

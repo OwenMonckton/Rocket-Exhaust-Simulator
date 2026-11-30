@@ -2095,3 +2095,64 @@ simulated figures still settle to what they did (thrust 3.1% under the readout).
   gas is, half-precision numbers. The first measurement says the drawing is not where the time
   goes; the other three would each make a step cheaper or cover more time, and are the next
   things to try if more is wanted.
+
+## A cheaper solver step: a lean shader for open gas (30 November 2026)
+
+After the pacing, the next question was what one step of the plume solver costs and why.
+
+### What was measured
+
+- **The time is in the arithmetic for each cell, not in the overhead of each pass.** With a
+  quarter of the cells (192 by 81) a step took 0.55 ms against 1.88 ms: 3.4 times less. That
+  puts about 0.1 ms of a step in overhead and the rest in the cells.
+- **Every cell was paying for the nozzle.** The shader that advances a cell also holds
+  everything to do with the nozzle's exit, a nozzle extension's wall, an aerospike's spike and
+  the gas arriving from the engine's own grid. A graphics card commonly works out both sides of
+  a branch and keeps one, so a cell of open gas far downstream was doing all of that work for
+  itself and for each of the eight neighbours it reads, and throwing it away.
+
+### What was done (`src/render/fluidSim.ts`)
+
+- **A second, lean build of the same shader** with all of that left out. The arithmetic a cell
+  of open gas gets is the same, line for line.
+- **Each pass is drawn in two parts.** The full shader takes the columns from the upstream edge
+  to three columns past the farthest thing that is solid or part of the nozzle: the exit plane
+  on a plain bell, the end of an extension's wall, the base of a spike, the mouth of an
+  expansion-deflection nozzle's bell. The lean shader takes every column after that (`leanFrom`).
+  On a plain bell that is about nine columns in ten.
+
+### Proof that the gas did not change
+
+The four fingerprints (the sum of every number in the plume grid, and of their squares, after a
+fixed case has run from cold) were taken before the change and after, on the same machine and
+browser. All four are identical to the last digit:
+
+| Case | Fingerprint, before and after | Time to run, before | After |
+|---|---|---|---|
+| Merlin 1D bell | 1338547.4418925592, 14572161.179692116 | 21.2 s | 13.0 s |
+| XRS-2200 aerospike | 913148.81585065660, 7487920.1513556857 | not timed | 13.8 s |
+| RL10B-2, extension seated | 227147.84393119425, 1114930.3024551545 | not timed | 12.4 s |
+| RL10B-2, extension halfway | 213964.34721942496, 987621.48865292338 | not timed | 11.1 s |
+
+### What it did
+
+On the F-1 at sea level on the development machine:
+
+| | Before | After |
+|---|---|---|
+| One step of the plume solver alone | 1.88 ms | 1.15 ms |
+| One step of both solvers together | 2.46 ms | 1.70 ms |
+
+So a slow machine now gets about 45% more steps into each frame, and the plume forms that much
+sooner after ignition; a machine that already kept up does about a third less work.
+
+### What is left
+
+- **The engine's own solver is now a third of a step** (about 0.55 ms) and was not touched.
+- **Bigger time steps** would cover half as much time again in each step, but they change the
+  gas, so the fingerprints above would no longer hold, and they would need checking for
+  stability in thin air, round a spike and inside an expansion-deflection bell. Not done.
+- **An expansion-deflection nozzle gains least**: its bell reaches nearly halfway down its grid,
+  so the full shader still takes those columns. It was not timed.
+- Development has two switches for measuring, in the browser's console: `__forceSteps` sets the
+  steps a frame takes, and `__steps` reports them.
