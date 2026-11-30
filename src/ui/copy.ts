@@ -106,7 +106,7 @@ const ED_COMPENSATING_TEXT =
 
 /** The same nozzle once its hollow has sealed while the bell is still too big for the altitude. */
 const ED_SEALED_TEXT =
-  'The chamber pressure is high enough here that the hollow behind the plug has sealed itself off from the outside air, so the nozzle runs as a plain bell this size would: too big for this altitude. The outside air reaches the hollow only on a lower-pressure engine.';
+  'The chamber pressure is high enough here that the hollow behind the plug has sealed itself off from the outside air, so the nozzle runs as a plain bell this size would, less about a tenth of its thrust lost round the plug: too big for this altitude. The outside air reaches the hollow only on a lower-pressure engine.';
 
 /** What the gas does as it leaves an engine with no nozzle, which can be in only these three states. */
 const NO_NOZZLE_TEXT: Partial<Record<ExpansionState, string>> = {

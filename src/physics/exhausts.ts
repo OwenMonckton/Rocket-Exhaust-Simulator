@@ -57,7 +57,7 @@ export const EXHAUSTS: Record<ExhaustId, ExhaustType> = {
   expansionDeflection: {
     id: 'expansionDeflection',
     name: 'Expansion-deflection',
-    tip: 'A plug sits in the throat and throws the gas out through a ring onto the wall of a short bell. On a low-pressure engine near the ground, the outside air fills the hollow behind the plug and the nozzle acts like a smaller one. Higher up, or at high chamber pressure, the hollow seals itself and it runs as a plain bell.',
+    tip: 'A plug sits in the throat and throws the gas out through a ring onto the wall of a short bell. On a low-pressure engine near the ground, the outside air fills the hollow behind the plug and the nozzle acts like a smaller one. Higher up, or at high chamber pressure, the hollow seals itself and it runs as a plain bell that loses about a tenth of its thrust round the plug.',
     counts: 'chambers',
     hasNozzle: true,
     extension: false,

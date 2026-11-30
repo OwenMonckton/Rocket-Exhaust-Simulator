@@ -6,7 +6,7 @@ import { areaRatio } from './nozzle';
 import { decodeState, encodeState } from '../state/share';
 import { shapeHidden } from '../ui/controls';
 import { expansionText, STATE_COPY } from '../ui/copy';
-import { RANGES, edBaseDrag, edCompensation, edWakeSeals, sanitize, simulate } from './engine';
+import { RANGES, edBaseDrag, edCompensation, edSealedLoss, edWakeSeals, sanitize, simulate } from './engine';
 import { ED_CAP_RADII, EXHAUSTS, EXHAUST_IDS, divergingWall, edCapRadii, edCapTilt, lipSlope, ringWallRadius } from './exhausts';
 import { starterEngine, withExhaust } from './reshape';
 import type { EngineConfig } from './types';
@@ -200,6 +200,32 @@ describe('an expansion-deflection nozzle\u2019s thrust', () => {
     expect(edWakeSeals(0.5)).toBeCloseTo(0.04, 12);
     expect(edWakeSeals(0.7)).toBeCloseTo(0.022, 12);
     expect(edWakeSeals(0.8)).toBeCloseTo(0.022, 12);
+    // The share of its thrust the nozzle loses with its hollow sealed: as measured in the gas simulation.
+    expect(edSealedLoss(0.5)).toBeCloseTo(0.1, 12);
+    expect(edSealedLoss(0.7)).toBeCloseTo(0.1, 12);
+    expect(edSealedLoss(0.8)).toBeCloseTo(0.06, 12);
+  });
+
+  it('reads what the gas simulation measured with the hollow sealed: a tenth under the old formula, 6% at the biggest plug', () => {
+    // The old formula was the same bell's thrust less the drag of the plug's back. The simulation
+    // read 0.896 to 0.905 of it at plugs of 0.5 and 0.7, and 0.937 to 0.945 at 0.8 (docs/future-work.md).
+    for (const [plugShare, measured] of [[0.5, 0.9], [0.7, 0.903], [0.8, 0.941]] as const) {
+      const nozzle = big({ plugShare });
+      const bell = sanitize({ ...nozzle, exhaust: 'bell' });
+      for (const km of [20, 40, 100]) {
+        const old = at(bell, km).thrust - (1 - edBaseDrag(plugShare)) * at(bell, km).massFlow * at(bell, km).exitVelocity * at(bell, km).nozzleEff;
+        expect(at(nozzle, km).thrust / old, `plug ${plugShare} at ${km} km`).toBeGreaterThan(measured - 0.012);
+        expect(at(nozzle, km).thrust / old, `plug ${plugShare} at ${km} km`).toBeLessThan(measured + 0.012);
+      }
+    }
+  });
+
+  it('loses nothing to the sealed hollow while the outside air is well into it', () => {
+    // 15 bar at sea level: the outside pressure is three times what the hollow seals at.
+    const open = at(low(), 0);
+    expect(open.state).toBe('compensating');
+    const bell = sanitize({ ...low(), exhaust: 'bell' });
+    expect(open.thrust).toBeGreaterThan(at(bell, 0).thrust * 1.02);
   });
 
   it('compensates near the ground on a low-pressure engine, and runs as a bell once the air is thin', () => {
@@ -223,33 +249,34 @@ describe('an expansion-deflection nozzle\u2019s thrust', () => {
     }
   });
 
-  it('gains thrust steadily as it climbs, with no step where the hollow seals', () => {
+  it('changes thrust smoothly as it climbs, with no step where the hollow seals, and ends above where it began', () => {
     for (const cfg of [big(), low(), big({ chamberPressureBar: 40 }), low({ plugShare: 0.5 })]) {
       let last = 0;
       let biggestGain = 0;
       for (let km = 0; km <= 100; km += 0.25) {
         const t = at(cfg, km).thrust;
-        expect(t, `${cfg.chamberPressureBar} bar, ${km} km`).toBeGreaterThanOrEqual(last * (1 - 1e-9));
-        biggestGain = Math.max(biggestGain, last > 0 ? t / last - 1 : 0);
+        biggestGain = Math.max(biggestGain, last > 0 ? Math.abs(t / last - 1) : 0);
         last = t;
       }
-      // No quarter-kilometre adds more than 3%: nothing jumps.
+      // No quarter-kilometre moves it more than 3%, up or down: nothing jumps. It can dip a little
+      // on the way up, where the hollow seals and the plug starts to cost it.
       expect(biggestGain, `${cfg.chamberPressureBar} bar`).toBeLessThan(0.03);
+      expect(last, `${cfg.chamberPressureBar} bar`).toBeGreaterThan(at(cfg, 0).thrust);
     }
   });
 
-  it('beats the same bell near the ground while its hollow is open, and loses a little to it in vacuum', () => {
+  it('beats the same bell near the ground while its hollow is open, and loses about a tenth to it in vacuum', () => {
     const bell = sanitize({ ...low(), exhaust: 'bell' });
     expect(at(low(), 0).thrust).toBeGreaterThan(at(bell, 0).thrust * 1.02);
     const ratio = at(low(), 100).thrust / at(bell, 100).thrust;
-    expect(ratio).toBeLessThan(1);
-    expect(ratio).toBeGreaterThan(0.96);
+    expect(ratio).toBeLessThan(0.92);
+    expect(ratio).toBeGreaterThan(0.87);
   });
 
-  it('gains nothing over the same bell at sea level once its hollow is sealed', () => {
+  it('loses about a tenth to the same bell at sea level once its hollow is sealed', () => {
     const bell = sanitize({ ...big(), exhaust: 'bell' });
-    expect(at(big(), 0).thrust).toBeLessThan(at(bell, 0).thrust);
-    expect(at(big(), 0).thrust).toBeGreaterThan(at(bell, 0).thrust * 0.97);
+    expect(at(big(), 0).thrust).toBeLessThan(at(bell, 0).thrust * 0.92);
+    expect(at(big(), 0).thrust).toBeGreaterThan(at(bell, 0).thrust * 0.87);
   });
 
   it('never beats an aerospike of the same throat and exit, at any plug size or chamber pressure', () => {
@@ -267,9 +294,10 @@ describe('an expansion-deflection nozzle\u2019s thrust', () => {
     }
   });
 
-  it('compensates better near the ground with a bigger plug, and drags more in vacuum', () => {
+  it('compensates better near the ground with a bigger plug, and loses less with its hollow sealed', () => {
     expect(at(low({ plugShare: 0.8 }), 0).thrust).toBeGreaterThan(at(low({ plugShare: 0.5 }), 0).thrust);
-    expect(at(low({ plugShare: 0.8 }), 100).thrust).toBeLessThan(at(low({ plugShare: 0.5 }), 100).thrust);
+    // The simulation's biggest plug lost 6% sealed where the smaller ones lost 10%.
+    expect(at(low({ plugShare: 0.8 }), 100).thrust).toBeGreaterThan(at(low({ plugShare: 0.5 }), 100).thrust);
   });
 
   it('leaves the same engine with a bell, and an aerospike, exactly as they were', () => {
@@ -548,12 +576,12 @@ describe('a sealed nozzle far too big for the altitude (final review)', () => {
     expect(torn.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps the thrust it had: the same bell\u2019s, less the plug\u2019s drag', () => {
+  it('has the same bell\u2019s thrust, less what the plug costs it sealed', () => {
     for (const [name, cfg] of cases) {
       const bell = simulate(sanitize({ ...cfg, exhaust: 'bell' }), sea).thrust;
       const t = simulate(cfg, sea).thrust;
-      expect(t, name).toBeLessThan(bell);
-      expect(t, name).toBeGreaterThan(bell * 0.97);
+      expect(t, name).toBeLessThan(bell * 0.92);
+      expect(t, name).toBeGreaterThan(bell * 0.87);
     }
   });
 
@@ -563,7 +591,7 @@ describe('a sealed nozzle far too big for the altitude (final review)', () => {
     for (let km = 0.1; km <= 40; km += 0.1) {
       const now = simulate(cfg, { altitudeKm: km, throttle: 1 });
       expect(now.thrust / last.thrust, `${km} km`).toBeLessThan(1.02);
-      expect(now.thrust, `${km} km`).toBeGreaterThanOrEqual(last.thrust * (1 - 1e-9));
+      expect(now.thrust / last.thrust, `${km} km`).toBeGreaterThan(0.98);
       last = now;
     }
   });

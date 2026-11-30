@@ -124,6 +124,18 @@ export function edCompensation(plugShare: number): number {
 }
 
 /**
+ * The share of its thrust an expansion-deflection nozzle loses with the hollow behind its plug
+ * sealed, on top of the drag of the plug's back. It is what the gas simulation measured
+ * (docs/future-work.md): a tenth at a plug of 0.5 or 0.7, 6% at 0.8. Most of it is the shocks
+ * where the plug's cap throws the gas onto the wall. Theory promises a well-shaped nozzle of this
+ * kind next to no such loss, but the tests that have measured thrust directly came in well under
+ * the theory, and no published figure for a sealed hollow was found to set against this one.
+ */
+export function edSealedLoss(plugShare: number): number {
+  return 0.1 - 0.4 * Math.max(0, plugShare - 0.7);
+}
+
+/**
  * The outside pressure, over chamber pressure, below which the hollow behind an
  * expansion-deflection nozzle's plug seals itself off from the outside air. It is the pressure
  * the sealed hollow settles to, as measured in the gas simulation (docs/future-work.md): 2.2% of
@@ -426,6 +438,13 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
       pExit = pe;
       area = ae;
       ve = exitVelocity(mach, g, gas.R, gas.tc);
+    }
+    if (cfg.exhaust === 'expansionDeflection') {
+      // What the sealed hollow costs. It comes in as the outside pressure falls from twice what
+      // the hollow seals at to that pressure itself: in the simulation the loss was all there
+      // with the outside 15% above it, and none of it at three times.
+      const sealed = pa > 0 ? Math.min(1, Math.max(0, 2 - pa / (edWakeSeals(cfg.plugShare) * pc))) : 1;
+      thrust *= 1 - edSealedLoss(cfg.plugShare) * sealed;
     }
     return { thrust: n * Math.max(0, THRUST_EFF * thrust), state, mach, pExit, area, ve, eff };
   };

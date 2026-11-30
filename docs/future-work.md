@@ -1799,8 +1799,8 @@ owner asked for it to be worked through. Each item is struck off here when it is
 5. ~~**Venus's pressure table**~~ Confirmed row for row, 30 November 2026: see "Sources check".
 6. ~~**The XR-5 Hall thruster's published figures**~~ Found and corrected, 30 November 2026: see
    "Sources check". Its width is still an assumption.
-7. **The expansion-deflection nozzle**: the simulation reads about 10% under the formula when the
-   hollow behind the plug is sealed. The owner has not said whether to bring the formula down.
+7. ~~**The expansion-deflection nozzle**~~ The owner chose to bring the formula down to the
+   simulation, 30 November 2026: see "The expansion-deflection formula, brought down".
 8. ~~**No resistojet example**~~ The MR-502 was added, 30 November 2026: see "Sources check".
 
 ### Smaller polish
@@ -1978,3 +1978,63 @@ difference.
 
 One test's time limit was raised from 5 to 30 seconds (the aerospike sweep over every example).
 It takes a second alone, but ran past five beside the rest of the suite on a loaded machine.
+
+## The expansion-deflection formula, brought down (30 November 2026)
+
+With the hollow behind its plug sealed, the gas simulation read this nozzle's thrust about 10%
+under the formula (6% under at the biggest plug). The formula had charged about 1% for the plug.
+The owner's decision: the formula now matches the simulation.
+
+### What was looked up first
+
+No published thrust figure for a sealed hollow was found. What was found points the same way as
+the simulation, though not by a known amount:
+
+- Schomberg, Olsen, Neely and Doig, "Experimental analysis of a linear expansion-deflection
+  nozzle at highly overexpanded conditions" (19th Australasian Fluid Mechanics Conference, 2014):
+  thrust measured directly was "far below the near-ideal performance as predicted by ED nozzle
+  theory", and their summary of the Bristol hot-fire tests is of thrust "in the order of 60-70% of
+  ideal values" off-design. Both are for an open hollow, not a sealed one.
+- The University of Bristol's own note on its STERN firings (2008) says optimum performance was
+  not reached.
+- Taylor and Hempsell's paper on these nozzles in vacuum (Aeronautical Journal, 2004) is the
+  likeliest place for a sealed figure. Only its abstract could be read, and it gives none.
+
+### The change
+
+- **A sealed hollow costs a tenth of the thrust**: 10% at a plug of 0.7 or smaller, falling to 6%
+  at 0.8, as measured (`edSealedLoss` in `src/physics/engine.ts`). The 1 to 1.3% for the drag of
+  the plug's back is still charged as well.
+- **It comes in as the hollow seals**: none of it while the outside pressure is more than twice
+  what the hollow seals at, all of it at that pressure and below. In the simulation the loss was
+  all there with the outside pressure 15% above the sealing pressure (40 bar at sea level) and
+  absent at three times it (15 bar at sea level).
+- **Nothing was added where the hollow is open.** There the simulation reads 4 to 19% above the
+  formula, and the formula was left where it was.
+
+Thrust against the same engine with a plain bell (area ratio 36, plug 0.7):
+
+| Chamber | Sea level | 5 km | 10 km | 20 km and up |
+|---|---|---|---|---|
+| 15 bar | 9% more | 2% less | 11% less | 11% less |
+| 40 bar | 9% less | 11% less | 11% less | 11% less |
+| 100 bar | 11% less | 11% less | 11% less | 11% less |
+
+### What follows from it
+
+- **The nozzle now only pays on a low-pressure engine near the ground.** Everywhere else a plain
+  bell beats it by about a tenth. Before, it was within 1% of a bell there.
+- **Thrust can dip a little on the way up**, where the hollow seals. It is a slope, not a step:
+  no quarter-kilometre moves thrust more than 3%, and the nozzle still ends the climb with more
+  thrust than it had on the ground.
+- **A bigger plug now does better sealed**, not worse: 7% under a bell at 0.8 against 10 to 11%
+  at 0.5 and 0.7.
+- The words under the nozzle's state and in the part's description say it loses about a tenth
+  round the plug when sealed.
+
+### What this is and is not
+
+The figure describes this simulator's plug: a simple cap that throws the gas onto a wall shaped as
+an ordinary bell. A nozzle of this kind with a wall contoured for it should lose less; how much
+less is not known here. If a sourced figure for a sealed hollow turns up, it should replace this
+one.
