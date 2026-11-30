@@ -14,7 +14,8 @@ import { simulateBeam } from './electric';
 import { ENERGY_SOURCES, isBeam, isElectric, isEnergyId, propellantsFor } from './parts';
 import { EXHAUSTS, defaultInnerExitDia, isExhaustId } from './exhausts';
 import { PROPELLANTS, isPropellantId } from './propellants';
-import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult } from './types';
+import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult, WorldId } from './types';
+import { isWorldId, worldOf } from './worlds';
 
 const G0 = 9.80665;
 /** Baseline combustion efficiency of a well-sized chamber. */
@@ -215,10 +216,21 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
   };
 }
 
+/** The altitude range on a world: from its surface to the top of its slider. Earth's, with none named. */
+export function altitudeRange(world?: WorldId): Range {
+  return { min: 0, max: worldOf({ world }).maxAltitudeKm, fallback: 0 };
+}
+
+/**
+ * Force a flight state into a valid one. Earth is the world that needs no naming: the world is
+ * kept only where it is one of the others, so an engine on Earth is exactly what it always was.
+ */
 export function sanitizeFlight(f: FlightState): FlightState {
+  const world = isWorldId(f?.world) && f.world !== 'earth' ? f.world : undefined;
   return {
-    altitudeKm: clampTo(f?.altitudeKm, RANGES.altitudeKm),
+    altitudeKm: clampTo(f?.altitudeKm, altitudeRange(world)),
     throttle: clampTo(f?.throttle, RANGES.throttle),
+    ...(world ? { world } : {}),
   };
 }
 
