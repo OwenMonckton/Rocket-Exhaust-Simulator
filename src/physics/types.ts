@@ -142,10 +142,15 @@ export interface EngineConfig {
   voltage: number;
 }
 
+/** The worlds an engine can be fired on: those with a surface and air thick enough to matter. */
+export type WorldId = 'earth' | 'venus' | 'mars' | 'titan';
+
 export interface FlightState {
   altitudeKm: number;
   /** 0.4–1 */
   throttle: number;
+  /** The world the engine is on. Left out, Earth. */
+  world?: WorldId;
 }
 
 /**
