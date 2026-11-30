@@ -127,13 +127,17 @@ export function createStand(svg: SVGSVGElement, marks: HTMLElement, focus: (id: 
   scale.setAttribute('aria-hidden', 'true');
   svg.append(stand, leaders, scale);
   let lastScale = '';
+  let groundOf = '';
 
   const discs = new Map<string, HTMLButtonElement>();
   let lastKey = '';
 
   return {
     update(l: StageLayout, altitudeKm: number, ids: string[], world: World = WORLDS.earth) {
-      if (earth.style.fill !== world.ground) earth.style.fill = world.ground;
+      if (groundOf !== world.id) {
+        groundOf = world.id;
+        earth.style.fill = world.ground;
+      }
       const maxKm = world.maxAltitudeKm;
       const w = svg.clientWidth;
       const h = svg.clientHeight;

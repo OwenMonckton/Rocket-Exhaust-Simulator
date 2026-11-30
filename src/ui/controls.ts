@@ -586,7 +586,9 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           world.append(opt);
         }
         world.addEventListener('change', () => store.set({ flight: { world: world.value as WorldId } }));
-        name.after(world);
+        // After the reading in the document, so that clicking the row does not land on the menu
+        // (a label acts on the first control inside it); the stylesheet shows it between the two.
+        value.after(world);
         syncers.push((s) => {
           const id = worldOf(s.flight).id;
           if (world.value !== id) world.value = id;

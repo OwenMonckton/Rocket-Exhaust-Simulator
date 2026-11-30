@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WORLDS, WORLD_IDS } from '../physics/worlds';
 import { sweepStep } from '../sim/stageRules';
 import { formatAltitude } from './controls';
-import { TIPS } from './copy';
+import { TIPS, failureCopy } from './copy';
 import { simulate } from '../physics/engine';
 import { getPreset } from '../physics/presets';
 import { partEffect } from './partEffect';
@@ -89,5 +89,18 @@ describe('an engine the air will not let start', () => {
 
   it('says nothing under the parts about gas that is not flowing', () => {
     for (const id of ['energy', 'exhaust', 'fuel', 'oxidiser']) expect(partEffect(id, { config: merlin, flight: venus }, blocked), id).toBe('');
+  });
+});
+
+describe('wording that must be true on every world (final review)', () => {
+  it('does not send a beam thruster to a height that is only vacuum on Earth', () => {
+    expect(failureCopy('noVacuum', 'ion').text).not.toMatch(/80 km/);
+    expect(failureCopy('noVacuum', 'ion').text).toMatch(/vacuum/);
+  });
+
+  it('says the air holds the gas back from getting up to speed, not that none gets out', () => {
+    const text = failureCopy('backpressure', 'combustion').text;
+    expect(text).not.toMatch(/cannot get out/);
+    expect(text).toMatch(/speed/);
   });
 });

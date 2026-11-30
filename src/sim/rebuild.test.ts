@@ -43,3 +43,27 @@ describe('when a failure shows', () => {
     expect(latchesNow(null, 1)).toBe(false);
   });
 });
+
+describe('restarting on another world (final review)', () => {
+  it('never takes the engine back to the world it last ran on', () => {
+    const store = createStore(defaultState());
+    store.loadPreset('merlin-1d');
+    const lastGood = store.get(); // runs, on Earth
+    store.set({ flight: { world: 'venus' } });
+    expect(simulate(store.get().config, store.get().flight).failure).toBe('backpressure');
+    const after = engineAfterRebuild(store.get(), lastGood);
+    expect(after).toBe(store.get());
+    expect(after.flight.world).toBe('venus');
+  });
+
+  it('still goes back to the last setup that ran on the same world', () => {
+    const store = createStore(defaultState());
+    store.loadPreset('raptor-2');
+    store.set({ flight: { world: 'venus' } });
+    const lastGood = store.get(); // a Raptor runs on Venus flat out
+    expect(simulate(lastGood.config, lastGood.flight).failure).toBeNull();
+    store.set({ flight: { throttle: 0.4 } });
+    expect(simulate(store.get().config, store.get().flight).failure).toBe('backpressure');
+    expect(engineAfterRebuild(store.get(), lastGood)).toBe(lastGood);
+  });
+});

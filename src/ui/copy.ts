@@ -162,7 +162,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   noVacuum: {
     title: 'Needs a vacuum',
-    text: 'This thruster makes a thin glow of charged gas and throws it out with a voltage, and that only works in a vacuum: in air the voltage simply arcs across. The thruster is unharmed. Take it above about 80 km and switch it on again. Real ones need an even harder vacuum than that. Switching on with nothing changed goes back to the last setup that ran.',
+    text: 'This thruster makes a thin glow of charged gas and throws it out with a voltage, and that only works in a vacuum: in air the voltage simply arcs across. The thruster is unharmed. Take it up until the altitude reads vacuum and switch it on again. Real ones need an even harder vacuum than that.',
   },
   gridOverload: {
     title: 'Grids overloaded',
@@ -174,7 +174,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   backpressure: {
     title: 'The air is pressing back too hard',
-    text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get out and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner. Starting again with nothing changed goes back to the last setup that ran.',
+    text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get up to speed in the throat. No figure for it here would be real, and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner.',
   },
   unsolved: {
     title: 'No answer',
@@ -195,7 +195,7 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   unsolved: 'No figures: the chemistry would not settle.',
   underpowered: 'Not enough power to turn the propellant into gas.',
   backpressure: 'The air outside is pressing back too hard for this engine to start here.',
-  noVacuum: 'This thruster only runs in a vacuum: take it above about 80 km.',
+  noVacuum: 'This thruster only runs in a vacuum: take it up until the altitude reads vacuum.',
   gridOverload: 'Past its limit: the grids cannot pass this much current.',
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
 };

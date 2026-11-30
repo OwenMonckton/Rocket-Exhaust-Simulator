@@ -3,7 +3,7 @@ import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { NO_SIMULATION_NOTE, movedToVacuum, simulationOffered } from './sim/stageRules';
+import { NO_SIMULATION_NOTE, movedToVacuum, simulationOffered, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -319,9 +319,8 @@ store.subscribe((s) => {
 let wasBeamAt = { beam: isBeam(store.get().config.energy), altitude: store.get().flight.altitudeKm };
 store.subscribe((s) => {
   const beam = isBeam(s.config.energy);
-  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm })) {
-    log.add('Altitude set to 100 km: this thruster only runs in a vacuum.');
-  }
+  const world = worldOf(s.flight);
+  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) log.add(vacuumLine(world));
   wasBeamAt = { beam, altitude: s.flight.altitudeKm };
 });
 

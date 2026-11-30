@@ -1698,13 +1698,18 @@ Where each profile comes from:
 A nozzle only works while the chamber pressure is above the outside pressure by the ratio at which
 the gas reaches the speed of sound in the throat: about 1.8 for a flame's gas, 2.05 for a gas of
 single atoms (`chokeRatio` in `src/physics/engine.ts`). Below it the engine does not start, with
-the failure "The air is pressing back too hard", unharmed. A running engine throttled or brought
+the failure "The air is pressing back too hard", unharmed. Strictly that ratio is where a bare
+throat stops passing gas at the speed of sound; with a bell on it a real throat holds on to lower
+ratios, and some gas gets out whenever the chamber is above the outside at all. It is used here as
+the point below which none of the formula's figures would be real. A running engine throttled or brought
 down into it shuts down the same way.
 
 - On Venus's surface only the examples above about 166 bar light: Raptor 2, RS-25, RD-180, RD-170.
-- **On Earth it reaches a few engines that used to show figures**: a small electric engine set
-  below about 2 bar, at sea level. None of the seventeen examples is affected, and their pinned
-  figures did not move. The owner chose this over exempting Earth.
+- **On Earth it reaches a few engines that used to show figures**, at sea level: a small electric
+  engine set below about 2 bar, and the MR-510 arcjet example (4 bar) throttled below about 44%.
+  An ordinary engine at its lowest pressure, throttled right down, still runs (2 bar against 1).
+  The seventeen examples' pinned figures, taken at full throttle, did not move. The owner chose
+  this over exempting Earth.
 
 ### Decisions made during the build, in order
 
@@ -1718,6 +1723,19 @@ down into it shuts down the same way.
 4. **The plume's roughness, soot, smoke and afterglow are held at their Earth sea-level look in
    thicker air**, and the rumble at its sea-level loudness.
 5. **Unburnt fuel flares only on Earth.**
+7. **A restart never takes the engine back to another world.** Restarting after a failure goes
+   back to the last setup that ran, which after a change of world was on the world just left: a
+   Merlin refused on Venus was sent back to Earth. Across worlds the engine now stays as it is.
+   (Found in the final review.)
+8. **A propellant change on a small electric engine is judged in vacuum.** It raises the power to
+   what the new propellant needs; judged at sea level, the air's hold on a low-pressure engine hid
+   whether the power was enough. (Final review.)
+9. **The World menu comes after the altitude reading in the page's structure**, and is shown
+   between the label and the reading. Placed first, a click anywhere on the altitude row landed on
+   the menu, where an arrow key would change world. (Final review.)
+10. **Beam thruster wording follows the world.** "Take it above about 80 km" was only true on
+    Earth; it now says to climb until the altitude reads vacuum, and the log gives the height the
+    thruster was taken to. (Final review.)
 6. **An engine that never started holds no "moment of failure".** The readings column holds the
    last live frame at a failure; for an engine the air or a lack of power stopped, that frame is
    nothing, so the forecast shows instead, the nozzle reads "No flow", and the lines under the
