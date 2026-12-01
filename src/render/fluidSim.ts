@@ -12,8 +12,16 @@
 
 export const SIM_NX = 384;
 export const SIM_NY = 162;
-export const STEPS_PER_FRAME = 48;
-const CFL = 0.3;
+export const STEPS_PER_FRAME = 32;
+/**
+ * The share of the largest step a cell could take that each step does take. It was 0.3, with 48
+ * steps a frame: the same stretch of time each frame, in a third fewer steps. The method (two
+ * stages, limited slopes) is sure to hold below a half. The step is worked out from the fastest
+ * the gas could ever go, with a quarter over, so in practice it sits lower still.
+ * Anything in the shader that acts once a step (topping the air up, clearing wisps, settling with
+ * the engine off) was scaled up by the same half, to do the same in the same time.
+ */
+export const CFL = 0.45;
 
 export interface SimInputs {
   gamma: number;
@@ -602,13 +610,13 @@ void main() {
     // and every plug the jet pushed out of the way would run down it as a shock front.
     float slow = 1.0 - smoothstep(0.02, 0.08, length(w.yz) / uExitSpeed);
     float besideAir = 1.0 - smoothstep(0.3, 0.7, min(min(fxm1, fxp1), min(fym1, fyp1)));
-    if (!inBell) frac *= 1.0 - 0.02 * slow * besideAir;
+    if (!inBell) frac *= 1.0 - 0.03 * slow * besideAir;
   } else {
     // Engine off: let everything settle back to still air.
-    w.x = mix(w.x, uAmb.x, 0.05);
-    w.w = mix(w.w, uAmb.y, 0.05);
-    w.yz *= 0.96;
-    frac *= 0.95;
+    w.x = mix(w.x, uAmb.x, 0.075);
+    w.w = mix(w.w, uAmb.y, 0.075);
+    w.yz *= 0.94;
+    frac *= 0.925;
   }
   U1 = toCons(w);
   S1 = w.x * frac;
@@ -866,7 +874,7 @@ export function createFluidSim(gl: WebGL2RenderingContext): FluidSim | null {
         gl.uniform1f(loc.dx, dx);
         gl.uniform1f(loc.dt, dt);
         gl.uniform1f(loc.gamma, g);
-        gl.uniform1f(loc.relax, 0.02);
+        gl.uniform1f(loc.relax, 0.03);
         gl.uniform1f(loc.fire, inputs.fire);
         gl.uniform1f(loc.diverge, inputs.divergence);
         gl.uniform1f(loc.profile, inputs.profile);

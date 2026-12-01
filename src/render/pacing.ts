@@ -1,6 +1,6 @@
 // How many steps the gas solvers take each display frame.
 //
-// The solvers were built to take a fixed 48 steps a frame. On a graphics card that cannot do that
+// The solvers were built to take a fixed number of steps a frame (32). On a graphics card that cannot do that
 // in a frame's time, the whole page stutters: the card does the same number of steps a second
 // either way, but in a few long frames instead of many short ones. So the number is brought down
 // until frames arrive on time. The gas then moves through its start-up at the same speed as
@@ -14,7 +14,7 @@ import { STEPS_PER_FRAME } from './fluidSim';
 /** The least a frame gets, however slow the machine. */
 export const MIN_STEPS = 2;
 /** What a settled, lit plume is eased down to. */
-export const SETTLED_STEPS = 16;
+export const SETTLED_STEPS = Math.round(STEPS_PER_FRAME / 3);
 /** What an unlit engine in still air is eased down to. */
 export const IDLE_STEPS = 2;
 /** Solver steps with nothing changed before easing begins: five seconds at the full rate on a 60 Hz display. */

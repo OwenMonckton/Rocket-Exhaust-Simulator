@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SIM_NX, leanFrom } from './fluidSim';
+import { CFL, SIM_NX, STEPS_PER_FRAME, leanFrom } from './fluidSim';
 import { SIM_MAX_LENGTH, gridLength } from './plume';
 
 describe('simulation grid length', () => {
@@ -52,5 +52,16 @@ describe('which columns the lean shader takes', () => {
   it('takes no columns when what is solid runs off the end of the grid, and never a negative one', () => {
     expect(leanFrom(1000, 2, 0.1)).toBe(SIM_NX);
     expect(leanFrom(-5, 0, 0.1)).toBe(3);
+  });
+});
+
+describe('how much time a frame of the plume solver covers', () => {
+  it('is what it was at 48 steps of 0.3 of the largest stable step, in fewer, longer steps', () => {
+    expect(STEPS_PER_FRAME * CFL).toBeCloseTo(48 * 0.3, 9);
+    expect(STEPS_PER_FRAME).toBeLessThan(48);
+  });
+
+  it('keeps each step under half the largest a cell could take, where the method is sure to hold', () => {
+    expect(CFL).toBeLessThan(0.5);
   });
 });

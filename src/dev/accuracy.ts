@@ -13,6 +13,7 @@
 //   console.table(acc.exhaustTable());   // each energy source with each new exhaust type, lit from cold
 //   console.table(acc.lightUp(acc.built('reactor', 'none')));   // frame by frame as it lights
 //   acc.fingerprints();                  // the plume grid's whole state for four fixed cases, to show a change left them alone
+//   acc.engineFingerprint('f-1');        // the same for the engine's grid (pass 0, true to join it to the plume grid)
 //   acc.edCase(0, 0.7);                  // an expansion-deflection nozzle lit from cold: its wake and its thrust
 //   console.table(acc.edProbe(0, 0.7));  // the flow across its bell at a few stations
 //
@@ -730,4 +731,44 @@ export function edCase(altitudeKm = 0, plugShare = 0.7, change: Partial<EngineCo
     'thrust sim / formula': r.thrust > 0 ? +(newtons / r.thrust).toFixed(3) : 0,
     'thrust sim kN': +(newtons / 1000).toFixed(0),
   };
+}
+
+// ---- The engine's grid, fingerprinted ----
+
+/**
+ * As `fingerprint`, for the engine's grid: on its own for `frames` frames from the
+ * one-dimensional solution, or (`together`) joined to the plume grid and lit from cold, in which
+ * case the plume grid's numbers are summed in too.
+ */
+export function engineFingerprint(spec: EngineSpec, altitudeKm = 0, together = false, frames = 120): string {
+  const { engine, plume } = begin();
+  engine.reset();
+  plume.reset();
+  if (together) {
+    const j = joinedCase(spec, altitudeKm, 10);
+    for (let n = 0; n < frames; n++) joinedFrame(j, n, 60);
+  } else {
+    const c = makeCase(spec, altitudeKm);
+    for (let n = 0; n < frames; n++) {
+      engine.step(c.inputs);
+      pace(n);
+    }
+  }
+  let sum = 0;
+  let squares = 0;
+  let bad = 0;
+  const grids = [read(engine.texture, ENGINE_NX, ENGINE_NY)];
+  if (together) grids.push(read(plume.texture, SIM_NX, SIM_NY), read(plume.scalarTexture, SIM_NX, SIM_NY));
+  for (const cells of grids) {
+    for (let i = 0; i < cells.length; i++) {
+      const v = cells[i];
+      if (!Number.isFinite(v)) {
+        bad++;
+        continue;
+      }
+      sum += v;
+      squares += v * v;
+    }
+  }
+  return `${sum.toPrecision(17)} ${squares.toPrecision(17)} bad=${bad}`;
 }

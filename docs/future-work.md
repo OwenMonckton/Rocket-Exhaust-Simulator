@@ -2156,3 +2156,87 @@ sooner after ignition; a machine that already kept up does about a third less wo
   so the full shader still takes those columns. It was not timed.
 - Development has two switches for measuring, in the browser's console: `__forceSteps` sets the
   steps a frame takes, and `__steps` reports them.
+
+## Solver speed-ups: longer steps, and a dead end in the engine's solver (1 December 2026)
+
+The two things left over from the lean shader: the engine's own solver, and bigger time steps.
+
+### The engine's solver: a lean shader does nothing for it
+
+The same trick was tried on the engine's grid: a lean build of its shader for the cells well
+inside the grid, whose neighbours need nothing of the injector, the wall, the centreline or the
+exit. It gave identical gas (six fingerprints, below) and no speed:
+
+| 60 frames of the engine's solver alone, F-1 | Time |
+|---|---|
+| Full shader on every cell (as it was) | about 1.03 s |
+| Lean in the middle, full round the edge (five pieces a pass) | about 1.05 s |
+| Lean on every cell (wrong at the edges; only to find the most there was to gain) | about 0.98 s |
+
+So at most a twentieth, and the extra pieces to draw used it up. It was taken back out. The
+engine's grid is small (384 by 48) and its cells already cost no more each than the plume's;
+what it costs in a joined step (about 0.55 ms of 1.8) is two steps of its own for each of the
+plume's, and the fixed cost of each pass. Neither can be cut without changing the gas.
+
+The dev tool keeps the new `engineFingerprint` for the next attempt. Before and after the lean
+shader, on the development machine: F-1 alone `30869.073573570811 84265.089523206116`, solid
+booster alone `104993.09475954022 498129.51986761927`, RS-25 alone
+`22624.303957342858 93613.237107345209`, F-1 joined `1807065.6154482330 25333102.745057862`,
+RS-25 joined `4655151.2026131907 189444100.41254029`, solid booster joined
+`1207355.9468381261 9387043.8949272782`. (All taken at the old time step.)
+
+### Longer steps in the plume solver (`src/render/fluidSim.ts`)
+
+- **Each step now covers half as much time again** (the share of the largest stable step went
+  from 0.3 to 0.45), **and a frame takes 32 steps, not 48.** A frame covers the same stretch of
+  time as before, so the plume forms at the speed it did, for a third less work.
+- **Why 0.45 and not more.** The method (two stages, limited slopes) is sure to hold below a
+  half. The step is worked out from the fastest the gas could ever go, with a quarter over, so
+  most cells sit lower. Doubling the step would have halved the work but left no margin for an
+  engine nobody has tried; it was not tested.
+- **Things that act once a step were scaled by the same half**: topping the still air up to the
+  outside pressure, clearing wisps of exhaust, and settling with the engine off.
+- **A settled plume eases to 11 steps a frame**, a third of the full number as before.
+- This changes the gas a little, so the plume fingerprints above no longer hold. The new ones:
+  bell `1331615.2336383837 14719143.300430520`, aerospike `913172.13179015939 7488637.5402121069`,
+  extension seated `227148.29683684430 1114933.1577383839`, extension halfway
+  `213964.51868783979 987623.04732703161`.
+
+### How it was checked
+
+Fourteen cases run before and after, each lit from cold: both grids joined for eight engines,
+the expansion-deflection nozzle at two altitudes, and the four fingerprint cases.
+
+| Case | Exhaust and thrust carried at 0.1, 1, 2 and 4 radii, before | After | Time, before | After |
+|---|---|---|---|---|
+| F-1, sea level | 99.1 to 101.6% | 98.5 to 100.4% | 37.6 s | 29.1 s |
+| RS-25, sea level (jet off the wall, never steady) | 94.4 to 101.9% | 93.0 to 101.7% | 38.2 s | 23.8 s |
+| Merlin Vacuum, 100 km | 99.2 to 99.9% | the same to 0.01 | 35.1 s | 21.0 s |
+| Raptor 2, sea level | 98.7 to 100.0% | 98.8 to 100.0% | 37.7 s | 23.7 s |
+| Solid booster, sea level | 98.9 to 100.5% | 99.0 to 100.9% | 38.2 s | 24.7 s |
+| Reactor, no nozzle, 100 km | 71.7 to 96.1% | the same to 0.15 | 28.6 s | 22.7 s |
+| Salt-water, cone, sea level | 94.9 to 100.8% | 93.2 to 100.6% | 38.0 s | 24.2 s |
+| NERVA, 100 km | 99.0 to 100.0% | 99.5 to 101.1% | 34.2 s | 21.9 s |
+| Expansion-deflection, sea level | wake 2.08 of outside, thrust 0.999 of formula | identical | 36.5 s | 23.3 s |
+| Expansion-deflection, 40 km | wake 3.28% of chamber, thrust 1.003 | identical | 32.5 s | 21.9 s |
+
+- **No cell went wild in any case**, in either grid, and no fingerprint case held a number that
+  was not one.
+- The engines whose plumes settle agree to hundredths of a percent, except NERVA, which moved
+  by up to 2 points two and four radii out. The ones that never settle at sea level differ by
+  about as much as two runs of the same build would at different moments.
+- The reactor with no nozzle carries far less than 100% in both: that was so before and is not
+  to do with the step.
+- In the app, a Merlin 1D lit at sea level forms its plume and shock diamonds as before, with no
+  errors.
+
+### What it did, and what is left
+
+- About **a third less work a frame**: 36% less time on the joined cases above.
+- **Not checked**: other worlds' air, electric engines, and the app at full speed on a real
+  display (the preview pane here throttles frames; the plume was looked at with the step count
+  forced to 32).
+- **The engine's grid falls a little further behind true time while the flow is changing.** It
+  still takes at most two steps of its own for each of the plume's, and each of the plume's is
+  now longer. Once the flow is steady it makes no difference.
+- The engine's solver on its own (an engine with no simulated plume) was left as it was.

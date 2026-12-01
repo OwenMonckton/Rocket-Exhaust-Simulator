@@ -32,7 +32,7 @@ describe('how many solver steps a frame gets', () => {
   });
 
   it('comes down on a slow machine until frames arrive on time, and stays there', () => {
-    // 2.2 ms a step: the full 48 would take 109 ms, seven frames of a 60 Hz display.
+    // 2.2 ms a step: the full 32 would take 73 ms, four or five frames of a 60 Hz display.
     const m = machine(2.2);
     m.run(1500);
     const steps = last(m.taken, 300);
@@ -66,7 +66,7 @@ describe('how many solver steps a frame gets', () => {
   });
 
   it('leaves a fast display alone while its frames come inside a 60 Hz beat', () => {
-    // 144 Hz, 0.2 ms a step: the full 48 take 12.6 ms, two of its beats but well inside 16.7 ms.
+    // 144 Hz, 0.2 ms a step: the full 32 take 9.4 ms, two of its beats but well inside 16.7 ms.
     const m = machine(0.2, { periodMs: 6.94 });
     m.run(600);
     expect(new Set(m.taken)).toEqual(new Set([STEPS_PER_FRAME]));
@@ -95,7 +95,7 @@ describe('easing off once nothing is changing', () => {
     const m = machine(0.1);
     m.run(framesToQuiet + 2000, 'a');
     expect(m.taken[m.taken.length - 1]).toBe(SETTLED_STEPS);
-    expect(SETTLED_STEPS).toBe(16);
+    expect(SETTLED_STEPS).toBe(Math.round(STEPS_PER_FRAME / 3));
     for (let i = 1; i < m.taken.length; i++) expect(Math.abs(m.taken[i] - m.taken[i - 1])).toBeLessThanOrEqual(1);
   });
 
