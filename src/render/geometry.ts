@@ -390,6 +390,24 @@ function aerospikeProfile(cfg: EngineConfig): EngineProfile {
   const base = moved[moved.length - 1];
   const lip = { x: shift, r: lipR };
   const top = injector.r + rc * Math.cos(tilt);
+  const spike: SpikeGeometry = {
+    lip,
+    contour: moved,
+    base: { x: base.x, r: base.r },
+    fullLength,
+    cell: {
+      origin: { x: injector.x + shift, r: injector.r },
+      tilt,
+      points: cellPts,
+      throatR: rt,
+      chamberEndS: cfg.chamberLen,
+      throatS,
+      exitS,
+      exitAreaRatio: cellEps,
+    },
+  };
+  // A reactor stands ahead of the cells, on the centreline, and the picture has to take it in.
+  const reactor = cfg.energy === 'reactor' ? spikeReactor(spike) : null;
 
   return {
     points: [lip, { x: base.x, r: lipR }],
@@ -400,26 +418,58 @@ function aerospikeProfile(cfg: EngineConfig): EngineProfile {
     maxRadius: lipR,
     offsets: [0],
     halfHeight: Math.max(lipR, top),
-    frontSpace: 0,
+    frontSpace: reactor ? -reactor.x0 + 0.3 * reactor.radius : 0,
     extension: null,
     kink: null,
     plug: null,
-    spike: {
-      lip,
-      contour: moved,
-      base: { x: base.x, r: base.r },
-      fullLength,
-      cell: {
-        origin: { x: injector.x + shift, r: injector.r },
-        tilt,
-        points: cellPts,
-        throatR: rt,
-        chamberEndS: cfg.chamberLen,
-        throatS,
-        exitS,
-        exitAreaRatio: cellEps,
-      },
-    },
+    spike,
+  };
+}
+
+/** How far behind a thrust cell's injector face its head reaches, in chamber radii. */
+export const SPIKE_HEAD = 0.18;
+
+/**
+ * A nuclear thermal aerospike's reactor, and the way its hot gas takes to the thrust cells. One
+ * reactor serves every cell: it stands on the centreline behind the spike, hydrogen goes through
+ * it from front to back, gathers in a space behind its hot end, and is ducted outwards from there
+ * to the head of each cell.
+ */
+export interface SpikeReactor {
+  /** The reactor's cold and hot ends, m (both ahead of the engine's x = 0) */
+  x0: number;
+  x1: number;
+  /** Outer radius, reflector included, m */
+  radius: number;
+  /** The back of the space the hot gas gathers in, m */
+  plenumX: number;
+  /** Centreline of the duct to the cell above the axis, from that space to the cell's head */
+  duct: ProfilePoint[];
+  /** Inner radius of the duct, m */
+  ductR: number;
+}
+
+export function spikeReactor(spike: SpikeGeometry): SpikeReactor {
+  const cell = spike.cell;
+  const rc = cell.points[0].r;
+  const cos = Math.cos(cell.tilt);
+  const sin = Math.sin(cell.tilt);
+  /** A point on the cell's own axis, `s` from its injector face. */
+  const onAxis = (s: number): ProfilePoint => ({ x: cell.origin.x + s * cos, r: cell.origin.r - s * sin });
+  // The duct meets the head square on, so its last stretch runs along the cell's axis.
+  const head = onAxis(-SPIKE_HEAD * rc);
+  const leadIn = onAxis(-(SPIKE_HEAD + 1.6) * rc);
+  // About half as wide as the engine, and never narrower than the chambers it feeds.
+  const radius = Math.min(spike.lip.r, Math.max(0.5 * spike.lip.r, 1.2 * rc));
+  const plenumX = Math.min(leadIn.x, 0) - 0.6 * radius;
+  const x1 = plenumX - 0.35 * radius;
+  return {
+    x0: x1 - 2.4 * radius,
+    x1,
+    radius,
+    plenumX,
+    duct: [{ x: plenumX, r: 0.5 * radius }, leadIn, head],
+    ductR: Math.min(rc, Math.max(0.55 * rc, 0.12 * radius)),
   };
 }
 

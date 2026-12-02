@@ -2309,3 +2309,24 @@ single moments.
 
 - The app itself on another world at full speed on a real display.
 - A custom engine at the extremes of the sliders on another world.
+
+## A reactor behind a nuclear thermal aerospike (2 December 2026)
+
+A nuclear thermal aerospike used to be drawn like one that burns: each thrust cell with an
+injector head and two feed lines, and no reactor anywhere. Now (`spikeReactor` in
+`src/render/geometry.ts`, drawn in `src/render/aerospikeView.ts`):
+
+- **One reactor on the centreline behind the spike**, drawn as on a bell: a reflector round
+  fuel, with channels that run blue at the cold front end to hot at the back.
+- **A space behind its hot end** where the gas gathers, and **a duct outwards from there to the
+  head of each thrust cell**, filled with gas the colour of the cells' own when the engine fires.
+- **One hydrogen feed**, into the front of the reactor, and none at the cells.
+- The picture makes room for the reactor ahead of the engine; the feed's numbered mark and the
+  thrust strut follow it.
+
+This is the picture only. The thrust, the gas simulation and the readouts are what they were:
+the reactor's size is drawn to suit the engine (about half as wide), not worked out, and the
+ducts lose no pressure or heat.
+
+Checked in the app on the starter engine with a reactor and an aerospike, at rest and firing.
+Not checked: the Mach and temperature overlays, a failure, and very large or very small cells.

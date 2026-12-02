@@ -4,7 +4,7 @@ import { destroys } from '../physics/limits';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { FUEL_COLOUR, OX_COLOUR, css, drawFailure, heatMap, lerp3 } from './drawUtil';
 import type { EngineAnim } from './engineView';
-import { spikeJetRadius, type ProfilePoint, type SpikeGeometry, type View } from './geometry';
+import { SPIKE_HEAD, spikeJetRadius, spikeReactor, type ProfilePoint, type SpikeGeometry, type View } from './geometry';
 
 interface Pt {
   x: number;
@@ -17,6 +17,9 @@ interface Pt {
  * and shows through from the layer underneath (`anim.simGas`). With the plume drawn instead,
  * this draws the gas too, from a formula: a band over the spike, as wide as the surrounding air
  * lets the jet be.
+ *
+ * A nuclear thermal aerospike has one reactor for all its cells: it stands on the centreline
+ * behind the spike, and its hot hydrogen is ducted outwards to the head of each cell.
  */
 export function drawAerospike(
   ctx: CanvasRenderingContext2D,
@@ -148,6 +151,97 @@ export function drawAerospike(
     }
   }
 
+  // --- Reactor and its ducts (nuclear thermal) -----------------------------
+  const nuclear = cfg.energy === 'reactor';
+  if (nuclear) {
+    const reactor = spikeReactor(spike);
+    const hot = anim.failure ? 0 : anim.fire;
+    const warmth = Math.min(1, Math.max(0, (result.tc - 1500) / 1700));
+    // Hydrogen as it leaves the reactor: what the ducts and the gathering space are full of.
+    // The same colour as the gas in the cells it is on its way to.
+    const still = gasColour(0.05, 0);
+    const hotGas = css(still.c, still.a * hot);
+    const X = (x: number) => view.originX + x * ppm;
+    const outer = reactor.radius * ppm;
+    const ductPx = Math.max(2, reactor.ductR * ppm);
+    const ductWall = Math.max(1.5, wall * ppm);
+    // The ducts, drawn first so the reactor and the cells' heads cover their ends.
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    for (const side of [1, -1]) {
+      const trace = () => {
+        ctx.beginPath();
+        reactor.duct.forEach((p, i) => {
+          const q = S(p, side);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+      };
+      for (const [width, colour] of [
+        [2 * (ductPx + ductWall) + 2, '#1b1e25'],
+        [2 * (ductPx + ductWall), '#8b93a0'],
+        [2 * ductPx, '#0d0f14'],
+      ] as const) {
+        trace();
+        ctx.lineWidth = width;
+        ctx.strokeStyle = colour;
+        ctx.stroke();
+      }
+      if (hot > 0.01) {
+        trace();
+        ctx.lineWidth = 2 * ductPx;
+        ctx.strokeStyle = hotGas;
+        ctx.stroke();
+      }
+    }
+    ctx.lineWidth = 1;
+    // The space behind the hot end, where the gas gathers before it is sent outwards.
+    const px0 = X(reactor.x1);
+    const px1 = X(reactor.plenumX);
+    ctx.fillStyle = '#8b93a0';
+    ctx.fillRect(px0, cy - outer, px1 - px0 + ductWall, 2 * outer);
+    ctx.fillStyle = '#0d0f14';
+    ctx.fillRect(px0, cy - outer + ductWall, px1 - px0, 2 * (outer - ductWall));
+    if (hot > 0.01) {
+      ctx.fillStyle = hotGas;
+      ctx.fillRect(px0, cy - outer + ductWall, px1 - px0, 2 * (outer - ductWall));
+    }
+    ctx.strokeStyle = '#1b1e25';
+    ctx.strokeRect(px0, cy - outer, px1 - px0 + ductWall, 2 * outer);
+    // The reactor: a reflector round fuel that the hydrogen runs through in channels, cold at the
+    // front and hot at the back.
+    const x0 = X(reactor.x0);
+    const x1 = X(reactor.x1);
+    const half = outer * 0.86;
+    ctx.fillStyle = '#434955';
+    ctx.fillRect(x0, cy - outer, x1 - x0, 2 * outer);
+    ctx.fillStyle = css(lerp3([0.13, 0.14, 0.17], lerp3([0.45, 0.13, 0.06], [0.8, 0.4, 0.15], warmth), hot));
+    ctx.fillRect(x0, cy - half, x1 - x0, 2 * half);
+    const channels = Math.max(4, Math.min(14, Math.round(half / 6)));
+    for (let i = 0; i < channels; i++) {
+      const y = cy - half + ((i + 0.5) / channels) * 2 * half;
+      if (hot > 0.01) {
+        const flow = ctx.createLinearGradient(x0, 0, x1, 0);
+        flow.addColorStop(0, css([0.45, 0.62, 1.0], 0.7 * hot));
+        flow.addColorStop(1, css(lerp3([1.0, 0.5, 0.2], [1.0, 0.96, 0.85], warmth), hot));
+        ctx.fillStyle = flow;
+      } else {
+        ctx.fillStyle = '#0c0d11';
+      }
+      ctx.fillRect(x0, y - 1, x1 - x0, 2);
+    }
+    ctx.strokeStyle = '#1b1e25';
+    ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
+    // Cold hydrogen comes in at the front, through a head of its own.
+    const headW = Math.max(6, 0.12 * outer);
+    ctx.fillStyle = '#7b838f';
+    ctx.fillRect(x0 - headW, cy - outer, headW, 2 * outer);
+    ctx.strokeRect(x0 - headW, cy - outer, headW, 2 * outer);
+    const pipe = Math.max(4, 0.16 * outer);
+    ctx.fillStyle = OX_COLOUR;
+    ctx.fillRect(x0 - headW - pipe * 1.6, cy - pipe / 2, pipe * 1.6, pipe);
+  }
+
   // --- Thrust cells --------------------------------------------------------
   const cavity = cellPts.map((p) => C(p.x, p.r)).concat([...cellPts].reverse().map((p) => C(p.x, -p.r)));
   const heat = Math.max(result.limits.heating, result.limits.structural * 0.6);
@@ -196,8 +290,8 @@ export function drawAerospike(
       ctx.fillRect(t.x - radius, t.y - radius, 2 * radius, 2 * radius);
     }
 
-    // Injector head with its two feed lines.
-    const headLen = Math.max(0.18 * chamberR, 6 / ppm);
+    // Injector head with its two feed lines, or the end of the reactor's duct.
+    const headLen = Math.max(SPIKE_HEAD * chamberR, 6 / ppm);
     const head = [C(-headLen, chamberR + wall), C(0, chamberR + wall), C(0, -chamberR - wall), C(-headLen, -chamberR - wall)];
     path(head.map((p) => S(p, side)));
     ctx.fillStyle = '#7b838f';
@@ -206,10 +300,12 @@ export function drawAerospike(
     ctx.stroke();
     const pipe = Math.max(3, 0.3 * chamberR * ppm);
     ctx.lineWidth = pipe;
-    for (const [colour, h] of [
-      [OX_COLOUR, 0.5],
-      [FUEL_COLOUR, -0.5],
-    ] as const) {
+    for (const [colour, h] of nuclear
+      ? []
+      : ([
+          [OX_COLOUR, 0.5],
+          [FUEL_COLOUR, -0.5],
+        ] as const)) {
       const from = S(C(-headLen, h * chamberR), side);
       const to = S(C(-headLen - 3.2 * chamberR, h * chamberR), side);
       ctx.strokeStyle = colour;
