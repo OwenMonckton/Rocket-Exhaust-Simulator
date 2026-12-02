@@ -4,7 +4,7 @@ import { destroys } from '../physics/limits';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { FUEL_COLOUR, OX_COLOUR, css, drawFailure, heatMap, lerp3 } from './drawUtil';
 import type { EngineAnim } from './engineView';
-import { SPIKE_HEAD, spikeJetRadius, spikeReactor, type ProfilePoint, type SpikeGeometry, type View } from './geometry';
+import { SPIKE_HEAD, spikeChamber, spikeJetRadius, type ProfilePoint, type SpikeGeometry, type View } from './geometry';
 
 interface Pt {
   x: number;
@@ -18,8 +18,9 @@ interface Pt {
  * this draws the gas too, from a formula: a band over the spike, as wide as the surrounding air
  * lets the jet be.
  *
- * A nuclear thermal aerospike has one reactor for all its cells: it stands on the centreline
- * behind the spike, and its hot hydrogen is ducted outwards to the head of each cell.
+ * A nuclear thermal aerospike has no cells. Its reactor sits in one chamber as wide as the top of
+ * the spike, the spike's flat top closes the back of that chamber, and the hot hydrogen leaves by
+ * the ring-shaped gap between the chamber's wall and the spike (`spikeChamber`).
  */
 export function drawAerospike(
   ctx: CanvasRenderingContext2D,
@@ -88,8 +89,12 @@ export function drawAerospike(
 
   // --- Spike ---------------------------------------------------------------
   // The central body: behind each cell's inner wall, then the spike's curved surface to its base.
+  // On a reactor, its flat top across the back of the chamber, and a shoulder down to the gap.
+  const chamber = cfg.energy === 'reactor' ? spikeChamber(spike) : null;
   const innerWall = cellPts.map((p) => C(p.x, -(p.r + wall)));
-  const half = [{ x: innerWall[0].x, r: 0 }, ...innerWall, ...spike.contour, { x: spike.base.x, r: 0 }];
+  const half = chamber
+    ? [{ x: chamber.faceX, r: 0 }, { x: chamber.faceX, r: chamber.faceR }, chamber.throatInner, ...spike.contour, { x: spike.base.x, r: 0 }]
+    : [{ x: innerWall[0].x, r: 0 }, ...innerWall, ...spike.contour, { x: spike.base.x, r: 0 }];
   for (const side of [1, -1]) {
     path(half.map((p) => S(p, side)));
     ctx.fillStyle = metal(side);
@@ -151,122 +156,124 @@ export function drawAerospike(
     }
   }
 
-  // --- Reactor and its manifold (nuclear thermal) --------------------------
-  const nuclear = cfg.energy === 'reactor';
-  if (nuclear) {
-    const reactor = spikeReactor(spike);
+  // --- Reactor chamber (nuclear thermal) -----------------------------------
+  if (chamber) {
     const hot = anim.failure ? 0 : anim.fire;
     const warmth = Math.min(1, Math.max(0, (result.tc - 1500) / 1700));
     const X = (x: number) => view.originX + x * ppm;
-    const outer = reactor.radius * ppm;
-    const core = reactor.coreRadius * ppm;
-    const skin = Math.max(1.5, Math.min(wall * ppm, 0.5 * (outer - core)));
-    // Hydrogen as it leaves the fuel, and as it reaches the cells: the manifold runs from one to the other.
-    const leaving = lerp3([1.0, 0.5, 0.2], [1.0, 0.96, 0.85], warmth);
-    const arriving = gasColour(0.05, 0);
+    const R = chamber.radius;
+    const skin = Math.max(wall, 2 / ppm, 0.035 * R);
+    const Ro = R + skin;
+    const slotInner = spike.contour[0];
 
-    // The manifold: it takes the whole hot face of the reactor and divides into a duct for each
-    // cell. Each half is the duct's centreline with its width laid off either side.
-    const edge = (sign: number): ProfilePoint[] =>
-      reactor.duct.map((p, i) => {
-        const a = reactor.duct[Math.max(0, i - 1)];
-        const b = reactor.duct[Math.min(reactor.duct.length - 1, i + 1)];
-        // Straight back off the hot face, so the two halves meet on the centreline.
-        const dx = i === 0 ? 1 : b.x - a.x;
-        const dr = i === 0 ? 0 : b.r - a.r;
-        const len = Math.hypot(dx, dr) || 1;
-        return { x: p.x - (sign * reactor.widths[i] * dr) / len, r: p.r + (sign * reactor.widths[i] * dx) / len };
-      });
-    const outline = [...edge(1), ...edge(-1).reverse()];
-    const headAt = reactor.duct[reactor.duct.length - 1];
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'butt';
+    // Everything behind the reactor that the hot gas fills: the space ahead of the spike's flat
+    // top, and the gap round its shoulder out to the lip.
+    const gasHalf: ProfilePoint[] = [
+      { x: chamber.coreX1, r: 0 },
+      { x: chamber.coreX1, r: R },
+      { x: chamber.rampX, r: R },
+      chamber.throatOuter,
+      spike.lip,
+      slotInner,
+      chamber.throatInner,
+      { x: chamber.faceX, r: chamber.faceR },
+      { x: chamber.faceX, r: 0 },
+    ];
+    ctx.fillStyle = '#0d0f14';
+    ctx.fillRect(X(chamber.x0), cy - R * ppm, X(chamber.coreX1) - X(chamber.x0) + 1, 2 * R * ppm);
+    const from = X(chamber.coreX1);
+    const to = X(spike.lip.x);
+    const throatAt = Math.min(0.98, Math.max(0.02, (X(chamber.throatOuter.x) - from) / Math.max(1, to - from)));
     for (const side of [1, -1]) {
-      const pts = outline.map((p) => S(p, side));
-      // Open at the hot face, where the reactor's shell carries on.
-      const open = () => {
-        ctx.beginPath();
-        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-      };
-      open();
-      ctx.lineWidth = 2 * skin + 2;
-      ctx.strokeStyle = '#1b1e25';
-      ctx.stroke();
-      open();
-      ctx.lineWidth = 2 * skin;
-      ctx.strokeStyle = '#98a0ac';
-      ctx.stroke();
-      path(pts);
+      path(gasHalf.map((p) => S(p, side)));
       ctx.fillStyle = '#0d0f14';
       ctx.fill();
-      if (hot > 0.01) {
-        const to = S(headAt, side);
-        const grad = ctx.createLinearGradient(X(reactor.x1), cy, to.x, to.y);
-        if (anim.overlay === 'none') {
-          grad.addColorStop(0, css(leaving, hot));
-          grad.addColorStop(1, css(arriving.c, arriving.a * hot));
-        } else {
-          grad.addColorStop(0, css(arriving.c, arriving.a * hot));
-          grad.addColorStop(1, css(arriving.c, arriving.a * hot));
-        }
-        path(pts);
+      if (firing) {
+        // Slow and hot in the chamber, sonic at the narrowest part of the gap, supersonic at the lip.
+        const grad = ctx.createLinearGradient(from, 0, to, 0);
+        const stops: [number, number, number][] = [
+          [0, 0.05, 0],
+          [0.6 * throatAt, 0.2, 0.05],
+          [throatAt, 1, 0.2],
+          [1, slotInner.mach, 0.45],
+        ];
+        stops.forEach(([f, mach, along], i) => {
+          const { c, a } = gasColour(mach, along);
+          grad.addColorStop(f, css(c, a * anim.fire * flicker(i)));
+        });
+        path(gasHalf.map((p) => S(p, side)));
         ctx.fillStyle = grad;
         ctx.fill();
       }
     }
-    ctx.lineWidth = 1;
 
-    // The reactor: a steel shell, a reflector inside it, and fuel that the hydrogen runs through
-    // in channels, cold at the front and hot at the back.
-    const x0 = X(reactor.x0);
-    const x1 = X(reactor.x1);
-    const steel = ctx.createLinearGradient(0, cy - outer, 0, cy + outer);
-    steel.addColorStop(0, '#b3bbc7');
-    steel.addColorStop(0.5, '#69707c');
-    steel.addColorStop(1, '#b3bbc7');
-    // Domed front end, with the one hydrogen feed coming in at its middle.
-    const dome = 0.4 * outer;
-    const pipe = Math.max(4, 0.16 * outer);
-    ctx.fillStyle = OX_COLOUR;
-    ctx.fillRect(x0 - 0.7 * outer, cy - pipe / 2, 0.7 * outer - 0.5 * dome, pipe);
-    ctx.beginPath();
-    ctx.ellipse(x0, cy, dome, outer, 0, Math.PI / 2, (3 * Math.PI) / 2);
-    ctx.closePath();
-    ctx.fillStyle = steel;
-    ctx.fill();
-    ctx.strokeStyle = '#1b1e25';
-    ctx.stroke();
-    ctx.fillStyle = steel;
+    // The chamber's wall: straight along the reactor, turning in to the gap, and tapering to the lip.
+    const taperX = Math.max(chamber.x0, spike.lip.x - 1.5 * (Ro - spike.lip.r) - skin);
+    const wallHalf: ProfilePoint[] = [
+      { x: chamber.x0, r: R },
+      { x: chamber.rampX, r: R },
+      chamber.throatOuter,
+      spike.lip,
+      { x: taperX, r: Ro },
+      { x: chamber.x0, r: Ro },
+    ];
+    for (const side of [1, -1]) {
+      path(wallHalf.map((p) => S(p, side)));
+      ctx.fillStyle = metal(side);
+      ctx.fill();
+      ctx.strokeStyle = '#1b1e25';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // The reactor, as in any nuclear thermal engine: a reflector round fuel that the hydrogen
+    // runs through in channels, cold at the front and hot at the back.
+    const x0 = X(chamber.coreX0);
+    const x1 = X(chamber.coreX1);
+    const outer = R * ppm;
+    const fuel = outer * 0.86;
+    ctx.fillStyle = '#434955';
     ctx.fillRect(x0, cy - outer, x1 - x0, 2 * outer);
-    ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
-    const reflector = 0.5 * (outer + core);
-    ctx.fillStyle = '#3b414c';
-    ctx.fillRect(x0, cy - reflector, x1 - x0, 2 * reflector);
     ctx.fillStyle = css(lerp3([0.13, 0.14, 0.17], lerp3([0.45, 0.13, 0.06], [0.8, 0.4, 0.15], warmth), hot));
-    ctx.fillRect(x0, cy - core, x1 - x0, 2 * core);
-    const channels = Math.max(4, Math.min(14, Math.round(core / 6)));
-    const bore = Math.max(2, Math.min(4, (0.7 * core) / channels));
+    ctx.fillRect(x0, cy - fuel, x1 - x0, 2 * fuel);
+    const channels = Math.max(4, Math.min(14, Math.round(fuel / 6)));
     for (let i = 0; i < channels; i++) {
-      const y = cy - core + ((i + 0.5) / channels) * 2 * core;
+      const y = cy - fuel + ((i + 0.5) / channels) * 2 * fuel;
       if (hot > 0.01) {
         const flow = ctx.createLinearGradient(x0, 0, x1, 0);
         flow.addColorStop(0, css([0.45, 0.62, 1.0], 0.7 * hot));
-        flow.addColorStop(1, css(leaving, hot));
+        flow.addColorStop(1, css(lerp3([1.0, 0.5, 0.2], [1.0, 0.96, 0.85], warmth), hot));
         ctx.fillStyle = flow;
       } else {
         ctx.fillStyle = '#0c0d11';
       }
-      ctx.fillRect(x0, y - bore / 2, x1 - x0, bore);
+      ctx.fillRect(x0, y - 1, x1 - x0, 2);
     }
-    // A flange at each end, where the dome and the manifold bolt on.
-    const flange = Math.max(3, 0.07 * outer);
-    for (const fx of [x0 - flange / 2, x1 - flange / 2]) {
-      for (const sign of [-1, 1]) {
-        const fy = sign < 0 ? cy - outer - flange / 2 : cy + core;
-        const fh = outer - core + flange / 2;
-        ctx.fillStyle = '#7b838f';
-        ctx.fillRect(fx, fy, flange, fh);
-        ctx.strokeRect(fx, fy, flange, fh);
+    ctx.strokeStyle = '#1b1e25';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
+
+    // The head across the front, with the one hydrogen feed.
+    const headW = Math.max(6, 0.1 * outer);
+    const hx = X(chamber.x0);
+    ctx.fillStyle = '#7b838f';
+    ctx.fillRect(hx - headW, cy - Ro * ppm, headW, 2 * Ro * ppm);
+    ctx.strokeRect(hx - headW, cy - Ro * ppm, headW, 2 * Ro * ppm);
+    const pipe = Math.max(4, 0.1 * outer);
+    ctx.fillStyle = OX_COLOUR;
+    ctx.fillRect(hx - headW - pipe * 1.6, cy - pipe / 2, pipe * 1.6, pipe);
+
+    // The gap glows where it is being cooked.
+    const heat = Math.max(result.limits.heating, result.limits.structural * 0.6);
+    if (anim.fire > 0.05 && heat > 0.6) {
+      for (const side of [1, -1]) {
+        const t = S({ x: 0.5 * (chamber.throatOuter.x + chamber.throatInner.x), r: 0.5 * (chamber.throatOuter.r + chamber.throatInner.r) }, side);
+        const radius = Math.max(10, 0.12 * outer);
+        const glow = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, radius);
+        glow.addColorStop(0, `rgba(255,120,30,${Math.min(0.9, (heat - 0.6) * 2) * anim.fire})`);
+        glow.addColorStop(1, 'rgba(255,90,20,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(t.x - radius, t.y - radius, 2 * radius, 2 * radius);
       }
     }
   }
@@ -274,7 +281,8 @@ export function drawAerospike(
   // --- Thrust cells --------------------------------------------------------
   const cavity = cellPts.map((p) => C(p.x, p.r)).concat([...cellPts].reverse().map((p) => C(p.x, -p.r)));
   const heat = Math.max(result.limits.heating, result.limits.structural * 0.6);
-  for (const side of [1, -1]) {
+  // A reactor has none: its one chamber is drawn above.
+  for (const side of chamber ? [] : [1, -1]) {
     path(cavity.map((p) => S(p, side)));
     ctx.fillStyle = '#0d0f14';
     ctx.fill();
@@ -329,12 +337,10 @@ export function drawAerospike(
     ctx.stroke();
     const pipe = Math.max(3, 0.3 * chamberR * ppm);
     ctx.lineWidth = pipe;
-    for (const [colour, h] of nuclear
-      ? []
-      : ([
-          [OX_COLOUR, 0.5],
-          [FUEL_COLOUR, -0.5],
-        ] as const)) {
+    for (const [colour, h] of [
+      [OX_COLOUR, 0.5],
+      [FUEL_COLOUR, -0.5],
+    ] as const) {
       const from = S(C(-headLen, h * chamberR), side);
       const to = S(C(-headLen - 3.2 * chamberR, h * chamberR), side);
       ctx.strokeStyle = colour;
@@ -358,7 +364,15 @@ export function drawAerospike(
   // --- Failure -------------------------------------------------------------
   // The top cell gives way: through its throat if it overheated, through its chamber otherwise
   // (a detonation included). A flame that goes out, or never lights, leaves the engine whole.
-  if (anim.failure && destroys(anim.failure)) {
+  if (anim.failure && destroys(anim.failure) && chamber) {
+    // The chamber gives way: at the gap if it overheated, through its wall otherwise.
+    const burnt = anim.failure === 'burnthrough';
+    const at = burnt ? chamber.throatOuter : { x: 0.5 * (chamber.x0 + chamber.faceX), r: chamber.radius };
+    const centre = S({ x: at.x, r: burnt ? at.r : 0 }, 1);
+    const size = Math.max(40, chamber.radius * ppm);
+    const holes = (burnt ? [1] : [1, -1]).map((side) => ({ ...S(at, side), seed: side > 0 ? 0 : 40 }));
+    drawFailure(ctx, anim, centre.x, centre.y, holes, size, widthPx, heightPx);
+  } else if (anim.failure && destroys(anim.failure)) {
     const at = anim.failure === 'burnthrough' ? cell.throatS : 0.55 * cell.chamberEndS;
     const centre = S(C(at, 0), 1);
     const size = Math.max(30, 2.5 * chamberR * ppm);

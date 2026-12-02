@@ -5,7 +5,7 @@ import { destroys } from '../physics/limits';
 import { areaRatio, machFromAreaRatio } from '../physics/nozzle';
 import { PRESETS } from '../physics/presets';
 import { starterEngine, withEnergy, withExhaust } from '../physics/reshape';
-import { engineProfile, grainLabel, radiusAt, spikeJetRadius, spikeReactor, spikeSurfaceRadius, viewTransform } from './geometry';
+import { engineProfile, grainLabel, radiusAt, spikeChamber, spikeJetRadius, spikeSurfaceRadius, viewTransform } from './geometry';
 
 /** The examples with a chamber, a throat and a bell or cone: not the aerospike, and not the beam thrusters, which have none of them. */
 const NOZZLED = PRESETS.filter((q) => q.config.exhaust !== 'aerospike' && !isBeam(q.config.energy));
@@ -278,51 +278,55 @@ describe('a nuclear thermal aerospike', () => {
   const nuclear = sanitize(withExhaust(withEnergy(starterEngine(), 'reactor'), 'aerospike'));
   const profile = engineProfile(nuclear);
   const spike = profile.spike!;
-  const reactor = spikeReactor(spike);
+  const chamber = spikeChamber(spike);
+  const slot = Math.hypot(spike.lip.x - spike.contour[0].x, spike.lip.r - spike.contour[0].r);
 
   it('is still an aerospike on a reactor', () => {
     expect(nuclear.energy).toBe('reactor');
     expect(nuclear.exhaust).toBe('aerospike');
   });
 
-  it('puts the reactor on the centreline behind the spike, clear of the thrust cells', () => {
-    expect(reactor.x1).toBeGreaterThan(reactor.x0);
-    expect(reactor.radius).toBeGreaterThan(0);
-    // Its hot end is ahead of everything else.
-    expect(reactor.x1).toBeLessThan(0);
-    // No wider than the engine it feeds.
-    expect(reactor.radius).toBeLessThanOrEqual(spike.lip.r);
+  it('has one reactor chamber, as wide as the top of the spike', () => {
+    expect(chamber.radius).toBeGreaterThanOrEqual(spike.lip.r);
+    expect(chamber.radius).toBeLessThan(1.3 * spike.lip.r);
+    expect(chamber.faceX - chamber.x0).toBeGreaterThan(2 * chamber.radius);
   });
 
-  it('ducts the hot gas outwards from the reactor to the head of a thrust cell', () => {
-    const duct = reactor.duct;
-    const cell = spike.cell;
-    // It is joined to the reactor: it starts on the hot face, and the two ducts between them
-    // take the whole of that face, from the centreline to the reactor's edge...
-    expect(duct[0].x).toBeCloseTo(reactor.x1, 9);
-    expect(duct[0].r - reactor.widths[0]).toBeCloseTo(0, 9);
-    expect(duct[0].r + reactor.widths[0]).toBeCloseTo(reactor.coreRadius, 9);
-    expect(reactor.coreRadius).toBeLessThan(reactor.radius);
-    // ...narrows steadily to the size of the duct, and curves smoothly on its way.
-    expect(reactor.widths).toHaveLength(duct.length);
-    expect(duct.length).toBeGreaterThan(12);
-    for (let i = 1; i < duct.length; i++) expect(reactor.widths[i]).toBeLessThanOrEqual(reactor.widths[i - 1] + 1e-12);
-    expect(reactor.widths[duct.length - 1]).toBeCloseTo(reactor.ductR, 9);
-    // ...to the middle of the cell's head, arriving along the cell's own axis.
-    const end = duct[duct.length - 1];
-    expect(Math.hypot(end.x - cell.origin.x, end.r - cell.origin.r)).toBeLessThan(0.25 * cell.points[0].r);
-    const before = duct[duct.length - 2];
-    const heading = Math.atan2(-(end.r - before.r), end.x - before.x);
-    expect(heading).toBeCloseTo(cell.tilt, 6);
-    // The gas never doubles back on its way.
-    for (let i = 1; i < duct.length; i++) expect(duct[i].x).toBeGreaterThan(duct[i - 1].x);
-    expect(reactor.ductR).toBeLessThanOrEqual(cell.points[0].r);
+  it('closes the back of the chamber with the flat top of the spike', () => {
+    // The top is a flat face across the chamber, most of the way out to its wall...
+    expect(chamber.faceR).toBeGreaterThan(0.5 * chamber.radius);
+    expect(chamber.faceR).toBeLessThan(chamber.radius);
+    // ...and from its edge the spike's shoulder runs back to the gap, then on down the spike.
+    expect(chamber.faceX).toBeLessThan(chamber.throatInner.x);
+    expect(chamber.faceR).toBeLessThanOrEqual(chamber.throatInner.r);
+    expect(chamber.throatInner.x).toBeLessThan(spike.contour[0].x);
   });
 
-  it('makes room in the picture for the reactor, and none on an aerospike that burns', () => {
-    expect(profile.frontSpace).toBeGreaterThanOrEqual(-reactor.x0);
+  it('leaves a ring-shaped gap between the chamber wall and the spike for the gas to leave by', () => {
+    const gap = Math.hypot(chamber.throatOuter.x - chamber.throatInner.x, chamber.throatOuter.r - chamber.throatInner.r);
+    // Narrowest just inside, as a throat is, and opening out to the slot at the lip.
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(slot);
+    expect(gap * spike.cell.exitAreaRatio).toBeCloseTo(slot, 9);
+    expect(chamber.throatOuter.x).toBeLessThan(spike.lip.x);
+    expect(chamber.throatOuter.r).toBeGreaterThan(chamber.throatInner.r);
+    expect(chamber.throatOuter.r).toBeLessThanOrEqual(chamber.radius);
+    // The wall starts turning in towards the gap behind the spike's top, not ahead of it.
+    expect(chamber.rampX).toBeLessThan(chamber.throatOuter.x);
+    expect(chamber.rampX).toBeGreaterThan(chamber.coreX1);
+  });
+
+  it('keeps the reactor in the chamber, with room behind it for the gas to reach the gap', () => {
+    expect(chamber.coreX0).toBeGreaterThan(chamber.x0);
+    expect(chamber.coreX1).toBeGreaterThan(chamber.coreX0);
+    expect(chamber.coreX1).toBeLessThan(chamber.faceX);
+  });
+
+  it('makes room in the picture for the chamber, and none on an aerospike that burns', () => {
+    expect(profile.frontSpace).toBeGreaterThanOrEqual(-chamber.x0);
+    expect(profile.halfHeight).toBeGreaterThanOrEqual(chamber.radius);
     const v = viewTransform(profile, 1200, 700);
-    expect(v.originX + reactor.x0 * v.ppm).toBeGreaterThan(0);
+    expect(v.originX + chamber.x0 * v.ppm).toBeGreaterThan(0);
     expect(engineProfile(sanitize(withExhaust(starterEngine(), 'aerospike'))).frontSpace).toBe(0);
   });
 });

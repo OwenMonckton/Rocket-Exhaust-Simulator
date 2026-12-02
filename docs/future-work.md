@@ -2310,27 +2310,28 @@ single moments.
 - The app itself on another world at full speed on a real display.
 - A custom engine at the extremes of the sliders on another world.
 
-## A reactor behind a nuclear thermal aerospike (2 December 2026)
+## A nuclear thermal aerospike's own chamber (2 December 2026)
 
 A nuclear thermal aerospike used to be drawn like one that burns: each thrust cell with an
-injector head and two feed lines, and no reactor anywhere. Now (`spikeReactor` in
-`src/render/geometry.ts`, drawn in `src/render/aerospikeView.ts`):
+injector head and two feed lines, and no reactor anywhere. Two tries at a reactor behind the
+spike with ducts out to the cells were drawn and thrown away the same day. What it is now, from
+Owen's sketch (`spikeChamber` in `src/render/geometry.ts`, drawn in `src/render/aerospikeView.ts`):
 
-- **One reactor on the centreline behind the spike**: a steel shell with a domed front, a
-  reflector inside it, and fuel with channels that run blue at the cold front end to hot at
-  the back.
-- **A manifold joined to its hot face.** It takes the whole of that face and divides into a duct
-  for each thrust cell, which curves outwards, narrows, and meets the cell's head square on.
-  Firing, the gas in it runs from the colour it leaves the fuel at to the colour of the cells'
-  own. (The first version had a box behind the reactor with straight ducts leaving its corners,
-  which read as not joined to anything; it was redrawn the same day.)
-- **One hydrogen feed**, into the front of the reactor, and none at the cells.
-- The picture makes room for the reactor ahead of the engine; the feed's numbered mark and the
-  thrust strut follow it.
+- **No thrust cells.** One chamber as wide as the top of the spike, with the reactor in it as in
+  any nuclear thermal engine: a reflector round fuel, with channels that run blue at the cold
+  front end to hot at the back, and one hydrogen feed at the front.
+- **The spike's flat top is the back wall of the chamber.**
+- **The gas leaves by the ring-shaped gap** between the chamber's wall and the spike's
+  shoulder. The gap is narrowest just inside (the throat) and opens out to the slot at the lip,
+  where the spike takes over. The wall turns in to the gap and tapers to the lip.
+- Firing, the space behind the reactor and the gap fill with gas, and the gap glows when the
+  heat load is high. A failure tears the chamber at the gap or through its wall.
 
-This is the picture only. The thrust, the gas simulation and the readouts are what they were:
-the reactor's size is drawn to suit the engine (about half as wide), not worked out, and the
-ducts lose no pressure or heat.
+This is the picture only. The thrust, the gas simulation and the readouts are what they were,
+and they still take the gas to arrive at the lip as it would from the thrust cells: the same
+slot, the same speed. The gap's width is the slot's divided by the cells' area ratio, which is
+right for a thin ring; the chamber's length is drawn to suit, not worked out. The chamber and
+cell sliders still act on the cells the formulas use, which are no longer drawn.
 
 Checked in the app on the starter engine with a reactor and an aerospike, at rest and firing.
-Not checked: the Mach and temperature overlays, a failure, and very large or very small cells.
+Not checked: the Mach and temperature overlays, a failure, and unusual sizes.
