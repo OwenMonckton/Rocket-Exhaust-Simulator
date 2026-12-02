@@ -2440,3 +2440,12 @@ data sheet](https://www.l3harris.com/sites/default/files/2026-06/l3harris-msl-el
 hydrogen arcjets from NASA's reviews ([NTRS
 19920005901](https://ntrs.nasa.gov/citations/19920005901)).
 
+### The grid limit follows the propellant (same day)
+
+An ion thruster's grid gauge used xenon's limit for every propellant. The law it comes from lets
+a lighter ion through faster, by one over the square root of its mass, so the limit is now 1.25
+times xenon's for krypton, 1.81 times for argon and 1.02 times for iodine (`simulateBeam` in
+`src/physics/electric.ts`). An argon thruster's gauge read about 1.8 times too high before. The
+xenon examples (NSTAR, NEXT) are unchanged. Not checked against a published argon or krypton
+gridded thruster: none was looked for.
+

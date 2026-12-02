@@ -53,6 +53,8 @@ const ION_USED_SHARE = 0.84;
  * the power 1.5 (the Child-Langmuir law: the charge of the ions already between the grids holds the
  * rest back). About a quarter of the law's figure for grids a millimetre apart, for the area that
  * is holes and for the unevenness of a real beam. Puts NSTAR at 58% of its limit and NEXT at 38%.
+ * This is xenon's figure: the law lets a lighter ion through faster, by one over the square root
+ * of its mass, so argon's limit is 1.8 times xenon's.
  */
 const K_GRID = 1.18e-3;
 
@@ -118,7 +120,8 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
 
   const face = (Math.PI / 4) * cfg.exitDia ** 2;
   // Each type has one limit: the grids' current, or the channel's heat.
-  const grid = type === 'ion' ? current / face / (K_GRID * cfg.voltage ** 1.5) : 0;
+  const gridLimit = K_GRID * Math.sqrt(XENON.massU / BEAM_PROPELLANTS[propellant].massU) * cfg.voltage ** 1.5;
+  const grid = type === 'ion' ? current / face / gridLimit : 0;
   const heat = type === 'hall' ? (power * (1 - efficiency)) / (K_HALL * HALL_CHANNEL_SHARE * face) : 0;
 
   const lit = pa < BEAM_VACUUM_PA;

@@ -192,6 +192,23 @@ describe('where a beam thruster will not run', () => {
     expect(simulate(beam('ion'), space).limits.heating).toBe(0);
   });
 
+  it('lets grids pass more current of a lighter atom', () => {
+    // The Child-Langmuir limit goes as one over the square root of the ion's mass: lighter ions
+    // clear the gap between the grids sooner, so more can follow.
+    const at = (propellant: PropellantId) => {
+      const cfg = beam('ion', { propellant, powerKW: 2.3, voltage: 1100, exitDia: 0.3 });
+      const current = (beamShares('ion', propellant as 'xenon', 1100).electrical * 2300) / 1100;
+      return simulate(cfg, space).limits.structural / current;
+    };
+    const xenon = at('xenon');
+    for (const id of ['krypton', 'argon', 'iodine'] as const) {
+      const want = Math.sqrt(BEAM_PROPELLANTS[id].massU / BEAM_PROPELLANTS.xenon.massU);
+      expect(at(id) / xenon, id).toBeCloseTo(want, 6);
+    }
+    // Argon: a little over half of xenon's reading for the same current.
+    expect(at('argon') / xenon).toBeCloseTo(0.552, 3);
+  });
+
   it('trips a Hall thruster whose channel overheats', () => {
     const r = simulate(beam('hall', { powerKW: 100, exitDia: 0.03 }), space);
     expect(r.limits.heating).toBeGreaterThan(1);
