@@ -2240,3 +2240,72 @@ the expansion-deflection nozzle at two altitudes, and the four fingerprint cases
   still takes at most two steps of its own for each of the plume's, and each of the plume's is
   now longer. Once the flow is steady it makes no difference.
 - The engine's solver on its own (an engine with no simulated plume) was left as it was.
+
+## The longer step on other worlds and on electric engines (2 December 2026)
+
+The two things the longer step had not been checked against. Nothing needed changing.
+
+### What was run
+
+Twenty cases, each lit from cold, with the longer step and again with the old one (the old
+`fluidSim.ts` put back for the purpose): both grids joined for fifteen, the
+expansion-deflection nozzle on two worlds, and the plume grid alone for an aerospike on two
+worlds and a bell on Venus's surface. The measuring tool (`src/dev/accuracy.ts`) now takes a
+place on another world anywhere it took an altitude: `{ km: 0, world: 'titan' }`.
+
+Beam thrusters (ion and Hall) are not in it: they have no gas, and neither solver runs for
+them. The electric engines that do have gas are the resistojet and the arcjet.
+
+| Case | Exhaust and thrust carried at 0.1, 1, 2 and 4 radii, old step | Longer step |
+|---|---|---|
+| Merlin 1D, Venus 55 km | 98.6 to 100.0% | 98.7 to 100.0% |
+| Merlin 1D, Mars surface | 99.8 to 99.9% | the same to 0.05 |
+| Merlin 1D, Titan surface | 94.4 to 100.4% | 94.2 to 100.5% |
+| Raptor 2, Titan 200 km | 97.1 to 99.9% | the same to 0.01 |
+| RS-25, Mars surface | 99.5 to 99.9% | the same to 0.01 |
+| NERVA, Mars surface | 96.8 to 100.1% | 96.9 to 99.7% |
+| Solid booster, Venus 40 km (never steady) | 41.5 to 101.5% | 26.4 to 101.3% |
+| MR-502 resistojet, vacuum | 100.1 to 100.3% | 100.0 to 100.3% |
+| MR-510 arcjet, vacuum | 98.7 to 100.5% | 98.1 to 100.0% |
+| MR-510 arcjet, Mars surface | 95.1 to 100.3% | 95.6 to 100.3% |
+| Expansion-deflection, Titan surface | wake 1.39 of outside, open; thrust 0.997 of formula | identical |
+| Expansion-deflection, Venus 50 km | wake 1.93 of outside, closed; thrust 0.998 | identical |
+
+- **No number that was not one, anywhere, in either grid**, and no wild cell in the plume grid.
+- The cases that settle agree to within about a point (NERVA on Mars and the arcjet in vacuum
+  moved most, by up to 1.0 and 0.8). The solid booster in Venus's thick
+  air at 40 km never settles; its figure four radii out is whatever moment was caught, in both.
+- The three plume-only cases (an aerospike on Titan and on Mars, a bell on Venus's surface)
+  held no bad numbers, and their sums moved by about one part in a thousand or less.
+
+### Where the outside air wins
+
+Five cases are ones where the air presses back harder than the engine can push: a Merlin 1D
+and an arcjet on Venus's surface, a resistojet at Earth's sea level and on Titan, and NERVA on
+Titan. No exhaust gets out in either build. The tool counts "wild" cells in the engine's grid
+there, but by its own rule they are cold outside air inside the engine, more than ten times as
+dense as the chamber's gas, not a solver running away.
+
+| Case | Over-dense cells in the engine at the moment read, old step | Longer step |
+|---|---|---|
+| Merlin 1D, Venus surface | 0 | 30 |
+| NERVA, Titan surface | 47 | 108 |
+| MR-502 resistojet, Earth sea level | 4245 | 4555 |
+| MR-502 resistojet, Titan surface | 8058 | 8228 |
+| MR-510 arcjet, Venus surface | 2788 | 2788 |
+
+The two that differ most were followed frame by frame with the longer step, 900 frames:
+
+- **NERVA on Titan**: 2197 such cells at frame 50, falling steadily to none by frame 750. The
+  engine clears the cold gas it started full of.
+- **Merlin 1D on Venus**: between 0 and about 200, coming and going near the exit for the whole
+  run, never growing. Venus's surface air is almost exactly ten times as dense as this
+  chamber's gas, so cells cross the tool's line as the air sloshes in and out.
+
+Neither was followed frame by frame with the old step, so the comparison in the table is of
+single moments.
+
+### Not checked
+
+- The app itself on another world at full speed on a real display.
+- A custom engine at the extremes of the sliders on another world.

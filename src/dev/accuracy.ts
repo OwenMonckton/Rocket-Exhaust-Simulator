@@ -18,6 +18,7 @@
 //   console.table(acc.edProbe(0, 0.7));  // the flow across its bell at a few stations
 //
 // Anywhere it takes an engine, it takes an example engine's id or a whole configuration (see `built`).
+// Anywhere it takes an altitude in km, it takes a place on another world too: { km: 0, world: 'titan' }.
 //
 // docs/future-work.md records what it measured.
 
@@ -27,13 +28,13 @@ import { machFromAreaRatio, pressureRatio } from '../physics/nozzle';
 import { getPreset } from '../physics/presets';
 import { sanitize } from '../physics/engine';
 import { starterEngine, withEnergy, withExhaust } from '../physics/reshape';
-import type { EnergyId, EngineConfig, ExhaustId, SimResult } from '../physics/types';
+import type { EnergyId, EngineConfig, ExhaustId, FlightState, SimResult, WorldId } from '../physics/types';
 import { ENGINE_NX, ENGINE_NY, createEngineSim, type EngineSim, type EngineSimInputs } from '../render/engineSim';
 import { SIM_NX, SIM_NY, createFluidSim, type FluidSim, type SimInputs, type SimWall } from '../render/fluidSim';
 import { stepGas } from '../render/gasSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt } from '../render/geometry';
 import { gridLength } from '../render/plume';
-import { ED_ENTRY_MACH, edSimInputs, engineRestPressure, fixedExitFlow, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
+import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 
 interface Context {
   gl: WebGL2RenderingContext;
@@ -94,9 +95,21 @@ export function built(energy: EnergyId, exhaust: ExhaustId, change: Partial<Engi
   return { name: `${energy} ${exhaust}`, cfg };
 }
 
+/** An altitude on Earth, km, or a height on another world. */
+type Where = number | { km: number; world?: WorldId };
+
+function flightAt(where: Where): FlightState {
+  return typeof where === 'number' ? { altitudeKm: where, throttle: 1 } : { altitudeKm: where.km, throttle: 1, world: where.world };
+}
+
+function placeName(where: Where): string {
+  return typeof where === 'number' ? `${where} km` : `${where.km} km on ${where.world ?? 'earth'}`;
+}
+
 interface Case {
   name: string;
   cfg: EngineConfig;
+  flight: FlightState;
   result: SimResult;
   inputs: EngineSimInputs;
   g: number;
@@ -107,7 +120,7 @@ interface Case {
 }
 
 /** An engine at an altitude, set up for the engine grid the way the app sets it up. */
-function makeCase(spec: EngineSpec, altitudeKm: number): Case {
+function makeCase(spec: EngineSpec, altitudeKm: Where): Case {
   let name: string;
   let cfg: EngineConfig;
   if (typeof spec === 'string') {
@@ -118,7 +131,8 @@ function makeCase(spec: EngineSpec, altitudeKm: number): Case {
   } else {
     ({ name, cfg } = spec);
   }
-  const result = simulate(cfg, { altitudeKm, throttle: 1 });
+  const flight = flightAt(altitudeKm);
+  const result = simulate(cfg, flight);
   const profile = engineProfile(cfg);
   const g = result.gamma;
   // A solid motor's gas runs down the bore of a freshly cast grain and comes off its surface, as
@@ -141,6 +155,7 @@ function makeCase(spec: EngineSpec, altitudeKm: number): Case {
   return {
     name,
     cfg,
+    flight,
     result,
     g,
     exitMach,
@@ -215,7 +230,7 @@ const pct = (v: number) => +(100 * v).toFixed(2);
  * The engine grid on its own, run to a steady state and compared with one-dimensional theory.
  * Every figure is a percentage unless it says otherwise.
  */
-export function engineAlone(spec: EngineSpec, altitudeKm = 0, frames = 500) {
+export function engineAlone(spec: EngineSpec, altitudeKm: Where = 0, frames = 500) {
   const { engine } = begin();
   const c = makeCase(spec, altitudeKm);
   engine.reset();
@@ -259,7 +274,7 @@ export function engineAlone(spec: EngineSpec, altitudeKm = 0, frames = 500) {
   }
 
   return {
-    engine: `${c.name} at ${altitudeKm} km`,
+    engine: `${c.name} at ${placeName(altitudeKm)}`,
     state: c.result.state,
     'flow vs ideal': pct(meanFlow / idealFlow),
     'flow varies along engine': pct((Math.max(...flows) - Math.min(...flows)) / meanFlow),
@@ -280,11 +295,11 @@ export function engineAlone(spec: EngineSpec, altitudeKm = 0, frames = 500) {
 }
 
 /** An engine set up for both grids joined, as the app sets them up. */
-function joinedCase(spec: EngineSpec, altitudeKm: number, across: number) {
+function joinedCase(spec: EngineSpec, altitudeKm: Where, across: number) {
   const c = makeCase(spec, altitudeKm);
   const profile = engineProfile(c.cfg);
   const flow = wholeNozzleFlow(c.result);
-  const sim = simInputs(c.cfg, c.result, 1, { flow });
+  const sim = simInputs(c.cfg, c.result, 1, { flow }, airFor(c.flight));
   // The curve of the bell just inside its lip, as the app fits it: with no nozzle, along the
   // chamber narrowing to the throat.
   const fitFrom = EXHAUSTS[c.cfg.exhaust].hasNozzle ? profile.throatX : 0;
@@ -366,7 +381,7 @@ function wildCells(g: number) {
  * Both grids lit from cold, as in `joined`, with the cells gone wild counted every `every` frames,
  * and the Mach number on the centreline and at the wall where the gas leaves the engine's grid.
  */
-export function lightUp(spec: EngineSpec, altitudeKm = 0, frames = 600, ramp = 60, every = 25) {
+export function lightUp(spec: EngineSpec, altitudeKm: Where = 0, frames = 600, ramp = 60, every = 25) {
   const { engine, plume } = begin();
   const j = joinedCase(spec, altitudeKm, 10);
   engine.reset();
@@ -391,7 +406,7 @@ export function lightUp(spec: EngineSpec, altitudeKm = 0, frames = 600, ramp = 6
  * how many frames the engine takes to light up from cold first, as it does in the app (60);
  * left at 0 it starts already running, from the one-dimensional solution.
  */
-export function joined(spec: EngineSpec, altitudeKm = 0, across = 10, settle = 350, samples = 4, ramp = 0) {
+export function joined(spec: EngineSpec, altitudeKm: Where = 0, across = 10, settle = 350, samples = 4, ramp = 0) {
   const { engine, plume } = begin();
   const j = joinedCase(spec, altitudeKm, across);
   const { c, flow, sim, cell, upstream, plumeStep, engineStep } = j;
@@ -439,7 +454,7 @@ export function joined(spec: EngineSpec, altitudeKm = 0, across = 10, settle = 3
     });
   }
   const row: Record<string, string | number> = {
-    engine: `${c.name} at ${altitudeKm} km`,
+    engine: `${c.name} at ${placeName(altitudeKm)}`,
     state: c.result.state,
     'cells across exit radius': +(1 / cell).toFixed(1),
   };
@@ -509,7 +524,7 @@ const FINGERPRINT_FRAMES = 240;
 const FINGERPRINT_RAMP = 60;
 
 /** What the plume grid is given for a case at full fire: inputs, any wall, and the grid's size. */
-function fingerprintSetup(name: FingerprintCase): { inputs: SimInputs; wall: SimWall | null; length: number; upstream: number } {
+function fingerprintSetup(name: FingerprintCase, where: Where = 0): { inputs: SimInputs; wall: SimWall | null; length: number; upstream: number } {
   const size = (across: number) => {
     const length = gridLength(across * 1.05);
     return { length, upstream: Math.min(2, 0.15 * length) };
@@ -517,14 +532,14 @@ function fingerprintSetup(name: FingerprintCase): { inputs: SimInputs; wall: Sim
   if (name === 'bell') {
     // Merlin 1D at sea level, the jet as it leaves the whole nozzle.
     const cfg = getPreset('merlin-1d')!.config;
-    const r = simulate(cfg, { altitudeKm: 0, throttle: 1 });
-    return { inputs: simInputs(cfg, r, 1, { flow: wholeNozzleFlow(r) }), wall: null, ...size(10) };
+    const r = simulate(cfg, flightAt(where));
+    return { inputs: simInputs(cfg, r, 1, { flow: wholeNozzleFlow(r) }, airFor(flightAt(where))), wall: null, ...size(10) };
   }
   if (name === 'aerospike') {
     // The XRS-2200 at sea level: a ring of gas at the lip of a solid spike.
     const cfg = getPreset('xrs-2200')!.config;
-    const r = simulate(cfg, { altitudeKm: 0, throttle: 1 });
-    return { inputs: spikeSimInputs(cfg, r, 1, engineProfile(cfg).spike!), wall: null, ...size(10) };
+    const r = simulate(cfg, flightAt(where));
+    return { inputs: spikeSimInputs(cfg, r, 1, engineProfile(cfg).spike!, airFor(flightAt(where))), wall: null, ...size(10) };
   }
   // The RL10B-2 at 60 km, its extension seated or halfway along its travel: a solid curved wall
   // standing in the plume grid, as the app builds it (runtime.ts).
@@ -545,10 +560,12 @@ function fingerprintSetup(name: FingerprintCase): { inputs: SimInputs; wall: Sim
 /**
  * The plume grid's state after a case has run from cold: the sum of all its numbers and the sum
  * of their squares, to 17 figures, and how many cells hold something that is not a number.
+ * The bell and the aerospike are at sea level unless `where` puts them somewhere else (which is
+ * then no longer the fixed case).
  */
-export function fingerprint(name: FingerprintCase): string {
+export function fingerprint(name: FingerprintCase, where: Where = 0): string {
   const { plume } = begin();
-  const { inputs, wall, length, upstream } = fingerprintSetup(name);
+  const { inputs, wall, length, upstream } = fingerprintSetup(name, where);
   plume.reset();
   for (let frame = 0; frame < FINGERPRINT_FRAMES; frame++) {
     const fire = frame < FINGERPRINT_RAMP ? (frame + 1) / FINGERPRINT_RAMP : 1;
@@ -592,11 +609,12 @@ export function edEngine(plugShare = 0.7, change: Partial<EngineConfig> = {}): E
 }
 
 /** The plume grid after an expansion-deflection nozzle has run from cold, with what is needed to read it. */
-function edRun(cfg: EngineConfig, altitudeKm: number, throttle: number, frames: number, ramp: number) {
+function edRun(cfg: EngineConfig, altitudeKm: Where, throttle: number, frames: number, ramp: number) {
   const { plume } = begin();
-  const r = simulate(cfg, { altitudeKm, throttle });
+  const flight = { ...flightAt(altitudeKm), throttle };
+  const r = simulate(cfg, flight);
   const profile = engineProfile(cfg);
-  const ed = edSimInputs(cfg, r, 1, profile);
+  const ed = edSimInputs(cfg, r, 1, profile, airFor(flight));
   if (!ed) throw new Error('This nozzle is not simulated whole');
   const length = ed.grid.lengthRadii;
   const upstream = Math.min(2, 0.15 * length);
@@ -630,7 +648,7 @@ function edRun(cfg: EngineConfig, altitudeKm: number, throttle: number, frames: 
  * wall: Mach number, pressure over the outside pressure, how much of the gas is exhaust, and
  * which way it is heading (degrees outward from the axis). For seeing what the nozzle is doing.
  */
-export function edProbe(altitudeKm = 0, plugShare = 0.7, exitThroats = 4, throttle = 1, frames = 420, ramp = 60) {
+export function edProbe(altitudeKm: Where = 0, plugShare = 0.7, exitThroats = 4, throttle = 1, frames = 420, ramp = 60) {
   const run = edRun(edEngine(plugShare, { exitDia: starterEngine().throatDia * exitThroats }), altitudeKm, throttle, frames, ramp);
   const { wall, grid, inputs } = run.ed;
   const shape = { slope: Math.min(wall.slope0 ?? 0, (1.8 * (wall.r1 - wall.r0)) / wall.x1), chord: (wall.r1 - wall.r0) / wall.x1 };
@@ -663,11 +681,12 @@ export function edProbe(altitudeKm = 0, plugShare = 0.7, exitThroats = 4, thrott
  * the outside's, over the mouth's area. The formula's figure carries losses this gas simulation
  * does not have (it has no friction and no heat loss), so a ratio a few percent above 1 is agreement.
  */
-export function edCase(altitudeKm = 0, plugShare = 0.7, change: Partial<EngineConfig> = {}, throttle = 1, settle = 300, samples = 4, every = 25, ramp = 60) {
+export function edCase(altitudeKm: Where = 0, plugShare = 0.7, change: Partial<EngineConfig> = {}, throttle = 1, settle = 300, samples = 4, every = 25, ramp = 60) {
   const cfg = edEngine(plugShare, change);
   const { plume } = begin();
-  const r = simulate(cfg, { altitudeKm, throttle });
-  const ed = edSimInputs(cfg, r, 1, engineProfile(cfg));
+  const flight = { ...flightAt(altitudeKm), throttle };
+  const r = simulate(cfg, flight);
+  const ed = edSimInputs(cfg, r, 1, engineProfile(cfg), airFor(flight));
   if (!ed) throw new Error('This nozzle is not simulated whole');
   const length = ed.grid.lengthRadii;
   const upstream = Math.min(2, 0.15 * length);
@@ -719,7 +738,7 @@ export function edCase(altitudeKm = 0, plugShare = 0.7, change: Partial<EngineCo
   const entryPressure = r.pc * pressureRatio(ED_ENTRY_MACH, g);
   const newtons = thrust * entryPressure * rw * rw * cfg.chambers;
   return {
-    'altitude km': altitudeKm,
+    at: placeName(altitudeKm),
     plug: cfg.plugShare,
     'chamber bar': +(r.pc / 1e5).toFixed(0),
     'wild cells': wild,
@@ -740,7 +759,7 @@ export function edCase(altitudeKm = 0, plugShare = 0.7, change: Partial<EngineCo
  * one-dimensional solution, or (`together`) joined to the plume grid and lit from cold, in which
  * case the plume grid's numbers are summed in too.
  */
-export function engineFingerprint(spec: EngineSpec, altitudeKm = 0, together = false, frames = 120): string {
+export function engineFingerprint(spec: EngineSpec, altitudeKm: Where = 0, together = false, frames = 120): string {
   const { engine, plume } = begin();
   engine.reset();
   plume.reset();
