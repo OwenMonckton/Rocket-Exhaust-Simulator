@@ -418,7 +418,7 @@ function aerospikeProfile(cfg: EngineConfig): EngineProfile {
     maxRadius: lipR,
     offsets: [0],
     halfHeight: Math.max(lipR, top),
-    frontSpace: reactor ? -reactor.x0 + 0.3 * reactor.radius : 0,
+    frontSpace: reactor ? -reactor.x0 + 0.7 * reactor.radius : 0,
     extension: null,
     kink: null,
     plug: null,
@@ -431,23 +431,27 @@ export const SPIKE_HEAD = 0.18;
 
 /**
  * A nuclear thermal aerospike's reactor, and the way its hot gas takes to the thrust cells. One
- * reactor serves every cell: it stands on the centreline behind the spike, hydrogen goes through
- * it from front to back, gathers in a space behind its hot end, and is ducted outwards from there
- * to the head of each cell.
+ * reactor serves every cell: it stands on the centreline behind the spike, and hydrogen goes
+ * through it from front to back. A manifold takes the whole of its hot face and divides into a
+ * duct for each cell, which curves outwards and meets the cell's head square on.
  */
 export interface SpikeReactor {
   /** The reactor's cold and hot ends, m (both ahead of the engine's x = 0) */
   x0: number;
   x1: number;
-  /** Outer radius, reflector included, m */
+  /** Outer radius of its shell, m */
   radius: number;
-  /** The back of the space the hot gas gathers in, m */
-  plenumX: number;
-  /** Centreline of the duct to the cell above the axis, from that space to the cell's head */
+  /** Radius of the part the gas runs through, inside the shell, m */
+  coreRadius: number;
+  /** Centreline of the duct to the cell above the axis, from the reactor's hot face to the cell's head */
   duct: ProfilePoint[];
-  /** Inner radius of the duct, m */
+  /** Half the duct's width at each of those points, m: half the hot face at first, `ductR` at the head */
+  widths: number[];
+  /** Inner radius of the duct where it meets the cell, m */
   ductR: number;
 }
+
+const DUCT_SAMPLES = 24;
 
 export function spikeReactor(spike: SpikeGeometry): SpikeReactor {
   const cell = spike.cell;
@@ -458,19 +462,37 @@ export function spikeReactor(spike: SpikeGeometry): SpikeReactor {
   const onAxis = (s: number): ProfilePoint => ({ x: cell.origin.x + s * cos, r: cell.origin.r - s * sin });
   // The duct meets the head square on, so its last stretch runs along the cell's axis.
   const head = onAxis(-SPIKE_HEAD * rc);
-  const leadIn = onAxis(-(SPIKE_HEAD + 1.6) * rc);
+  const leadIn = onAxis(-(SPIKE_HEAD + 0.8) * rc);
   // About half as wide as the engine, and never narrower than the chambers it feeds.
   const radius = Math.min(spike.lip.r, Math.max(0.5 * spike.lip.r, 1.2 * rc));
-  const plenumX = Math.min(leadIn.x, 0) - 0.6 * radius;
-  const x1 = plenumX - 0.35 * radius;
-  return {
-    x0: x1 - 2.4 * radius,
-    x1,
-    radius,
-    plenumX,
-    duct: [{ x: plenumX, r: 0.5 * radius }, leadIn, head],
-    ductR: Math.min(rc, Math.max(0.55 * rc, 0.12 * radius)),
-  };
+  const coreRadius = 0.86 * radius;
+  const ductR = Math.min(0.5 * coreRadius, Math.max(0.5 * rc, 0.12 * radius));
+  // Each duct starts as half the hot face: its middle is halfway out, and it is that wide.
+  const start = { x: 0, r: 0.5 * coreRadius };
+  // Room for the duct to swing out to the cell without a sharp bend.
+  const run = Math.max(1.1 * radius, 0.9 * Math.abs(leadIn.r - start.r), 2 * rc);
+  const x1 = Math.min(leadIn.x, 0) - run;
+  start.x = x1;
+  // A smooth curve that leaves the reactor straight back and arrives along the cell's axis.
+  const span = leadIn.x - x1;
+  const c1 = { x: x1 + 0.45 * span, r: start.r };
+  // It turns onto that axis late, so it does not swing out wider than the cell it is going to.
+  const turn = Math.min(0.45 * span, 1.2 * rc * cos);
+  const c2 = { x: leadIn.x - turn, r: leadIn.r + (turn / cos) * sin };
+  const duct: ProfilePoint[] = [];
+  const widths: number[] = [];
+  for (let n = 0; n <= DUCT_SAMPLES; n++) {
+    const t = n / DUCT_SAMPLES;
+    const u = 1 - t;
+    duct.push({
+      x: u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * leadIn.x,
+      r: u * u * u * start.r + 3 * u * u * t * c1.r + 3 * u * t * t * c2.r + t * t * t * leadIn.r,
+    });
+    widths.push(start.r + (ductR - start.r) * t * t * (3 - 2 * t));
+  }
+  duct.push(head);
+  widths.push(ductR);
+  return { x0: x1 - 2.4 * radius, x1, radius, coreRadius, duct, widths, ductR };
 }
 
 /**

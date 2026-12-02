@@ -288,9 +288,8 @@ describe('a nuclear thermal aerospike', () => {
   it('puts the reactor on the centreline behind the spike, clear of the thrust cells', () => {
     expect(reactor.x1).toBeGreaterThan(reactor.x0);
     expect(reactor.radius).toBeGreaterThan(0);
-    // Its hot end, and the space the gas gathers in after it, are ahead of everything else.
-    expect(reactor.plenumX).toBeGreaterThan(reactor.x1);
-    expect(reactor.plenumX).toBeLessThan(0);
+    // Its hot end is ahead of everything else.
+    expect(reactor.x1).toBeLessThan(0);
     // No wider than the engine it feeds.
     expect(reactor.radius).toBeLessThanOrEqual(spike.lip.r);
   });
@@ -298,9 +297,17 @@ describe('a nuclear thermal aerospike', () => {
   it('ducts the hot gas outwards from the reactor to the head of a thrust cell', () => {
     const duct = reactor.duct;
     const cell = spike.cell;
-    // From the space behind the reactor's hot end, inside its radius...
-    expect(duct[0].x).toBeCloseTo(reactor.plenumX, 9);
-    expect(duct[0].r).toBeLessThan(reactor.radius);
+    // It is joined to the reactor: it starts on the hot face, and the two ducts between them
+    // take the whole of that face, from the centreline to the reactor's edge...
+    expect(duct[0].x).toBeCloseTo(reactor.x1, 9);
+    expect(duct[0].r - reactor.widths[0]).toBeCloseTo(0, 9);
+    expect(duct[0].r + reactor.widths[0]).toBeCloseTo(reactor.coreRadius, 9);
+    expect(reactor.coreRadius).toBeLessThan(reactor.radius);
+    // ...narrows steadily to the size of the duct, and curves smoothly on its way.
+    expect(reactor.widths).toHaveLength(duct.length);
+    expect(duct.length).toBeGreaterThan(12);
+    for (let i = 1; i < duct.length; i++) expect(reactor.widths[i]).toBeLessThanOrEqual(reactor.widths[i - 1] + 1e-12);
+    expect(reactor.widths[duct.length - 1]).toBeCloseTo(reactor.ductR, 9);
     // ...to the middle of the cell's head, arriving along the cell's own axis.
     const end = duct[duct.length - 1];
     expect(Math.hypot(end.x - cell.origin.x, end.r - cell.origin.r)).toBeLessThan(0.25 * cell.points[0].r);

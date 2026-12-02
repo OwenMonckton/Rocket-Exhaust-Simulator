@@ -151,95 +151,124 @@ export function drawAerospike(
     }
   }
 
-  // --- Reactor and its ducts (nuclear thermal) -----------------------------
+  // --- Reactor and its manifold (nuclear thermal) --------------------------
   const nuclear = cfg.energy === 'reactor';
   if (nuclear) {
     const reactor = spikeReactor(spike);
     const hot = anim.failure ? 0 : anim.fire;
     const warmth = Math.min(1, Math.max(0, (result.tc - 1500) / 1700));
-    // Hydrogen as it leaves the reactor: what the ducts and the gathering space are full of.
-    // The same colour as the gas in the cells it is on its way to.
-    const still = gasColour(0.05, 0);
-    const hotGas = css(still.c, still.a * hot);
     const X = (x: number) => view.originX + x * ppm;
     const outer = reactor.radius * ppm;
-    const ductPx = Math.max(2, reactor.ductR * ppm);
-    const ductWall = Math.max(1.5, wall * ppm);
-    // The ducts, drawn first so the reactor and the cells' heads cover their ends.
+    const core = reactor.coreRadius * ppm;
+    const skin = Math.max(1.5, Math.min(wall * ppm, 0.5 * (outer - core)));
+    // Hydrogen as it leaves the fuel, and as it reaches the cells: the manifold runs from one to the other.
+    const leaving = lerp3([1.0, 0.5, 0.2], [1.0, 0.96, 0.85], warmth);
+    const arriving = gasColour(0.05, 0);
+
+    // The manifold: it takes the whole hot face of the reactor and divides into a duct for each
+    // cell. Each half is the duct's centreline with its width laid off either side.
+    const edge = (sign: number): ProfilePoint[] =>
+      reactor.duct.map((p, i) => {
+        const a = reactor.duct[Math.max(0, i - 1)];
+        const b = reactor.duct[Math.min(reactor.duct.length - 1, i + 1)];
+        // Straight back off the hot face, so the two halves meet on the centreline.
+        const dx = i === 0 ? 1 : b.x - a.x;
+        const dr = i === 0 ? 0 : b.r - a.r;
+        const len = Math.hypot(dx, dr) || 1;
+        return { x: p.x - (sign * reactor.widths[i] * dr) / len, r: p.r + (sign * reactor.widths[i] * dx) / len };
+      });
+    const outline = [...edge(1), ...edge(-1).reverse()];
+    const headAt = reactor.duct[reactor.duct.length - 1];
     ctx.lineJoin = 'round';
     ctx.lineCap = 'butt';
     for (const side of [1, -1]) {
-      const trace = () => {
+      const pts = outline.map((p) => S(p, side));
+      // Open at the hot face, where the reactor's shell carries on.
+      const open = () => {
         ctx.beginPath();
-        reactor.duct.forEach((p, i) => {
-          const q = S(p, side);
-          if (i === 0) ctx.moveTo(q.x, q.y);
-          else ctx.lineTo(q.x, q.y);
-        });
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       };
-      for (const [width, colour] of [
-        [2 * (ductPx + ductWall) + 2, '#1b1e25'],
-        [2 * (ductPx + ductWall), '#8b93a0'],
-        [2 * ductPx, '#0d0f14'],
-      ] as const) {
-        trace();
-        ctx.lineWidth = width;
-        ctx.strokeStyle = colour;
-        ctx.stroke();
-      }
+      open();
+      ctx.lineWidth = 2 * skin + 2;
+      ctx.strokeStyle = '#1b1e25';
+      ctx.stroke();
+      open();
+      ctx.lineWidth = 2 * skin;
+      ctx.strokeStyle = '#98a0ac';
+      ctx.stroke();
+      path(pts);
+      ctx.fillStyle = '#0d0f14';
+      ctx.fill();
       if (hot > 0.01) {
-        trace();
-        ctx.lineWidth = 2 * ductPx;
-        ctx.strokeStyle = hotGas;
-        ctx.stroke();
+        const to = S(headAt, side);
+        const grad = ctx.createLinearGradient(X(reactor.x1), cy, to.x, to.y);
+        if (anim.overlay === 'none') {
+          grad.addColorStop(0, css(leaving, hot));
+          grad.addColorStop(1, css(arriving.c, arriving.a * hot));
+        } else {
+          grad.addColorStop(0, css(arriving.c, arriving.a * hot));
+          grad.addColorStop(1, css(arriving.c, arriving.a * hot));
+        }
+        path(pts);
+        ctx.fillStyle = grad;
+        ctx.fill();
       }
     }
     ctx.lineWidth = 1;
-    // The space behind the hot end, where the gas gathers before it is sent outwards.
-    const px0 = X(reactor.x1);
-    const px1 = X(reactor.plenumX);
-    ctx.fillStyle = '#8b93a0';
-    ctx.fillRect(px0, cy - outer, px1 - px0 + ductWall, 2 * outer);
-    ctx.fillStyle = '#0d0f14';
-    ctx.fillRect(px0, cy - outer + ductWall, px1 - px0, 2 * (outer - ductWall));
-    if (hot > 0.01) {
-      ctx.fillStyle = hotGas;
-      ctx.fillRect(px0, cy - outer + ductWall, px1 - px0, 2 * (outer - ductWall));
-    }
-    ctx.strokeStyle = '#1b1e25';
-    ctx.strokeRect(px0, cy - outer, px1 - px0 + ductWall, 2 * outer);
-    // The reactor: a reflector round fuel that the hydrogen runs through in channels, cold at the
-    // front and hot at the back.
+
+    // The reactor: a steel shell, a reflector inside it, and fuel that the hydrogen runs through
+    // in channels, cold at the front and hot at the back.
     const x0 = X(reactor.x0);
     const x1 = X(reactor.x1);
-    const half = outer * 0.86;
-    ctx.fillStyle = '#434955';
+    const steel = ctx.createLinearGradient(0, cy - outer, 0, cy + outer);
+    steel.addColorStop(0, '#b3bbc7');
+    steel.addColorStop(0.5, '#69707c');
+    steel.addColorStop(1, '#b3bbc7');
+    // Domed front end, with the one hydrogen feed coming in at its middle.
+    const dome = 0.4 * outer;
+    const pipe = Math.max(4, 0.16 * outer);
+    ctx.fillStyle = OX_COLOUR;
+    ctx.fillRect(x0 - 0.7 * outer, cy - pipe / 2, 0.7 * outer - 0.5 * dome, pipe);
+    ctx.beginPath();
+    ctx.ellipse(x0, cy, dome, outer, 0, Math.PI / 2, (3 * Math.PI) / 2);
+    ctx.closePath();
+    ctx.fillStyle = steel;
+    ctx.fill();
+    ctx.strokeStyle = '#1b1e25';
+    ctx.stroke();
+    ctx.fillStyle = steel;
     ctx.fillRect(x0, cy - outer, x1 - x0, 2 * outer);
+    ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
+    const reflector = 0.5 * (outer + core);
+    ctx.fillStyle = '#3b414c';
+    ctx.fillRect(x0, cy - reflector, x1 - x0, 2 * reflector);
     ctx.fillStyle = css(lerp3([0.13, 0.14, 0.17], lerp3([0.45, 0.13, 0.06], [0.8, 0.4, 0.15], warmth), hot));
-    ctx.fillRect(x0, cy - half, x1 - x0, 2 * half);
-    const channels = Math.max(4, Math.min(14, Math.round(half / 6)));
+    ctx.fillRect(x0, cy - core, x1 - x0, 2 * core);
+    const channels = Math.max(4, Math.min(14, Math.round(core / 6)));
+    const bore = Math.max(2, Math.min(4, (0.7 * core) / channels));
     for (let i = 0; i < channels; i++) {
-      const y = cy - half + ((i + 0.5) / channels) * 2 * half;
+      const y = cy - core + ((i + 0.5) / channels) * 2 * core;
       if (hot > 0.01) {
         const flow = ctx.createLinearGradient(x0, 0, x1, 0);
         flow.addColorStop(0, css([0.45, 0.62, 1.0], 0.7 * hot));
-        flow.addColorStop(1, css(lerp3([1.0, 0.5, 0.2], [1.0, 0.96, 0.85], warmth), hot));
+        flow.addColorStop(1, css(leaving, hot));
         ctx.fillStyle = flow;
       } else {
         ctx.fillStyle = '#0c0d11';
       }
-      ctx.fillRect(x0, y - 1, x1 - x0, 2);
+      ctx.fillRect(x0, y - bore / 2, x1 - x0, bore);
     }
-    ctx.strokeStyle = '#1b1e25';
-    ctx.strokeRect(x0, cy - outer, x1 - x0, 2 * outer);
-    // Cold hydrogen comes in at the front, through a head of its own.
-    const headW = Math.max(6, 0.12 * outer);
-    ctx.fillStyle = '#7b838f';
-    ctx.fillRect(x0 - headW, cy - outer, headW, 2 * outer);
-    ctx.strokeRect(x0 - headW, cy - outer, headW, 2 * outer);
-    const pipe = Math.max(4, 0.16 * outer);
-    ctx.fillStyle = OX_COLOUR;
-    ctx.fillRect(x0 - headW - pipe * 1.6, cy - pipe / 2, pipe * 1.6, pipe);
+    // A flange at each end, where the dome and the manifold bolt on.
+    const flange = Math.max(3, 0.07 * outer);
+    for (const fx of [x0 - flange / 2, x1 - flange / 2]) {
+      for (const sign of [-1, 1]) {
+        const fy = sign < 0 ? cy - outer - flange / 2 : cy + core;
+        const fh = outer - core + flange / 2;
+        ctx.fillStyle = '#7b838f';
+        ctx.fillRect(fx, fy, flange, fh);
+        ctx.strokeRect(fx, fy, flange, fh);
+      }
+    }
   }
 
   // --- Thrust cells --------------------------------------------------------

@@ -2316,10 +2316,14 @@ A nuclear thermal aerospike used to be drawn like one that burns: each thrust ce
 injector head and two feed lines, and no reactor anywhere. Now (`spikeReactor` in
 `src/render/geometry.ts`, drawn in `src/render/aerospikeView.ts`):
 
-- **One reactor on the centreline behind the spike**, drawn as on a bell: a reflector round
-  fuel, with channels that run blue at the cold front end to hot at the back.
-- **A space behind its hot end** where the gas gathers, and **a duct outwards from there to the
-  head of each thrust cell**, filled with gas the colour of the cells' own when the engine fires.
+- **One reactor on the centreline behind the spike**: a steel shell with a domed front, a
+  reflector inside it, and fuel with channels that run blue at the cold front end to hot at
+  the back.
+- **A manifold joined to its hot face.** It takes the whole of that face and divides into a duct
+  for each thrust cell, which curves outwards, narrows, and meets the cell's head square on.
+  Firing, the gas in it runs from the colour it leaves the fuel at to the colour of the cells'
+  own. (The first version had a box behind the reactor with straight ducts leaving its corners,
+  which read as not joined to anything; it was redrawn the same day.)
 - **One hydrogen feed**, into the front of the reactor, and none at the cells.
 - The picture makes room for the reactor ahead of the engine; the feed's numbered mark and the
   thrust strut follow it.
