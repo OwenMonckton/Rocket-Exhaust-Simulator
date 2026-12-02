@@ -14,7 +14,7 @@ import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, si
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type AppState, type Store } from '../state/store';
 import { engineAfterRebuild, latchesNow } from './rebuild';
-import { rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -132,6 +132,7 @@ export function createRuntime(
   let engineGas: PlumeMode = 'drawn';
   // The engine the gas inside was last simulated for: a different engine starts afresh.
   let simulatedEngine = '';
+  let simulatedPlume = '';
   // How far a solid motor's grain has burned (0 fresh, 1 gone), and the motor it belongs to.
   let burnt = 0;
   let burningMotor = '';
@@ -309,6 +310,13 @@ export function createRuntime(
             air,
           )
         : null;
+    // A different engine's plume starts afresh, as the gas inside it does: what is left in the
+    // grid is in the old engine's units (see gasIdentity).
+    if (sim) {
+      const plumeOf = gasIdentity(state.config);
+      if (plumeOf !== simulatedPlume) plume?.resetSim();
+      simulatedPlume = plumeOf;
+    }
     // An aerospike has no bell for the jet to follow.
     if (sim && !profile.spike && !edSim && (wholeNozzle || !leftWall)) {
       // Tell the solver how the bell curves in upstream of its lip, so its idea of where the
@@ -372,7 +380,7 @@ export function createRuntime(
       const exitTemp = 1 / (1 + ((g - 1) / 2) * exitMach * exitMach);
       const exitPressure = Math.pow(exitTemp, g / (g - 1));
       // A different stretch of engine starts afresh, as a different engine does.
-      const engine = (extensionInEngine ? 'whole|' : '') + `${cfg.presetId}|${cfg.energy}|${cfg.exhaust}|${cfg.propellant}|${cfg.fuel}|${cfg.oxidiser}`;
+      const engine = (extensionInEngine ? 'whole|' : '') + gasIdentity(cfg);
       if (engine !== simulatedEngine) {
         plume?.resetEngineSim();
         settledFrames = 0;

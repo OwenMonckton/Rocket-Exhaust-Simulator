@@ -2335,3 +2335,24 @@ cell sliders still act on the cells the formulas use, which are no longer drawn.
 
 Checked in the app on the starter engine with a reactor and an aerospike, at rest and firing.
 Not checked: the Mach and temperature overlays, a failure, and unusual sizes.
+
+## The plume blew apart when the exhaust was changed mid-burn (2 December 2026)
+
+Owen's report: a NERVA firing in a vacuum, switched to no nozzle, "freaks out", and leaves
+static behind that stays through every other nozzle.
+
+- **Why.** The plume's grid holds its gas in units of the state the gas leaves the engine in.
+  Changing the exhaust changes that state completely: a NERVA's bell lets the gas out thin and
+  fast, and with no nozzle it leaves at the throat, at hundreds of times the pressure. The gas
+  already in the grid was kept and read in the new units, so thin exhaust became gas at enormous
+  pressure everywhere at once. The engine's own grid has always started afresh on a different
+  engine; the plume's never did, so the wreckage stayed.
+- **The fix** (`gasIdentity` in `src/sim/stageRules.ts`, used in `src/sim/runtime.ts`): the
+  plume starts afresh whenever the engine becomes a different one: another example, energy
+  source, exhaust or propellant. It is the same rule the engine's grid used, now in one place.
+  Tuning an engine's sizes still carries the gas over, as before.
+- **Checked in the app**: NERVA firing at 100 km, bell to no nozzle and back. The plume forms
+  cleanly each time. Before the fix the same switch, tried at 1 km, shredded the plume.
+- **Not checked**: every other pair of engines. Dragging a size slider a long way quickly moves
+  the units in steps too, by the same mechanism in miniature; nothing was seen to go wrong.
+

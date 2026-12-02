@@ -18,6 +18,17 @@ export function simulationOffered(cfg: EngineConfig): boolean {
   return !isBeam(cfg.energy);
 }
 
+/**
+ * What makes the simulated gas a different engine's, so that it has to start afresh. Both grids
+ * hold their gas in units of the engine's own gas (the plume's, in units of the state it leaves
+ * the engine in), so gas left over from another engine means nothing in the new one's units: a
+ * bell's thin exhaust read as gas at a throat's pressure is an explosion. Tuning an engine's
+ * sizes moves those units a little at a time, and the gas follows.
+ */
+export function gasIdentity(cfg: EngineConfig): string {
+  return `${cfg.presetId}|${cfg.energy}|${cfg.exhaust}|${cfg.propellant}|${cfg.fuel}|${cfg.oxidiser}`;
+}
+
 /** Why the gas simulation is not on offer, for the menus that would switch it on. */
 export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simulation can follow.';
 
