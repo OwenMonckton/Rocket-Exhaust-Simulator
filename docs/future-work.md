@@ -2449,3 +2449,43 @@ times xenon's for krypton, 1.81 times for argon and 1.02 times for iodine (`simu
 xenon examples (NSTAR, NEXT) are unchanged. Not checked against a published argon or krypton
 gridded thruster: none was looked for.
 
+## Hydrogen arcjets against NASA's measurements (2 December 2026)
+
+After the accuracy pass a 2 kW hydrogen arcjet read 27% too efficient, on one figure taken from
+a search summary. Owen asked for it to be fixed. The figure was first checked at its source
+(it is real: Plasmadyne's 1963 endurance thruster, in NASA TM-105340), and NASA's own tables of
+measured points were read: TM-104533 (1 to 4 kW), TM-105143 (5 to 40 kW), and Haag's 1993 tests
+of 30 kW thrusters.
+
+- **What the measurements showed.** Seventeen points, from 1 to 31 kW, each run through the
+  model at its measured power and hydrogen flow. The model read high on nearly all of them, by
+  9% on average, and by about as much on a 30 kW thruster as on a 1 kW one. So it was never
+  about size. Hydrazine and ammonia arcjets read within 1.5% on the same footing. It is
+  hydrogen.
+- **The fix** (`heatingShare` on `aj-hydrogen` in `src/physics/propellants.ts`): a hydrogen arc
+  gives the gas 50% of its power, where a hydrazine or ammonia arc gives 61%. The 17 points now
+  average out; 15 are within 7%, and the worst two read 10% and 11% high. Both of those are
+  small thrusters run on very little flow, the Plasmadyne one among them (it read 18% high on
+  this footing before).
+- **This is a fitted figure.** It stands for what the model does not know of a hydrogen arc:
+  the arc heats a thin core of the gas far hotter than the rest, the atoms from that core do
+  not pair up again, and hydrogen costs more per kilogram to tear apart than anything else.
+  NASA's own heat measurements put the true share reaching the gas nearer 80 to 90%; the rest
+  of the gap is those losses, which are not modelled one by one.
+- **What is still off.** The model's efficiency falls faster with harder running than the
+  measured one: it reads 2 to 4% high where a thruster is run gently (50 to 100 MJ for each
+  kilogram of hydrogen) and 4 to 7% low where it is run hardest (250 to 340). With the arc
+  off, NASA measured the nozzle of a 1 to 4 kW thruster losing about 30% of the jet's energy
+  to friction, far more than the 2 to 3% the model charges any nozzle; that is covered only on
+  average by the fitted share. A resistojet's nozzle is as small, and has not been looked at.
+- **Not checked**: thrusters under 1 kW (NASA has points at 0.3 kW; the model's smallest throat
+  is too wide to pass so little flow at 4 bar), regeneratively cooled thrusters, which do
+  better than these, and chamber pressures other than the 4 bar assumed for every point.
+
+The papers and their tables are in the session's scratch folder, not in the repo. Sources:
+[NASA TM-105340](https://ntrs.nasa.gov/citations/19920005901),
+[TM-104533](https://ntrs.nasa.gov/citations/19910021902),
+[TM-105143](https://ntrs.nasa.gov/citations/19920004891),
+[TM-105156](https://ntrs.nasa.gov/citations/19910019917),
+[Haag 1993](https://ntrs.nasa.gov/citations/19940008957).
+

@@ -80,6 +80,11 @@ export interface Propellant {
   pair?: { fuel: string; oxidiser: string };
   /** The thermo reactant a reactor heats, for a fluid the solver can work out */
   fluid?: string;
+  /**
+   * For an electrically heated propellant whose own figure differs from its energy source's: the
+   * share of the electrical power that ends up in the gas as heat the nozzle can turn into speed.
+   */
+  heatingShare?: number;
 }
 
 export interface EngineConfig {

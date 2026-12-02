@@ -120,9 +120,8 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     // atoms without giving that energy back is a separate loss, which the solver now charges
     // itself (NOZZLE_LAG in chem/pair.ts). Tuned to the MR-510: at 0.61 the example gives its
     // published 258 mN at 2 kW with an Isp of 586 s against its published 585 s. Checked, not
-    // tuned, against two more: the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s) reads 2.5% low, and
-    // a 30 kW hydrogen arcjet (1,000 s at 41%) 7% high. A 2 kW hydrogen one (935 s at 31%) reads
-    // 27% high: small hydrogen arcjets lose more than this model knows of.
+    // tuned, against the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s), which reads 2.5% low.
+    // Hydrogen has a share of its own (propellants.ts).
     heatingShare: 0.61,
     // The average gas temperature at which the electrodes erode away.
     coreTempLimit: 6000,

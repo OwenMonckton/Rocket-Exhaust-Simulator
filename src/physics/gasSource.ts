@@ -142,7 +142,8 @@ function heated(cfg: EngineConfig, fluid: string, pcBar: number, eps: number): H
   const hit = heatedResults.get(key);
   if (hit) return hit;
   const throttle = cfg.chamberPressureBar > 0 ? pcBar / cfg.chamberPressureBar : 1;
-  const heat = (ENERGY_SOURCES[cfg.energy].heatingShare ?? 1) * cfg.powerKW * 1000 * throttle;
+  const share = PROPELLANTS[cfg.propellant].heatingShare ?? ENERGY_SOURCES[cfg.energy].heatingShare ?? 1;
+  const heat = share * cfg.powerKW * 1000 * throttle;
   const pcAt = cfg.chambers * pcBar * 1e5 * (Math.PI / 4) * cfg.throatDia ** 2;
   const usable = (g: SolvedGas) => g.ok && g.tc >= GAS_MIN_T;
   /** Heat taken up at `q` J/kg, less the heat on offer: rises with `q`. */

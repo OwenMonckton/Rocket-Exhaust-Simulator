@@ -238,6 +238,50 @@ describe('the arcjet against flown and tested arcjets it was not tuned to', () =
   });
 });
 
+describe('a hydrogen arcjet against NASA\'s measurements', () => {
+  const base = getPreset('mr-510')!.config;
+  /** Vacuum Isp of a hydrogen arcjet of `kw`, its throat sized to pass `mgPerS` of hydrogen. */
+  const ispAt = (kw: number, mgPerS: number) => {
+    const run = (d: number) =>
+      simulate({ ...base, presetId: null, propellant: 'aj-hydrogen', powerKW: kw, throatDia: d, exitDia: 10 * d, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01 }, space);
+    let lo = 0.0003;
+    let hi = 0.03;
+    for (let i = 0; i < 40; i++) {
+      const mid = Math.sqrt(lo * hi);
+      if (run(mid).massFlow < mgPerS * 1e-6) lo = mid;
+      else hi = mid;
+    }
+    return run(Math.sqrt(lo * hi)).ispVacuum;
+  };
+
+  // Power (kW), hydrogen flow (mg/s) and measured Isp (s), from the tables of NASA TM-104533
+  // (1 to 4 kW), TM-105143 (5 to 40 kW) and Haag's 1993 tests of 30 kW thrusters. Gently run and
+  // hard run, small and large.
+  const measured = [
+    [1.09, 21.2, 662], [1.99, 21.2, 878], [2.0, 16.1, 973], [3.5, 16.1, 1237],
+    [13.68, 91.5, 1045], [22.9, 91.5, 1303], [19.65, 324, 727], [30.41, 268, 953],
+  ] as const;
+
+  it('comes within 5% of eight measured points from 1 to 30 kW', () => {
+    for (const [kw, flow, isp] of measured) {
+      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.05);
+    }
+  });
+
+  it('comes within 11% of the two it reads worst, both small and starved of flow', () => {
+    // Plasmadyne's 1963 endurance thruster, and NASA's 0.61 mm insert at its lowest flow.
+    expect(Math.abs(ispAt(2.0, 14.5) / 935 - 1)).toBeLessThan(0.11);
+    expect(Math.abs(ispAt(1.91, 11.2) / 1014 - 1)).toBeLessThan(0.11);
+  });
+
+  it('leaves the other arcjet propellants their own share of the power', () => {
+    expect(PROPELLANTS['aj-hydrogen'].heatingShare).toBe(0.5);
+    expect(PROPELLANTS['aj-hydrazine'].heatingShare).toBeUndefined();
+    expect(PROPELLANTS['aj-ammonia'].heatingShare).toBeUndefined();
+    expect(PROPELLANTS['rj-hydrogen'].heatingShare).toBeUndefined();
+  });
+});
+
 describe('picking another propellant for a heated-gas engine (final review)', () => {
   it('gives an engine that starts: the power is raised to what the new propellant needs to boil', () => {
     for (const energy of ['resistojet', 'arcjet'] as const) {

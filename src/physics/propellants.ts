@@ -415,9 +415,18 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
   'aj-ammonia': heatedFluid('aj-ammonia', 'arcjet', 'Ammonia',
     'Easy to store. The arc tears it into nitrogen and hydrogen.',
     'liquid ammonia', 'NH3(L)'),
-  'aj-hydrogen': heatedFluid('aj-hydrogen', 'arcjet', 'Hydrogen',
-    'The most efficient choice by far, and the hardest to store.',
-    'liquid hydrogen', 'H2(L)'),
+  'aj-hydrogen': {
+    ...heatedFluid('aj-hydrogen', 'arcjet', 'Hydrogen',
+      'The most efficient choice by far, and the hardest to store.',
+      'liquid hydrogen', 'H2(L)'),
+    // A hydrogen arc gives the gas less of its power than a hydrazine or ammonia one (0.61): with
+    // that figure, 17 measured points from 1 to 31 kW read high, by 9% on average whatever
+    // the thruster's size. At 0.5 they average out, 15 of the 17 within 7% (NASA TM-104533,
+    // TM-105143, TM-105340 and Haag's 1993 tests). A fitted figure: it stands for what this model
+    // does not know of a hydrogen arc, which heats a thin core far hotter than the gas round it,
+    // and hydrogen costs more to tear into atoms, per kilogram, than anything else.
+    heatingShare: 0.5,
+  },
   // What a beam thruster can ionise and throw out.
   xenon: beamPropellant('xenon', 'Xenon',
     'A heavy, inert gas that is easy to ionise: the most thrust for the power. Rare and expensive.', 'xenon gas'),
