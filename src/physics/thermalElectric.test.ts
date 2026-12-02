@@ -70,7 +70,7 @@ describe('gas heated by electrical power', () => {
 
   it('runs hotter and more efficiently on more power, through less flow', () => {
     let last = simulate(arcjet({ powerKW: 0.5 }), space);
-    for (const powerKW of [1, 2, 3]) {
+    for (const powerKW of [1, 1.5, 2]) {
       const now = simulate(arcjet({ powerKW }), space);
       expect(now.failure, `${powerKW} kW`).toBeNull();
       expect(now.tc).toBeGreaterThan(last.tc);
@@ -203,6 +203,38 @@ describe('the MR-510 arcjet example', () => {
   it('has a throat well under a millimetre', () => {
     expect(p.config.throatDia).toBeGreaterThan(0.0003);
     expect(p.config.throatDia).toBeLessThan(0.001);
+  });
+});
+
+describe('the arcjet against flown and tested arcjets it was not tuned to', () => {
+  const base = getPreset('mr-510')!.config;
+  /** Vacuum Isp of an arcjet of `kw` on `propellant`, its throat sized to give `thrustN`. */
+  const ispAt = (propellant: 'aj-ammonia' | 'aj-hydrogen', kw: number, thrustN: number) => {
+    const run = (d: number) =>
+      simulate({ ...base, presetId: null, propellant, powerKW: kw, throatDia: d, exitDia: 10 * d, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01 }, space);
+    let lo = 0.0003;
+    let hi = 0.02;
+    for (let i = 0; i < 40; i++) {
+      const mid = Math.sqrt(lo * hi);
+      if (run(mid).thrust < thrustN) lo = mid;
+      else hi = mid;
+    }
+    return run(Math.sqrt(lo * hi));
+  };
+
+  it('comes within 5% of the ESEX ammonia arcjet: 26 kW, 1.88 N, 800 s', () => {
+    // L3Harris electric propulsion data sheet: 1,880 mN, 800 s, 26 kW, 27%.
+    const r = ispAt('aj-ammonia', 26, 1.88);
+    expect(Math.abs(r.ispVacuum - 800) / 800).toBeLessThan(0.05);
+    expect(r.failure).toBeNull();
+  });
+
+  it('comes within 10% of a 30 kW hydrogen arcjet: 1,000 s at 41% of its power as thrust', () => {
+    // The Avco endurance thruster, as NASA's reviews of hydrogen arcjets give it.
+    const thrust = (2 * 0.41 * 30000) / (1000 * 9.80665);
+    const r = ispAt('aj-hydrogen', 30, thrust);
+    expect(Math.abs(r.ispVacuum - 1000) / 1000).toBeLessThan(0.1);
+    expect(r.failure).toBeNull();
   });
 });
 

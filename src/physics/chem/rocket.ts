@@ -1,7 +1,7 @@
 // Equilibrium flow from the chamber through the throat to the nozzle exit, after NASA RP-1311
 // (Gordon & McBride) chapter 6: infinite-area chamber, isentropic expansion, composition in
 // equilibrium at every station, no losses.
-import { R_UNIVERSAL as R, cpR } from './thermo';
+import { R_UNIVERSAL as R, cpR, hRT, sR } from './thermo';
 import { equilibrate, T_FLOOR, type EqState, type Mixture, type Problem } from './equilibrium';
 
 export interface RocketResult {
@@ -263,4 +263,85 @@ export function rocket(mix: Mixture, chamber: Problem, eps: number, start?: Rock
     pExitBar: ex.st.pBar,
     coldExit: ok && coldExit,
   };
+}
+
+export interface FrozenFlow {
+  ok: boolean;
+  ispVac: number;    // m/s
+  pExitBar: number;
+}
+
+const FROZEN_THROAT_SPAN = 0.55; // the throat is warmer than this share of the chamber for any gas
+const FROZEN_T_MIN = 1;          // K: no exit is looked for colder than this
+const FROZEN_SEARCH = 44;         // halvings: far finer than the figures are read to
+
+/**
+ * Frozen flow from chamber state `ch` to area ratio `eps`: the composition stays what it was in
+ * the chamber (nothing reacts on the way down), each species' specific heat still changing with
+ * temperature, the expansion at the chamber's entropy. With equilibrium flow it brackets a real
+ * nozzle: there every reaction keeps up, here none does. Below the data's floor (200 K) the
+ * specific heat is held at its value there, as for a cold equilibrium exit.
+ */
+export function frozenFlow(ch: EqState, eps: number): FrozenFlow {
+  const none = { ok: false, ispVac: NaN, pExitBar: NaN };
+  if (!ch.ok || !(eps >= 1)) return none;
+  // Only what is there: most of the species list is not.
+  const sp: EqState['species'] = [];
+  const n: number[] = [];
+  let ng = 0;
+  for (let j = 0; j < ch.species.length; j++) {
+    if (!(ch.moles[j] > 0)) continue;
+    sp.push(ch.species[j]);
+    n.push(ch.moles[j]);
+    if (ch.species[j].phase === 0) ng += ch.moles[j];
+  }
+  if (!(ng > 0)) return none;
+  const hData = (t: number) => { let h = 0; for (let j = 0; j < sp.length; j++) h += n[j] * hRT(sp[j], t); return R * t * h; };
+  const sData = (t: number) => { let s = 0; for (let j = 0; j < sp.length; j++) s += n[j] * sR(sp[j], t); return s; };
+  let cpFloor = 0; // over R
+  for (let j = 0; j < sp.length; j++) cpFloor += n[j] * cpR(sp[j], T_FLOOR);
+  const hFloor = hData(T_FLOOR);
+  const sFloor = sData(T_FLOOR);
+  const hAt = (t: number) => (t >= T_FLOOR ? hData(t) : hFloor + R * cpFloor * (t - T_FLOOR));
+  const sAt = (t: number) => (t >= T_FLOOR ? sData(t) : sFloor + cpFloor * Math.log(t / T_FLOOR));
+  const tc = ch.t;
+  const hc = hAt(tc);
+  const sc = sAt(tc);
+  const lnPc = Math.log(ch.pBar);
+  /** The station at temperature `t` on the frozen isentrope. Mixing entropy never changes, so only each species' own does. */
+  const at = (t: number) => {
+    const pBar = Math.exp(lnPc + (sAt(t) - sc) / ng);
+    const u2 = 2 * (hc - hAt(t));
+    return { t, pBar, u2, flux: u2 > 0 ? ((1e5 * pBar) / (ng * R * t)) * Math.sqrt(u2) : 0 };
+  };
+  // The throat: where the flow through each square metre is greatest.
+  let a = FROZEN_THROAT_SPAN * tc;
+  let b = tc;
+  const phi = (Math.sqrt(5) - 1) / 2;
+  let c = b - phi * (b - a);
+  let d = a + phi * (b - a);
+  let fc = at(c).flux;
+  let fd = at(d).flux;
+  for (let i = 0; i < FROZEN_SEARCH; i++) {
+    if (fc >= fd) { b = d; d = c; fd = fc; c = b - phi * (b - a); fc = at(c).flux; }
+    else { a = c; c = d; fc = fd; d = a + phi * (b - a); fd = at(d).flux; }
+  }
+  const throat = at(0.5 * (a + b));
+  let exit = throat;
+  if (eps > 1) {
+    // The area ratio grows as the gas cools below the throat.
+    let hi = throat.t;
+    let lo = Math.min(FROZEN_T_MIN, 0.5 * throat.t);
+    const cold = at(lo);
+    if (!(cold.flux > 0) || !(throat.flux / cold.flux > eps)) return none;
+    for (let i = 0; i < FROZEN_SEARCH; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (throat.flux / at(mid).flux < eps) hi = mid; else lo = mid;
+    }
+    exit = at(0.5 * (lo + hi));
+  }
+  const ue = Math.sqrt(exit.u2);
+  const ispVac = ue + (ng * R * exit.t) / ue;
+  if (![ispVac, exit.pBar].every(Number.isFinite) || !(ue > 0)) return none;
+  return { ok: true, ispVac, pExitBar: exit.pBar };
 }

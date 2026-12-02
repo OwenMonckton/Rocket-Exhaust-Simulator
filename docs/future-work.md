@@ -2356,3 +2356,87 @@ static behind that stays through every other nozzle.
 - **Not checked**: every other pair of engines. Dragging a size slider a long way quickly moves
   the units in steps too, by the same mechanism in miniature; nothing was seen to go wrong.
 
+## Accuracy pass: calculated engines, exit pressure and arcjets (2 December 2026)
+
+Owen asked for the known gaps in the figures to be worked through. Three of them turned out to
+share one cause, and were fixed together. They replace what the sections above say under "What
+the solver reads against the tables", "The fitted gas's exit pressure reads 12-25% high" and "An
+arcjet's solver assumes the atoms recombine in the nozzle".
+
+### The cause
+
+The chemistry solver worked out a perfect nozzle: every reaction keeps up with the gas as it
+cools on the way out, and gives its heat back (equilibrium flow). No real nozzle manages that.
+The other extreme is that nothing reacts after the chamber (frozen flow). A real engine lies
+between the two.
+
+### What was done
+
+- **The solver now works out both extremes** (`frozenFlow` in `src/physics/chem/rocket.ts`) and
+  takes the figures half way between them (`NOZZLE_LAG` in `src/physics/chem/pair.ts`). This is
+  for every gas the solver works out: a fuel and oxidiser picked freely, a reactor fluid, and an
+  electrically heated gas. The hand-tuned tables behind the stock examples are untouched.
+- **The simple gas the rest of the app uses is now fitted to the exit pressure**, not to the
+  efficiency. The exit pressure decides whether a jet stays on the nozzle's wall and how the plume
+  meets the air. The efficiency is then carried by a scale on thrust, which is within about a
+  percent of 1 (it was exactly 1 before for most engines).
+- **The best mixture offered for a pair is the half-way one too**, so it has moved: kerosene and
+  oxygen from 2.76 to 2.57, MMH and nitrogen tetroxide from 2.34 to 2.04, methane and oxygen from
+  3.41 to 3.15, hydrogen and oxygen from 4.73 to 4.12. Real engines run kerosene at 2.3 to 2.7
+  and MMH at 1.65 to 2.2, so those two are nearer the mark; hydrogen engines run richer in oxygen
+  than this for reasons of tank size, not efficiency.
+- **The arcjet's heating share went from 41% to 61%.** The old figure was low because it also
+  had to cover the atoms that never pair up again; the solver charges for that itself now.
+
+### What it reads now
+
+The same engine tabled and calculated (70 bar, area ratio 16, each table's own mixture, vacuum):
+
+| Pair | Table | Calculated before | Calculated now |
+|---|---|---|---|
+| RP-1 and oxygen | 311.7 s | +3.5% | +0.95% |
+| Hydrogen and oxygen | 408.3 s | +1.0% | -1.0% |
+| Methane and oxygen | 326.0 s | +2.1% | -1.1% |
+| UDMH and nitrogen tetroxide | 296.0 s | +4.5% | +1.6% |
+
+A Merlin 1D with its own propellants picked again reads 286 s at sea level against its stock
+283 s (it read 295 s). Its exit pressure reads 0.64 bar calculated against 0.66 bar tabled.
+Seen in the app as well as in the tests.
+
+Arcjets, with the throat sized to give the published thrust on the published power:
+
+| Arcjet | Published | Reads |
+|---|---|---|
+| MR-510, hydrazine, 2 kW, 258 mN (tuned to this one) | 585 s | 585 s |
+| ESEX, ammonia, 26 kW, 1.88 N (L3Harris data sheet) | 800 s | 780 s, 2.5% low |
+| Avco, hydrogen, 30 kW, 41% of power as thrust | 1,000 s | 1,073 s, 7% high |
+| Hydrogen, 2 kW, 31% of power as thrust | 935 s | 1,189 s, 27% high |
+
+With the old settings the same four read 2% low, 8% low, 15% low and 11% high. The MR-502
+resistojet reads 299 s against its published 303 s (it read 302 s).
+
+### What is assumed, and what it costs
+
+- **Half way is a rule of thumb, not a calculation.** Where a real engine sits depends on its
+  size and pressure: a big engine at high pressure is close to the perfect nozzle, a small one
+  at low pressure close to frozen. Working that out needs reaction rates the solver does not
+  have. No published formula was found; the one open tool that models it (RocketIsp) uses a
+  fitted network. So a large high-pressure calculated engine probably reads a percent or so
+  low, and a small low-pressure one a percent or so high.
+- **Small hydrogen arcjets read far too efficient** (27% on the one 2 kW figure found, which came
+  from a search summary of NASA's reviews and was not read at the source). The chamber pressure
+  and nozzle of none of the four arcjets are published; 4 bar and an area ratio of 100 were used.
+- **The MR-510 now melts its electrodes at 3 kW** (the gas passes 6,000 K); before, it took more.
+  Its maker rates it to about 2.2 kW.
+- **The gas simulation's thrust for a calculated engine** will differ from the readout's by the
+  scale, about a percent. Not measured.
+- **Frozen flow lets nothing condense**, where the perfect nozzle may. Below 200 K the frozen
+  gas's specific heat is held at its 200 K value.
+
+Sources for the bracket: [RocketIsp's notes on nozzle
+efficiency](https://rocketisp.readthedocs.io/en/latest/nozzle_eff.html) ("Real rocket engines
+operate somewhere between frozen and equilibrium"); ESEX from the [L3Harris electric propulsion
+data sheet](https://www.l3harris.com/sites/default/files/2026-06/l3harris-msl-electric-propulsion.PDF);
+hydrogen arcjets from NASA's reviews ([NTRS
+19920005901](https://ntrs.nasa.gov/citations/19920005901)).
+

@@ -37,7 +37,7 @@ export interface GasSource {
 /** What stands in for the gas when the chemistry gives none: cold air, never shown as real. */
 const NO_GAS: GasProps = { tc: 300, gamma: 1.4, molarMass: 28, R: R_UNIVERSAL / 28 };
 const NOT_SOLVED: SolvedGas = {
-  ok: false, tc: 0, gamma: 0, molarMass: 0, cStar: 0, ispVac: 0, ispScale: 1, condensedShare: 0, exhaust: [], makeup: [],
+  ok: false, tc: 0, gamma: 0, molarMass: 0, cStar: 0, ispVac: 0, pExitBar: 0, ispScale: 1, condensedShare: 0, exhaust: [], makeup: [],
 };
 /** The thrust scale of a solve: 1 for the stand-in gas. */
 const scaleOf = (solved: SolvedGas) => (solved.ok ? solved.ispScale : 1);

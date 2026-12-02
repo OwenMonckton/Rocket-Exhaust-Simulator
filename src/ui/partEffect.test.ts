@@ -18,7 +18,7 @@ describe('the line under each part: what it is doing to this engine now', () => 
     const nerva = at(getPreset('nerva')!.config, space);
     expect(partEffect('energy', nerva.state, nerva.result)).toMatch(/^Gas heated to 2,3\d\d K$/);
     const arcjet = at(getPreset('mr-510')!.config, space);
-    expect(partEffect('energy', arcjet.state, arcjet.result)).toMatch(/^2\.00 kW heating the gas to 3,\d{3} K$/);
+    expect(partEffect('energy', arcjet.state, arcjet.result)).toMatch(/^2\.00 kW heating the gas to 4,\d{3} K$/);
     const ion = at(getPreset('nstar')!.config, space);
     expect(partEffect('energy', ion.state, ion.result)).toBe('2.30 kW at 1,100 V');
   });

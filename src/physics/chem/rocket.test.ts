@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { R_UNIVERSAL, REACTANTS } from './thermo';
 import { equilibrate, mixtureFrom, type Mixture } from './equilibrium';
-import { rocket } from './rocket';
+import { frozenFlow, rocket } from './rocket';
 import { areaRatio, cStar, exitVelocity, pressureRatio } from '../nozzle';
 import { mixtureOf } from './ingredients';
 
@@ -324,4 +324,48 @@ describe('rocket against Huzel and Huang (1971 table, 68.95 bar, area ratio 40)'
       expect(relErr(r.ispVac, isp)).toBeLessThan(0.03);
     });
   }
+});
+
+describe('frozen flow: the composition fixed as it left the chamber', () => {
+  it('reads below the equilibrium figures where the chamber gas is torn apart', () => {
+    const mix = byRatio('H2(L)', 'O2(L)', 6);
+    for (const eps of [16, 60]) {
+      const r = rocket(mix, flame(mix, 70), eps);
+      expect(r.ok).toBe(true);
+      const f = frozenFlow(r.chamber, eps);
+      expect(f.ok).toBe(true);
+      // Atoms that never pair up again give none of their heat back: 1 to 5% of the Isp here.
+      expect(f.ispVac / r.ispVac, `Isp at ${eps}`).toBeGreaterThan(0.95);
+      expect(f.ispVac / r.ispVac, `Isp at ${eps}`).toBeLessThan(0.99);
+      // And the gas, given less heat on the way down, leaves at a lower pressure.
+      expect(f.pExitBar).toBeLessThan(r.pExitBar);
+      expect(f.pExitBar).toBeGreaterThan(0.5 * r.pExitBar);
+    }
+  });
+
+  it('agrees with equilibrium flow for a gas with nothing to react', () => {
+    const helium = mixtureFrom([{ reactant: REACTANTS.He, massFraction: 1 }]);
+    const r = rocket(helium, { kind: 'tp', t: 2000, pBar: 20 }, 30);
+    expect(r.ok).toBe(true);
+    const f = frozenFlow(r.chamber, 30);
+    expect(f.ok).toBe(true);
+    expect(relErr(f.ispVac, r.ispVac)).toBeLessThan(0.001);
+    expect(relErr(f.pExitBar, r.pExitBar)).toBeLessThan(0.005);
+  });
+
+  it('is the simple-gas answer for helium, whose specific heat never changes', () => {
+    const helium = mixtureFrom([{ reactant: REACTANTS.He, massFraction: 1 }]);
+    const ch = equilibrate(helium, { kind: 'tp', t: 2000, pBar: 20 });
+    const g = 5 / 3;
+    const Rg = R_UNIVERSAL / 4.002602;
+    for (const eps of [1, 5, 40]) {
+      const f = frozenFlow(ch, eps);
+      let lo = 1, hi = 30;
+      for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (areaRatio(m, g) < eps) lo = m; else hi = m; }
+      const mach = eps === 1 ? 1 : 0.5 * (lo + hi);
+      const isp = exitVelocity(mach, g, Rg, 2000) + eps * pressureRatio(mach, g) * cStar(g, Rg, 2000);
+      expect(relErr(f.ispVac, isp), `Isp at ${eps}`).toBeLessThan(0.002);
+      expect(relErr(f.pExitBar, 20 * pressureRatio(mach, g)), `pressure at ${eps}`).toBeLessThan(0.005);
+    }
+  });
 });

@@ -3,7 +3,7 @@
 import { cStar as cStarOf, exitVelocity, machFromAreaRatio, pressureRatio } from '../nozzle';
 import { equilibrate, mixtureFrom, type EqState, type Mixture, type Problem } from './equilibrium';
 import { mixtureOf, NO_OXIDISER, reactantOf } from './ingredients';
-import { rocket, type RocketResult } from './rocket';
+import { frozenFlow, rocket, type RocketResult } from './rocket';
 
 /**
  * Share of Isp lost per unit condensed mass fraction of the exhaust, from liquid and solid droplets
@@ -14,11 +14,12 @@ export const DROPLET_LOSS = 0.105;
 export interface SolvedGas {
   ok: boolean;
   tc: number; gamma: number; molarMass: number;   // the fitted simple gas
-  cStar: number; ispVac: number;                  // solver's own, m/s, droplet loss applied to ispVac
+  cStar: number; ispVac: number;                  // solver's own, m/s; ispVac is a real nozzle's (NOZZLE_LAG), droplet loss applied
+  pExitBar: number;                               // a real nozzle's exit pressure (NOZZLE_LAG)
   /**
-   * The solver's vacuum Isp over the fitted gas's: 1 (to rounding) where the fit pins gamma down;
-   * otherwise (small nozzles, a ratio outside the gamma span) the share the simulator scales its
-   * thrust by so that it shows the solver's Isp, droplet loss included.
+   * The solver's vacuum Isp over the fitted gas's: what the simulator scales its thrust by so that
+   * it shows the solver's Isp, droplet loss included. Within about a percent of 1 where the fit
+   * pins gamma down; further off for small nozzles and heavy droplet loads.
    */
   ispScale: number;
   condensedShare: number;                         // mass fraction at the exit
@@ -46,7 +47,7 @@ const FLAME_OUT_T = 700;      // K, where pairRange puts the ends of a pair's mi
 const HOLD = 50;              // ofMin and ofMax stay within ofDefault / HOLD and ofDefault × HOLD
 
 const NOT_SETTLED: SolvedGas = {
-  ok: false, tc: 0, gamma: 0, molarMass: 0, cStar: 0, ispVac: 0, ispScale: 1, condensedShare: 0, exhaust: [], makeup: [],
+  ok: false, tc: 0, gamma: 0, molarMass: 0, cStar: 0, ispVac: 0, pExitBar: 0, ispScale: 1, condensedShare: 0, exhaust: [], makeup: [],
 };
 
 /** Vacuum Isp over c* for a simple gas of ratio of specific heats `g` at area ratio `eps`. */
@@ -56,24 +57,30 @@ function ispOverCStar(g: number, eps: number): number {
   return exitVelocity(mach, g, 1, 1) / cStarOf(g, 1, 1) + eps * pressureRatio(mach, g);
 }
 
+/** Exit pressure over chamber pressure for a simple gas of ratio of specific heats `g` at area ratio `eps`. */
+function exitPressureRatio(g: number, eps: number): number {
+  return pressureRatio(machFromAreaRatio(eps, g), g);
+}
+
 /**
- * The simple gas that gives `cStar` and vacuum `ispVac` (both m/s) at chamber temperature `tc` and
- * area ratio `eps` in the simulator's maths. Gamma is found by bisection over 1.01–1.67 so that the
- * vacuum Isp over c* matches, clamped to that span; then the molar mass from c* at `tc`. Where the
- * ratio does not pin gamma down (area ratios below 3, or a ratio outside the span), `fallbackGamma`
- * (the solver's throat gamma) is used if given, clamped to 1.05–1.67. What the fallen-back gas
- * cannot carry of the solver's Isp is handed on as SolvedGas.ispScale.
+ * The simple gas that gives `cStar` (m/s) at chamber temperature `tc`, and leaves a nozzle of area
+ * ratio `eps` at `peOverPc` of the chamber's pressure, in the simulator's maths. Gamma is found by
+ * bisection over 1.01–1.67 so that the exit pressure matches, clamped to that span; then the molar
+ * mass from c* at `tc`. The exit pressure is what decides whether a jet stays on the nozzle's wall
+ * and how it meets the air, so it is the thing the one gas has to get right; the little of the
+ * solver's Isp it then cannot carry (about a percent) is handed on as SolvedGas.ispScale. Where
+ * the pressure does not pin gamma down (area ratios below 3, or a ratio outside the span),
+ * `fallbackGamma` (the solver's throat gamma) is used if given, clamped to 1.05–1.67.
  */
-export function fitGas(tc: number, cStar: number, ispVac: number, eps: number, fallbackGamma?: number): { gamma: number; molarMass: number } {
-  const target = ispVac / cStar;
-  const atLo = ispOverCStar(G_LO, eps);
-  const atHi = ispOverCStar(G_HI, eps);
+export function fitGas(tc: number, cStar: number, peOverPc: number, eps: number, fallbackGamma?: number): { gamma: number; molarMass: number } {
+  const atLo = exitPressureRatio(G_LO, eps);
+  const atHi = exitPressureRatio(G_HI, eps);
   let gamma: number;
-  if (fallbackGamma !== undefined && (eps < FIT_EPS_MIN || !(target <= atLo && target >= atHi))) {
+  if (fallbackGamma !== undefined && (eps < FIT_EPS_MIN || !(peOverPc <= atLo && peOverPc >= atHi))) {
     gamma = Math.min(G_HI, Math.max(G_FALLBACK_LO, fallbackGamma));
-  } else if (target >= atLo) {
+  } else if (peOverPc >= atLo) {
     gamma = G_LO;
-  } else if (target <= atHi) {
+  } else if (peOverPc <= atHi) {
     gamma = G_HI;
   } else {
     // The ratio falls as gamma rises.
@@ -81,7 +88,7 @@ export function fitGas(tc: number, cStar: number, ispVac: number, eps: number, f
     let hi = G_HI;
     for (let i = 0; i < 50; i++) {
       const mid = 0.5 * (lo + hi);
-      if (ispOverCStar(mid, eps) > target) lo = mid;
+      if (exitPressureRatio(mid, eps) > peOverPc) lo = mid;
       else hi = mid;
     }
     gamma = 0.5 * (lo + hi);
@@ -89,6 +96,26 @@ export function fitGas(tc: number, cStar: number, ispVac: number, eps: number, f
   // cStar(g, R, tc) grows as sqrt(R).
   const R = (cStar / cStarOf(gamma, 1, tc)) ** 2;
   return { gamma, molarMass: R_SIM / R };
+}
+
+/**
+ * How far a real nozzle's gas falls behind its own chemistry: the share of the way from
+ * equilibrium flow (every reaction keeps up as the gas cools, and gives its heat back) to frozen
+ * flow (none does). Real engines lie between the two. Where depends on the engine: a big one at
+ * high pressure is near equilibrium, a small one at low pressure near frozen. That needs reaction
+ * rates this solver does not have, so the middle is taken for every engine.
+ */
+export const NOZZLE_LAG = 0.5;
+
+/** The vacuum Isp (m/s, before any droplet loss) and exit pressure (bar) of a real nozzle, from a settled solve. */
+function realNozzle(r: RocketResult, eps: number): { ispVac: number; pExitBar: number } {
+  const frozen = frozenFlow(r.chamber, eps);
+  // A frozen expansion that cannot be followed (colder than any fit can be carried) leaves equilibrium's figures.
+  if (!frozen.ok || !(frozen.ispVac <= r.ispVac)) return { ispVac: r.ispVac, pExitBar: r.pExitBar };
+  return {
+    ispVac: r.ispVac - NOZZLE_LAG * (r.ispVac - frozen.ispVac),
+    pExitBar: r.pExitBar - NOZZLE_LAG * (r.pExitBar - frozen.pExitBar),
+  };
 }
 
 // ---- The cache ----
@@ -126,12 +153,13 @@ function toGas(r: RocketResult, eps: number): SolvedGas {
   if (!r.ok) return NOT_SETTLED;
   const ex = r.exit;
   const condensedShare = ex.condensedMassFraction;
-  const ispVac = r.ispVac * (1 - DROPLET_LOSS * condensedShare);
+  const real = realNozzle(r, eps);
+  const ispVac = real.ispVac * (1 - DROPLET_LOSS * condensedShare);
   const tc = r.chamber.t;
-  const { gamma, molarMass } = fitGas(tc, r.cStar, ispVac, eps, r.throat.gammaS);
+  const { gamma, molarMass } = fitGas(tc, r.cStar, real.pExitBar / r.chamber.pBar, eps, r.throat.gammaS);
   // Whatever the fit could not carry (gamma fell back or was clamped), as one factor on thrust.
   const ispScale = ispVac / (ispOverCStar(gamma, eps) * r.cStar);
-  if (![tc, gamma, molarMass, r.cStar, ispVac, ispScale].every(Number.isFinite)) return NOT_SETTLED;
+  if (![tc, gamma, molarMass, r.cStar, ispVac, real.pExitBar, ispScale].every(Number.isFinite)) return NOT_SETTLED;
   let total = 0;
   for (let j = 0; j < ex.moles.length; j++) total += ex.moles[j];
   const makeup = ex.species
@@ -139,7 +167,7 @@ function toGas(r: RocketResult, eps: number): SolvedGas {
     .filter((e) => e.share >= MAKEUP_MIN_SHARE)
     .sort((x, y) => y.share - x.share);
   const exhaust = makeup.filter((e) => e.share >= EXHAUST_MIN_SHARE).slice(0, EXHAUST_MAX);
-  return { ok: true, tc, gamma, molarMass, cStar: r.cStar, ispVac, ispScale, condensedShare, exhaust, makeup };
+  return { ok: true, tc, gamma, molarMass, cStar: r.cStar, ispVac, pExitBar: real.pExitBar, ispScale, condensedShare, exhaust, makeup };
 }
 
 /** A cached solve: `chain` names the pair or fluid whose last settled result is the warm start. */
@@ -252,7 +280,7 @@ export function pairRange(fuel: string, oxidiser: string): MixRange {
     if (!r.ok && warm) r = rocket(mix, chamber, RANGE_EPS);
     if (!r.ok) return -Infinity;
     warm = r;
-    return r.ispVac * (1 - DROPLET_LOSS * r.exit.condensedMassFraction);
+    return realNozzle(r, RANGE_EPS).ispVac * (1 - DROPLET_LOSS * r.exit.condensedMassFraction);
   };
 
   // Coarse scan, log-spaced: chamber temperature everywhere, Isp where the chamber is hot.

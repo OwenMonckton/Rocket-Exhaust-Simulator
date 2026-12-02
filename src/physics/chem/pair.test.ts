@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cStar, exitVelocity, machFromAreaRatio, pressureRatio } from '../nozzle';
 import { mixtureOf } from './ingredients';
-import { rocket } from './rocket';
-import { R_UNIVERSAL } from './thermo';
+import { frozenFlow, rocket } from './rocket';
+import { R_UNIVERSAL, REACTANTS } from './thermo';
+import { mixtureFrom } from './equilibrium';
 import {
-  DROPLET_LOSS, chemCacheSize, clearChemCache, fitGas, pairRange, solveFluid, solveHeated, solvePair, type SolvedGas,
+  DROPLET_LOSS, NOZZLE_LAG, chemCacheSize, clearChemCache, fitGas, pairRange, solveFluid, solveHeated, solvePair, type SolvedGas,
 } from './pair';
 
 const G0 = 9.80665;
@@ -21,6 +22,46 @@ function simulator(gas: SolvedGas, eps: number) {
   return { cStar: cs, ispVac: isp };
 }
 
+describe('a real nozzle, between the two extremes', () => {
+  // Equilibrium flow lets every reaction keep up with the falling temperature, and frozen flow
+  // lets none. A real nozzle is somewhere between, so the figures are taken half way.
+  const cases = [['rp1', 'lox', 2.36, 70, 16], ['h2', 'lox', 6, 70, 16], ['udmh', 'n2o4', 2.6, 100, 40]] as const;
+
+  it('takes the efficiency and the exit pressure half way from equilibrium to frozen', () => {
+    expect(NOZZLE_LAG).toBe(0.5);
+    for (const [fuel, ox, of, pc, eps] of cases) {
+      const mix = mixtureOf(fuel, ox, of);
+      const r = rocket(mix, { kind: 'hp', h: mix.h0, pBar: pc }, eps);
+      const f = frozenFlow(r.chamber, eps);
+      const gas = solvePair(fuel, ox, of, pc, eps);
+      expect(relErr(gas.ispVac, 0.5 * (r.ispVac + f.ispVac)), `${fuel} Isp`).toBeLessThan(1e-9);
+      expect(relErr(gas.pExitBar, 0.5 * (r.pExitBar + f.pExitBar)), `${fuel} exit pressure`).toBeLessThan(1e-9);
+      // 2 to 3% below what a perfect nozzle would give.
+      expect(gas.ispVac / r.ispVac).toBeGreaterThan(0.96);
+      expect(gas.ispVac / r.ispVac).toBeLessThan(0.99);
+    }
+  });
+
+  it('fits the simple gas to the exit pressure, so that a jet leaves the wall where it should', () => {
+    for (const [fuel, ox, of, pc, eps] of cases) {
+      const gas = solvePair(fuel, ox, of, pc, eps);
+      const mach = machFromAreaRatio(eps, gas.gamma);
+      expect(relErr(pc * pressureRatio(mach, gas.gamma), gas.pExitBar), `${fuel} exit pressure`).toBeLessThan(0.001);
+      // One gas cannot carry the pressure and the efficiency both, but it comes within about a percent.
+      expect(Math.abs(gas.ispScale - 1), `${fuel} scale`).toBeLessThan(0.015);
+      expect(relErr(simulator(gas, eps).ispVac * gas.ispScale, gas.ispVac), `${fuel} Isp`).toBeLessThan(1e-6);
+    }
+  });
+
+  it('changes nothing for a gas with nothing to react', () => {
+    const gas = solveFluid('He', 2000, 20, 30);
+    const mix = mixtureFrom([{ reactant: REACTANTS.He, massFraction: 1 }]);
+    const r = rocket(mix, { kind: 'tp', t: 2000, pBar: 20 }, 30);
+    expect(relErr(gas.ispVac, r.ispVac)).toBeLessThan(0.001);
+    expect(relErr(gas.gamma, 5 / 3)).toBeLessThan(0.005);
+  });
+});
+
 describe('solvePair: the fitted gas', () => {
   it('reproduces the solver through the simulator\'s maths', () => {
     for (const [fuel, ox, of, pc, eps] of [['h2', 'lox', 5.88, 32.75, 280], ['mmh', 'n2o4', 2.0, 17.237, 50]] as const) {
@@ -28,14 +69,21 @@ describe('solvePair: the fitted gas', () => {
       expect(gas.ok).toBe(true);
       const sim = simulator(gas, eps);
       expect(relErr(sim.cStar, gas.cStar), `${fuel} c*`).toBeLessThan(0.005);
-      expect(relErr(sim.ispVac, gas.ispVac), `${fuel} Isp`).toBeLessThan(0.005);
+      // The gas is fitted to the exit pressure; the scale carries what is left of the Isp.
+      expect(relErr(sim.ispVac * gas.ispScale, gas.ispVac), `${fuel} Isp`).toBeLessThan(1e-6);
+      expect(Math.abs(gas.ispScale - 1), `${fuel} scale`).toBeLessThan(0.025);
     }
   });
 
-  it('is the documented fit', () => {
-    const fit = fitGas(3384.18, 2299.03, 481.02 * G0, 280);
-    expect(Math.abs(fit.gamma - 1.17705)).toBeLessThan(0.002);
-    expect(Math.abs(fit.molarMass - 12.835)).toBeLessThan(0.05);
+  it('finds a simple gas again from its own exit pressure', () => {
+    const g = 1.2;
+    const R = 8314.46 / 22;
+    for (const eps of [5, 40, 280]) {
+      const mach = machFromAreaRatio(eps, g);
+      const fit = fitGas(3400, cStar(g, R, 3400), pressureRatio(mach, g), eps);
+      expect(Math.abs(fit.gamma - g), `gamma at ${eps}`).toBeLessThan(1e-6);
+      expect(Math.abs(fit.molarMass - 22), `molar mass at ${eps}`).toBeLessThan(1e-3);
+    }
   });
 
   it('takes the droplet loss off the vacuum Isp', () => {
@@ -48,7 +96,8 @@ describe('solvePair: the fitted gas', () => {
     const r = rocket(mix, { kind: 'hp', h: mix.h0, pBar: 70 }, 40);
     expect(gas.condensedShare).toBe(r.exit.condensedMassFraction);
     expect(DROPLET_LOSS).toBe(0.105);
-    expect(relErr(gas.ispVac, r.ispVac * (1 - 0.105 * gas.condensedShare))).toBeLessThan(1e-9);
+    const real = 0.5 * (r.ispVac + frozenFlow(r.chamber, 40).ispVac);
+    expect(relErr(gas.ispVac, real * (1 - 0.105 * gas.condensedShare))).toBeLessThan(1e-9);
   });
 
   it('reads out the exhaust make-up', () => {
