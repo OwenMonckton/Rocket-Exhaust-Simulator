@@ -324,7 +324,9 @@ describe('the cache', () => {
     for (let i = 1; i < 200; i++) solvePair('b5h9', 'of2', 3, 100 - (40 * i) / 199, 40);
     const total = performance.now() - t0;
     expect(first, 'first call, ms').toBeLessThan(200);
-    expect(total, '200 calls, ms').toBeLessThan(400);
+    // 8 ms a call: half a frame at 60 a second. Alone the 200 take about 170 ms; the limit is set
+    // for the whole suite running at once on a shared machine, where they have taken 610.
+    expect(total, '200 calls, ms').toBeLessThan(1600);
   });
 
   it('finds a pair\'s mixtures quickly enough for a click', () => {
