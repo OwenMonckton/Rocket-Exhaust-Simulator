@@ -421,11 +421,17 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
       'liquid hydrogen', 'H2(L)'),
     // A hydrogen arc gives the gas less of its power than a hydrazine or ammonia one (0.61): with
     // that figure, 17 measured points from 1 to 31 kW read high, by 9% on average whatever
-    // the thruster's size. At 0.5 they average out, 15 of the 17 within 7% (NASA TM-104533,
-    // TM-105143, TM-105340 and Haag's 1993 tests). A fitted figure: it stands for what this model
-    // does not know of a hydrogen arc, which heats a thin core far hotter than the gas round it,
-    // and hydrogen costs more to tear into atoms, per kilogram, than anything else.
-    heatingShare: 0.5,
+    // the thruster's size. At 0.46 they average out, typically within 3.6% and all within 7.5%
+    // (NASA TM-104533, TM-105143, TM-105340 and Haag's 1993 tests). A fitted figure: it stands
+    // for what this model does not know of a hydrogen arc, which heats a thin core far hotter
+    // than the gas round it.
+    heatingShare: 0.46,
+    // Fitted with the share, to the same points. At the usual half way to frozen, the thrusters
+    // run hardest (200 to 340 MJ for each kilogram) read 7 to 8% low, and those run gently a
+    // little high: the model lost efficiency with harder running faster than the thrusters did.
+    // Hydrogen atoms pair up again in the nozzle more readily than this model gave them credit
+    // for. At 0.2 the error no longer follows how hard the thruster is run.
+    nozzleLag: 0.2,
     // The seventeen thrusters ran at throat Reynolds numbers from 1,300 to 13,000. Friction is
     // charged as it differs from this figure, which leaves the seventeen right on average.
     frictionFittedAt: 4000,

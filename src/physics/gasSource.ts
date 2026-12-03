@@ -138,7 +138,8 @@ const heatedResults = new Map<string, Heated>();
  */
 function heated(cfg: EngineConfig, fluid: string, pcBar: number, eps: number): Heated {
   const sig = (x: number) => Number(x.toPrecision(4));
-  const key = [fluid, cfg.energy, sig(cfg.powerKW), sig(pcBar), sig(cfg.chamberPressureBar), sig(eps), sig(cfg.throatDia), cfg.chambers].join('|');
+  const lag = PROPELLANTS[cfg.propellant].nozzleLag;
+  const key = [fluid, cfg.propellant, cfg.energy, sig(cfg.powerKW), sig(pcBar), sig(cfg.chamberPressureBar), sig(eps), sig(cfg.throatDia), cfg.chambers].join('|');
   const hit = heatedResults.get(key);
   if (hit) return hit;
   const throttle = cfg.chamberPressureBar > 0 ? pcBar / cfg.chamberPressureBar : 1;
@@ -157,7 +158,7 @@ function heated(cfg: EngineConfig, fluid: string, pcBar: number, eps: number): H
   let boiled = true; // false once a lower energy has failed to make a gas
   for (let k = 0; k < HEAT_SCAN && !above; k++) {
     const q = HEAT_LO * (HEAT_HI / HEAT_LO) ** (k / (HEAT_SCAN - 1));
-    const g = solveHeated(fluid, q, pcBar, eps);
+    const g = solveHeated(fluid, q, pcBar, eps, lag);
     if (!usable(g)) {
       if (!lowest) boiled = false;
       continue;
@@ -182,7 +183,7 @@ function heated(cfg: EngineConfig, fluid: string, pcBar: number, eps: number): H
     let hi = above;
     for (let i = 0; i < 30 && hi.q / lo.q > 1.001; i++) {
       const q = Math.sqrt(lo.q * hi.q);
-      const g = solveHeated(fluid, q, pcBar, eps);
+      const g = solveHeated(fluid, q, pcBar, eps, lag);
       // A point that will not settle between two that do: keep the cooler side, which is known good.
       if (!usable(g)) break;
       if (excess(q, g) < 0) lo = { q, g };

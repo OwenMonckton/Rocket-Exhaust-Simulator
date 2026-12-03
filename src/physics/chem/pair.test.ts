@@ -409,8 +409,24 @@ describe('solveHeated: a fluid given a set energy per kilogram', () => {
     expect(!g.ok || g.tc < 450).toBe(true);
   });
 
+  it('can be told how far the nozzle gas falls behind its chemistry, where a gas is known to keep up better', () => {
+    // Hydrogen heated hard enough to tear a good share of it into atoms.
+    const usual = solveHeated('H2(L)', 100 * MJ, 4, 100);
+    const same = solveHeated('H2(L)', 100 * MJ, 4, 100, NOZZLE_LAG);
+    const keepsUp = solveHeated('H2(L)', 100 * MJ, 4, 100, 0.2);
+    const equilibrium = solveHeated('H2(L)', 100 * MJ, 4, 100, 0);
+    expect(same.ispVac).toBe(usual.ispVac);
+    expect(keepsUp.ispVac).toBeGreaterThan(usual.ispVac * 1.02);
+    expect(equilibrium.ispVac).toBeGreaterThan(keepsUp.ispVac);
+    // The chamber is the same gas whatever the nozzle does with it.
+    expect(keepsUp.tc).toBeCloseTo(usual.tc, 3);
+    expect(keepsUp.cStar).toBeCloseTo(usual.cStar, 3);
+  });
+
   it('settles nothing for an energy that is not a number or is negative', () => {
     for (const q of [NaN, Infinity, -1]) expect(solveHeated('NH3(L)', q, 4, 100).ok).toBe(false);
+    expect(solveHeated('H2(L)', 100 * MJ, 4, 100, NaN).ok).toBe(false);
+    expect(solveHeated('H2(L)', 100 * MJ, 4, 100, 1.5).ok).toBe(false);
     expect(solveHeated('NH3(L)', 5 * MJ, 0, 100).ok).toBe(false);
     expect(solveHeated('NH3(L)', 5 * MJ, 4, 0.5).ok).toBe(false);
   });

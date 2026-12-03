@@ -2561,3 +2561,28 @@ nothing extra for friction. Owen asked for that gap to be fixed.
 - **Not checked**: there are no measurements here of one arcjet at several sizes, so the size
   effect rests on the cold-flow curve alone. The 40% wall figure is the model's own guess.
 
+## Hydrogen arcjets run hard (3 December 2026)
+
+After the friction work, the four hydrogen points run hardest (195 to 340 MJ of electricity for
+each kilogram of hydrogen) read 5 to 8% low. Owen asked for them to be fixed.
+
+- **The cause.** The model lost efficiency with harder running faster than the thrusters did.
+  Run hard, a hydrogen arc tears much of the gas into atoms. The model took the nozzle gas as
+  half way between giving all of that energy back (the atoms pair up again) and giving none
+  back, as it does for every engine. Sweeping that figure against the seventeen points showed
+  the error stops following how hard the thruster is run when hydrogen gives most of it back.
+- **The fix** (`nozzleLag` on `aj-hydrogen` in `src/physics/propellants.ts`, passed to
+  `solveHeated`): a hydrogen arcjet's nozzle gas is taken as a fifth of the way to frozen, not
+  half. Its heating share goes from 0.5 to 0.46 to keep the seventeen right on average. Both
+  are fitted figures, fitted together to the same seventeen points.
+- **What changed.** The four hardest-run points now read 1 to 5% low (they read 5 to 8% low).
+  Typical error over the seventeen is 3.6% (it was 4.3%); the worst is 7% (it was 8%).
+  Hydrazine and ammonia arcjets, resistojets and every other engine are untouched.
+- **What is left.** Three points read 6 to 7% high: Plasmadyne's 1963 thruster, NASA's small
+  insert at its lowest flow, and one of the 1993 30 kW runs. They sit among points at the same
+  power for each kilogram that read right, so this is one thruster against another, and no
+  single figure will move them without moving their neighbours.
+- **Not checked**: whether hydrogen truly pairs up this readily is taken from the fit, not from
+  reaction rates, which the solver does not have. Ammonia and hydrazine exhaust is mostly
+  hydrogen too, and was left at half way: two points are too few to fit a figure to.
+

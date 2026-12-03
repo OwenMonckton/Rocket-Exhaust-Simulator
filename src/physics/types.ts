@@ -85,6 +85,11 @@ export interface Propellant {
    * share of the electrical power that ends up in the gas as heat the nozzle can turn into speed.
    */
   heatingShare?: number;
+  /**
+   * For an electrically heated propellant measured to differ from the usual: how far its gas falls
+   * behind its own chemistry in the nozzle, from 0 (keeps up) to 1 (not at all). See NOZZLE_LAG.
+   */
+  nozzleLag?: number;
   /** With a `heatingShare` of its own: the throat Reynolds number of the engines it was fitted to (parts.ts) */
   frictionFittedAt?: number;
 }

@@ -103,18 +103,19 @@ export function fitGas(tc: number, cStar: number, peOverPc: number, eps: number,
  * equilibrium flow (every reaction keeps up as the gas cools, and gives its heat back) to frozen
  * flow (none does). Real engines lie between the two. Where depends on the engine: a big one at
  * high pressure is near equilibrium, a small one at low pressure near frozen. That needs reaction
- * rates this solver does not have, so the middle is taken for every engine.
+ * rates this solver does not have, so the middle is taken for every engine, but for a gas whose
+ * measurements say otherwise (solveHeated's `lag`).
  */
 export const NOZZLE_LAG = 0.5;
 
 /** The vacuum Isp (m/s, before any droplet loss) and exit pressure (bar) of a real nozzle, from a settled solve. */
-function realNozzle(r: RocketResult, eps: number): { ispVac: number; pExitBar: number } {
+function realNozzle(r: RocketResult, eps: number, lag = NOZZLE_LAG): { ispVac: number; pExitBar: number } {
   const frozen = frozenFlow(r.chamber, eps);
   // A frozen expansion that cannot be followed (colder than any fit can be carried) leaves equilibrium's figures.
   if (!frozen.ok || !(frozen.ispVac <= r.ispVac)) return { ispVac: r.ispVac, pExitBar: r.pExitBar };
   return {
-    ispVac: r.ispVac - NOZZLE_LAG * (r.ispVac - frozen.ispVac),
-    pExitBar: r.pExitBar - NOZZLE_LAG * (r.pExitBar - frozen.pExitBar),
+    ispVac: r.ispVac - lag * (r.ispVac - frozen.ispVac),
+    pExitBar: r.pExitBar - lag * (r.pExitBar - frozen.pExitBar),
   };
 }
 
@@ -149,11 +150,11 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 const usable = (x: number) => Number.isFinite(x) && x >= 0;
 
 /** The rocket result as the simulator's gas, or NOT_SETTLED. */
-function toGas(r: RocketResult, eps: number): SolvedGas {
+function toGas(r: RocketResult, eps: number, lag = NOZZLE_LAG): SolvedGas {
   if (!r.ok) return NOT_SETTLED;
   const ex = r.exit;
   const condensedShare = ex.condensedMassFraction;
-  const real = realNozzle(r, eps);
+  const real = realNozzle(r, eps, lag);
   const ispVac = real.ispVac * (1 - DROPLET_LOSS * condensedShare);
   const tc = r.chamber.t;
   const { gamma, molarMass } = fitGas(tc, r.cStar, real.pExitBar / r.chamber.pBar, eps, r.throat.gammaS);
@@ -171,7 +172,7 @@ function toGas(r: RocketResult, eps: number): SolvedGas {
 }
 
 /** A cached solve: `chain` names the pair or fluid whose last settled result is the warm start. */
-function cached(key: string, chain: string, at: At, mix: () => Mixture, chamber: (mix: Mixture) => Problem, eps: number): SolvedGas {
+function cached(key: string, chain: string, at: At, mix: () => Mixture, chamber: (mix: Mixture) => Problem, eps: number, lag = NOZZLE_LAG): SolvedGas {
   const hit = results.get(key);
   if (hit) return hit;
   const m = mix();
@@ -181,7 +182,7 @@ function cached(key: string, chain: string, at: At, mix: () => Mixture, chamber:
   let r = rocket(m, problem, eps, from);
   if (!r.ok && from) r = rocket(m, problem, eps); // a warm start far from the answer can fail where a cold one does not
   if (r.ok) lastOk.set(chain, { r, at });
-  const gas = toGas(r, eps);
+  const gas = toGas(r, eps, lag);
   results.set(key, gas);
   while (results.size > CACHE_LIMIT) results.delete(results.keys().next().value!);
   return gas;
@@ -221,16 +222,18 @@ export function solveFluid(reactant: string, tK: number, pcBar: number, eps: num
  * `addedJPerKg` of heat at `pcBar` and expanded to area ratio `eps`: an electrically heated engine,
  * where the power and the flow set the heat and the temperature follows. The energy is rounded to
  * 4 significant figures. Cached as solvePair is. Too little heat to make a gas does not settle,
- * or settles cold.
+ * or settles cold. `lag` (0 to 1) is how far the nozzle's gas falls behind its chemistry, for a
+ * gas measured to differ from NOZZLE_LAG.
  */
-export function solveHeated(reactant: string, addedJPerKg: number, pcBar: number, eps: number): SolvedGas {
+export function solveHeated(reactant: string, addedJPerKg: number, pcBar: number, eps: number, lag = NOZZLE_LAG): SolvedGas {
   if (!usable(addedJPerKg) || !usable(pcBar) || pcBar === 0 || !Number.isFinite(eps) || !(eps >= 1)) return NOT_SETTLED;
+  if (!(lag >= 0 && lag <= 1)) return NOT_SETTLED;
   const q = Number(addedJPerKg.toPrecision(4));
   const p = sig3(pcBar);
   const e = sig3(eps);
   const chain = `heated|${reactant}`;
-  return cached(`${chain}|${q}|${p}|${e}`, chain, { x: q, p, e }, () => mixtureFrom([{ reactant: reactantOf(reactant), massFraction: 1 }]),
-    (m) => ({ kind: 'hp', h: m.h0 + q, pBar: p }), e);
+  return cached(`${chain}|${q}|${p}|${e}|${lag}`, chain, { x: q, p, e }, () => mixtureFrom([{ reactant: reactantOf(reactant), massFraction: 1 }]),
+    (m) => ({ kind: 'hp', h: m.h0 + q, pBar: p }), e, lag);
 }
 
 // ---- A pair's mixtures ----

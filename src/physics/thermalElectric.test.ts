@@ -317,10 +317,21 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
     [13.68, 91.5, 1045], [22.9, 91.5, 1303], [19.65, 324, 727], [30.41, 268, 953],
   ] as const;
 
-  it('comes within 7% of eight measured points from 1 to 30 kW', () => {
+  it('comes within 5% of eight measured points from 1 to 30 kW', () => {
     for (const [kw, flow, isp] of measured) {
-      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.07);
+      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.05);
     }
+  });
+
+  it('comes within 6% of the four run hardest, at 195 to 340 MJ for each kilogram of hydrogen', () => {
+    // These read 7 to 8% low while hydrogen was taken to leave the nozzle as torn apart as any
+    // other gas. Its atoms pair up again far more readily (nozzleLag in propellants.ts).
+    for (const [kw, flow, isp] of [[4.14, 21.2, 1213], [3.5, 16.1, 1237], [22.9, 91.5, 1303], [31.14, 91.5, 1460]]) {
+      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.06);
+    }
+    expect(PROPELLANTS['aj-hydrogen'].nozzleLag).toBe(0.2);
+    expect(PROPELLANTS['aj-ammonia'].nozzleLag).toBeUndefined();
+    expect(PROPELLANTS['rj-hydrogen'].nozzleLag).toBeUndefined();
   });
 
   it('comes within 9% of the two it reads worst, both small and starved of flow', () => {
@@ -330,7 +341,7 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
   });
 
   it('leaves the other arcjet propellants their own share of the power', () => {
-    expect(PROPELLANTS['aj-hydrogen'].heatingShare).toBe(0.5);
+    expect(PROPELLANTS['aj-hydrogen'].heatingShare).toBe(0.46);
     expect(PROPELLANTS['aj-hydrazine'].heatingShare).toBeUndefined();
     expect(PROPELLANTS['aj-ammonia'].heatingShare).toBeUndefined();
     expect(PROPELLANTS['rj-hydrogen'].heatingShare).toBeUndefined();
