@@ -448,6 +448,11 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     'Cheap and plentiful, and much lighter: the fastest exhaust here, the least thrust, and the hardest to ionise.', 'argon gas'),
   iodine: beamPropellant('iodine', 'Iodine',
     'Almost as heavy as xenon and stored as a solid, so it needs no pressure tank. It corrodes what it touches.', 'solid iodine, warmed to a vapour'),
+  // What only the plasma thrusters use.
+  'plasma-hydrogen': beamPropellant('plasma-hydrogen', 'Hydrogen',
+    'The lightest atom there is: by far the fastest exhaust, and the least push for the power.', 'hydrogen gas'),
+  lithium: beamPropellant('lithium', 'Lithium',
+    'A light metal, fed in as a vapour. The easiest of all to ionise, so little power is wasted making the plasma. It coats whatever the exhaust touches.', 'lithium, boiled to a vapour'),
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

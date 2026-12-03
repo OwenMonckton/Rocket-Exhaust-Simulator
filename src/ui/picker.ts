@@ -32,6 +32,13 @@ export function silhouettePath(config: EngineConfig): string {
       const [l, t, rt, b] = [bx, by, bx + bw, by + bh].map((n) => n.toFixed(1));
       return `M${l} ${t}L${rt} ${t}L${rt} ${b}L${l} ${b}Z`;
     };
+    // A magnetoplasmadynamic thruster: an open cup, the anode, round a cathode rod.
+    if (profile.beam === 'mpd') return box(x, y - r, 0.2 * len, 2 * r) + box(x + 0.2 * len, y - r, 0.8 * len, 0.14 * r) + box(x + 0.2 * len, y + 0.86 * r, 0.8 * len, 0.14 * r) + box(x + 0.2 * len, y - 0.2 * r, 0.6 * len, 0.4 * r);
+    // A VASIMR: a narrow tube through three pairs of magnet coils.
+    if (profile.beam === 'vasimr') {
+      const coils = [0.08, 0.42, 0.76].map((t) => box(x + t * len, y - r, 0.16 * len, 0.55 * r) + box(x + t * len, y + 0.45 * r, 0.16 * len, 0.55 * r)).join('');
+      return box(x, y - 0.3 * r, len, 0.6 * r) + coils;
+    }
     if (profile.beam === 'ion') return box(x, y - r, len, 2 * r) + box(x + len + 3, y - r, 2, 2 * r) + box(x + len + 8, y - r, 2, 2 * r);
     return box(x, y - r, len * 0.5, 2 * r) + box(x + len * 0.5, y - r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y + 0.88 * r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y - 0.55 * r, len * 0.5, 1.1 * r);
   }

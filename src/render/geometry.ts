@@ -1,7 +1,7 @@
 import { areaRatio, machFromAreaRatio } from '../physics/nozzle';
 import { gasFor } from '../physics/engine';
 import { EXHAUSTS, divergingWall, edCapRadii, edCapTilt, ringWallRadius } from '../physics/exhausts';
-import type { BeamType } from '../physics/electric';
+import { isBeamType, type BeamType } from '../physics/electric';
 import { isBeam } from '../physics/parts';
 import type { EngineConfig } from '../physics/types';
 
@@ -47,11 +47,11 @@ export interface EngineProfile {
 }
 
 /** A beam thruster's body as a share of its diameter: a gridded thruster's discharge chamber is deep, a Hall thruster is a flat disc. */
-const BEAM_BODY: Record<BeamType, number> = { ion: 0.6, hall: 0.35 };
+const BEAM_BODY: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, vasimr: 1.6 };
 
 /** The outline a beam thruster is laid out by: a body as wide as its diameter, with its small neutraliser beside it. */
 function beamProfile(cfg: EngineConfig): EngineProfile {
-  const beam: BeamType = cfg.energy === 'hall' ? 'hall' : 'ion';
+  const beam: BeamType = isBeamType(cfg.energy) ? cfg.energy : 'ion';
   const r = cfg.exitDia / 2;
   const length = BEAM_BODY[beam] * cfg.exitDia;
   return {

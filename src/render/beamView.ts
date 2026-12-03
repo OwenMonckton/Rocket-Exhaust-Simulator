@@ -1,20 +1,20 @@
 // The picture of a beam thruster: a gridded ion thruster or a Hall-effect thruster, cut away, and
 // the beam of charged atoms it throws out. Drawn on the 2D canvas; the gas simulation has no part
 // in it, because a beam of charged atoms in a vacuum is not a gas it can follow.
-import { BEAM_PROPELLANTS, isBeamPropellant, type BeamType } from '../physics/electric';
+import { BEAM_PROPELLANTS, isBeamPropellant, isBeamType, type BeamType } from '../physics/electric';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { css, drawScaleBar } from './drawUtil';
 import { engineProfile, type View } from './geometry';
 
 /** How far each side of straight back a thruster's beam spreads, degrees: grids aim it, a Hall channel does not. */
-const HALF_ANGLE: Record<BeamType, number> = { ion: 12, hall: 35 };
+const HALF_ANGLE: Record<BeamType, number> = { ion: 12, hall: 35, mpd: 40, vasimr: 24 };
 /** How far the beam is drawn, in thruster diameters, before it has faded from sight. */
 const BEAM_DIAMETERS = 12;
 /** Power per square metre of the thruster's face at which the beam is as bright as it is drawn. */
 const BRIGHT_W_PER_M2 = 1e5;
 
 /** A thruster's body as a share of its diameter, as the layout has it (geometry.ts). */
-export const BEAM_BODY_LENGTH: Record<BeamType, number> = { ion: 0.6, hall: 0.35 };
+export const BEAM_BODY_LENGTH: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, vasimr: 1.6 };
 /** A Hall thruster's channel runs from this share of its radius out to its edge. */
 export const HALL_CHANNEL_INNER = 0.6;
 
@@ -68,7 +68,7 @@ export function drawBeamThruster(
   widthPx: number,
   heightPx: number,
 ): void {
-  const type: BeamType = cfg.energy === 'hall' ? 'hall' : 'ion';
+  const type: BeamType = isBeamType(cfg.energy) ? cfg.energy : 'ion';
   const r = (cfg.exitDia / 2) * view.ppm;
   const len = engineProfile(cfg).length * view.ppm;
   const x0 = view.originX;
@@ -83,7 +83,8 @@ export function drawBeamThruster(
     const reach = Math.min(lengthM * view.ppm, widthPx - x1 + 40);
     const theta = (halfAngleDeg * Math.PI) / 180;
     // A Hall thruster's beam leaves a ring near its rim; the grids' beam leaves the whole face.
-    const start = r * (type === 'hall' ? 0.95 : 0.92);
+    // A VASIMR's plasma is a narrow column held well inside its magnets.
+    const start = r * (type === 'hall' ? 0.95 : type === 'vasimr' ? 0.4 : 0.92);
     const spread = Math.tan(theta) * reach;
     // Where the beam's two edges would meet if they ran back through the thruster.
     const apexX = x1 - start / Math.tan(theta);
@@ -151,6 +152,65 @@ export function drawBeamThruster(
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  } else if (type === 'mpd') {
+    // An open cup: the anode is its wall, and the cathode a rod down its middle. The arc runs
+    // from one to the other through the gas.
+    const wall = Math.max(2, 0.12 * r);
+    const back = 0.2 * len;
+    ctx.fillStyle = '#d9d2c4';
+    ctx.fillRect(x0, cy - r, back, 2 * r);
+    ctx.strokeRect(x0, cy - r, back, 2 * r);
+    ctx.fillStyle = '#10151a';
+    ctx.fillRect(x0 + back, cy - r + wall, len - back, 2 * (r - wall));
+    if (alpha > 0) {
+      const glow = ctx.createLinearGradient(x0 + back, 0, x1, 0);
+      glow.addColorStop(0, css(colour, 0.35 * alpha));
+      glow.addColorStop(1, css(colour, 0.8 * alpha));
+      ctx.fillStyle = glow;
+      ctx.fillRect(x0 + back, cy - r + wall, len - back, 2 * (r - wall));
+    }
+    ctx.fillStyle = '#a0683a';
+    for (const top of [cy - r, cy + r - wall]) {
+      ctx.fillRect(x0 + back, top, len - back, wall);
+      ctx.strokeRect(x0 + back, top, len - back, wall);
+    }
+    // The cathode, glowing hot at its tip when lit.
+    const rod = 0.2 * r;
+    ctx.fillStyle = METAL_DARK;
+    ctx.fillRect(x0 + back, cy - rod, 0.6 * (len - back), 2 * rod);
+    ctx.strokeRect(x0 + back, cy - rod, 0.6 * (len - back), 2 * rod);
+    if (alpha > 0) {
+      ctx.fillStyle = css([1, 0.85, 0.6], 0.8 * alpha);
+      ctx.fillRect(x0 + back + 0.5 * (len - back), cy - rod, 0.1 * (len - back), 2 * rod);
+    }
+  } else if (type === 'vasimr') {
+    // A ceramic tube down the middle, through a row of magnet coils. The first aerial turns the
+    // gas to plasma, the second heats it, and the magnets' field opens out at the end as a nozzle.
+    const tube = 0.42 * r;
+    const lining = Math.max(1.5, 0.05 * r);
+    ctx.fillStyle = '#d9d2c4';
+    ctx.fillRect(x0, cy - tube, len, 2 * tube);
+    ctx.fillStyle = '#10151a';
+    ctx.fillRect(x0, cy - tube + lining, len, 2 * (tube - lining));
+    if (alpha > 0) {
+      const glow = ctx.createLinearGradient(x0, 0, x1, 0);
+      glow.addColorStop(0, css(colour, 0.05 * alpha));
+      glow.addColorStop(0.35, css(colour, 0.45 * alpha));
+      glow.addColorStop(1, css(colour, 0.9 * alpha));
+      ctx.fillStyle = glow;
+      ctx.fillRect(x0, cy - tube + lining, len, 2 * (tube - lining));
+    }
+    ctx.strokeRect(x0, cy - tube, len, 2 * tube);
+    for (const t of [0.06, 0.4, 0.74]) {
+      for (const top of [cy - r, cy + 0.55 * r]) {
+        ctx.fillStyle = '#a0683a';
+        ctx.fillRect(x0 + t * len, top, 0.2 * len, 0.45 * r);
+        ctx.strokeRect(x0 + t * len, top, 0.2 * len, 0.45 * r);
+      }
+    }
+    // The two aerials, as bands round the tube between the coils.
+    ctx.fillStyle = METAL;
+    for (const t of [0.29, 0.63]) ctx.fillRect(x0 + t * len, cy - tube - lining, 0.08 * len, 2 * (tube + lining));
   } else {
     // A disc with a ring-shaped channel in its face, round a centre pole.
     const inner = HALL_CHANNEL_INNER * r;
@@ -185,6 +245,11 @@ export function drawBeamThruster(
 
   // --- The neutraliser: a small cathode beside the thruster that feeds electrons into the beam,
   // so the spacecraft does not charge up.
+  // The plasma thrusters need none: what they throw out is already neutral.
+  if (type === 'mpd' || type === 'vasimr') {
+    drawScaleBar(ctx, view.ppm, heightPx);
+    return;
+  }
   const nLen = Math.max(10, 0.5 * len);
   const nR = Math.max(3, 0.07 * r);
   const nx = x1 - 0.7 * nLen;

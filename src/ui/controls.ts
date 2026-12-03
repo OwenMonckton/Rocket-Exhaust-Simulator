@@ -143,7 +143,20 @@ export function formatAltitude(km: number, flight: Pick<FlightState, 'world'> = 
 /** Electrical power, in watts below a kilowatt. */
 export function formatPower(kW: number): string {
   if (kW < 1) return `${Math.round(kW * 1000)} W`;
+  if (kW >= 1000) return `${(kW / 1000).toFixed(2)} MW`;
+  if (kW >= 100) return `${Math.round(kW)} kW`;
   return kW < 10 ? `${kW.toFixed(2)} kW` : `${kW.toFixed(1)} kW`;
+}
+
+/** What the voltage slider is called on each beam thruster: an arc's volts and a VASIMR's ion energy are not a grid's. */
+export function voltageCopy(energy: EnergyId): { label: string; tip: string } {
+  if (energy === 'vasimr') return { label: 'Ion energy', tip: TIPS.ionEnergy };
+  return { label: 'Voltage', tip: energy === 'mpd' ? TIPS.arcVoltage : TIPS.voltage };
+}
+
+/** The voltage slider's step, V: an arc runs at tens of volts, so it is set to the volt. */
+export function voltageStep(energy: EnergyId): number {
+  return rangesFor(energy).voltage.min < 50 ? 1 : 10;
 }
 
 type MixKind = 'ratio' | 'temperature' | 'none' | 'power';
@@ -393,7 +406,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           label: 'Power',
           tip: TIPS.powerKW,
           log: true,
-          range: () => RANGES.powerKW,
+          range: (s) => rangesFor(s.config.energy).powerKW,
           get: (s) => s.config.powerKW,
           set: (v) => store.set({ config: { powerKW: Number(v.toPrecision(3)) } }),
           format: (v) => formatPower(v),
@@ -406,8 +419,12 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           log: true,
           range: (s) => rangesFor(s.config.energy).voltage,
           get: (s) => s.config.voltage,
-          set: (v) => store.set({ config: { voltage: Math.round(v / 10) * 10 } }),
-          format: (v) => formatVoltage(v),
+          set: (v) => {
+            const step = voltageStep(store.get().config.energy);
+            store.set({ config: { voltage: Math.round(v / step) * step } });
+          },
+          format: (v, s) => (s.config.energy === 'vasimr' ? `${Math.round(v).toLocaleString('en-US')} eV` : formatVoltage(v)),
+          describe: (s) => voltageCopy(s.config.energy),
           hidden: (s) => !voltageShown(s),
         },
       ],

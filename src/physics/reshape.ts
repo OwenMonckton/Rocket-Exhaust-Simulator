@@ -98,6 +98,9 @@ export function withEnergy(cfg: EngineConfig, energy: EnergyId, throttle = 1): E
 const BEAM_STARTER: Partial<Record<EnergyId, Pick<EngineConfig, 'powerKW' | 'voltage' | 'exitDia'>>> = {
   ion: { powerKW: 2.3, voltage: 1100, exitDia: 0.3 },
   hall: { powerKW: 1.35, voltage: 300, exitDia: 0.1 },
+  // Princeton's benchmark thruster at 20,000 A, and the VX-200.
+  mpd: { powerKW: 3000, voltage: 150, exitDia: 0.19 },
+  vasimr: { powerKW: 200, voltage: 550, exitDia: 0.4 },
 };
 
 /** What each heated-gas electric source starts at: its power, kW. */
@@ -111,7 +114,7 @@ function electricStarter(cfg: EngineConfig, energy: EnergyId): EngineConfig {
   if (isBeam(energy)) {
     const start = BEAM_STARTER[energy]!;
     // The blank engine's proportions stand in for the dimensions a beam thruster does not have.
-    return sanitize({ ...starterEngine(), presetId: null, energy, propellant: 'xenon', exhaust: 'none', ...start });
+    return sanitize({ ...starterEngine(), presetId: null, energy, propellant: propellantsFor(energy)[0], exhaust: 'none', ...start });
   }
   const source = ENERGY_SOURCES[energy];
   const throatDia = 0.0006;

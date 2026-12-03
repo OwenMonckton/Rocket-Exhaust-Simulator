@@ -12,7 +12,12 @@ interface PartState {
 }
 
 const kelvin = (t: number) => `${Math.round(t).toLocaleString('en-US')} K`;
-const kilowatts = (w: number) => (w < 1000 ? `${Math.round(w)} W` : w < 10000 ? `${(w / 1000).toFixed(2)} kW` : `${(w / 1000).toFixed(1)} kW`);
+const kilowatts = (w: number) =>
+  w < 1000 ? `${Math.round(w)} W`
+  : w < 10000 ? `${(w / 1000).toFixed(2)} kW`
+  : w < 1e5 ? `${(w / 1000).toFixed(1)} kW`
+  : w < 1e6 ? `${Math.round(w / 1000)} kW`
+  : `${(w / 1e6).toFixed(2)} MW`;
 
 /**
  * What the part picked as `id` is doing to this engine now, in a few words from the physics:
@@ -25,6 +30,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
   const kind = ENERGY_SOURCES[s.config.energy].kind;
   switch (id) {
     case 'energy':
+      if (s.config.energy === 'vasimr') return `${kilowatts(r.electric!.power)}, ${Math.round(s.config.voltage).toLocaleString('en-US')} eV for each ion`;
       if (kind === 'beam') return `${kilowatts(r.electric!.power)} at ${Math.round(s.config.voltage).toLocaleString('en-US')} V`;
       if (kind === 'thermal') return `${kilowatts(r.electric!.power)} heating the gas to ${kelvin(r.tc)}`;
       if (s.config.energy === 'reactor') return `Gas heated to ${kelvin(r.tc)}`;
@@ -36,7 +42,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
       return `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;
     case 'propellant':
       return kind === 'beam'
-        ? `Atoms leaving at ${(r.exitVelocity / 1000).toFixed(1)} km/s`
+        ? `${s.config.energy === 'mpd' || s.config.energy === 'vasimr' ? 'Plasma' : 'Atoms'} leaving at ${(r.exitVelocity / 1000).toFixed(1)} km/s`
         : `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;
     case 'oxidiser': {
       const of = s.config.mixtureRatio;

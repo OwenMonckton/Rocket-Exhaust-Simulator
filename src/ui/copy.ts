@@ -21,6 +21,8 @@ export const TIPS = {
   plugShare: 'How much of the throat the plug fills. A bigger plug leaves a thinner ring further out: it adjusts better to the thick air near the ground, but its wide flat back drags more once the engine is in space.',
   powerKW: 'The electrical power the engine draws. More power heats the propellant further, for a faster exhaust, until the heater or the arc cannot take it.',
   voltage: 'The voltage that throws the charged atoms out. More volts means a faster exhaust and better efficiency, but on the same power fewer atoms can be thrown, so the thrust falls.',
+  arcVoltage: 'The voltage across the arc. The current is the power divided by this, and the push goes with the current squared: fewer volts means far more push and a slower exhaust. Too many volts for the power and the exhaust outruns what the propellant can carry.',
+  ionEnergy: 'The energy the second stage\u2019s radio waves give each ion, in electron-volts. More means a faster exhaust and better efficiency, but on the same power fewer ions can be heated, so the thrust falls.',
   beamDia: 'Width of the thruster\u2019s face. A wider thruster spreads the same power over more area, which keeps it further inside its limit. It does not change the thrust.',
   chamberPressureBar: 'How hard the engine is pushed. More pressure means more thrust, more heat and more stress.',
   energy: 'Where the engine gets its energy. Changing it rebuilds the chamber to suit, keeping the throat and nozzle.',
@@ -179,6 +181,14 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     title: 'Channel overheated',
     text: 'The power that does not become thrust ends up heating the channel walls, and this was more than they can shed: the thruster tripped off. It is unharmed. Lower the power or widen the thruster.',
   },
+  onset: {
+    title: 'Too much current for the flow',
+    text: 'The current through this thruster has to be carried by its propellant, and at this exhaust speed there were too few atoms passing to carry it. The arc starved, went unsteady and began to eat the electrodes, so the thruster tripped off. It is unharmed. Lower the voltage, raise the power, or use a lighter propellant.',
+  },
+  plasmaOverheat: {
+    title: 'Overheated',
+    text: 'The power that does not become thrust ends up as heat in the thruster, and this was more than it can shed: it tripped off. It is unharmed. Lower the power or widen the thruster.',
+  },
   backpressure: {
     title: 'The air is pressing back too hard',
     text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get up to speed in the throat. No figure for it here would be real, and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner.',
@@ -205,6 +215,8 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   noVacuum: 'This thruster only runs in a vacuum: take it up until the altitude reads vacuum.',
   gridOverload: 'Past its limit: the grids cannot pass this much current.',
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
+  onset: 'Past its limit: too much current for this flow of propellant to carry.',
+  plasmaOverheat: 'Past its limit: the thruster cannot shed this much heat.',
 };
 
 /** The line under the limit bars about the engine's failure, or '' when it has none. */
@@ -478,6 +490,15 @@ export function limitCopy(key: keyof typeof LIMIT_COPY, energy: EnergyId): { lab
   }
   if (key === 'heating' && energy === 'hall') {
     return { label: 'Channel heat', tip: 'How close the channel walls are to the most waste heat they can shed. The power that does not become thrust ends up here. It rises with power and falls with a wider thruster.' };
+  }
+  if (key === 'structural' && energy === 'mpd') {
+    return { label: 'Onset', tip: 'How close the exhaust is to the fastest this propellant can carry the current for. Past it the arc starves and eats the electrodes. It rises with the voltage and falls with more power; a lighter propellant allows a faster exhaust.' };
+  }
+  if (key === 'heating' && energy === 'mpd') {
+    return { label: 'Electrode heat', tip: 'How close the electrodes are to the most waste heat they can shed. The power that does not become thrust ends up here. It rises with power and falls with a wider thruster.' };
+  }
+  if (key === 'heating' && energy === 'vasimr') {
+    return { label: 'Wall heat', tip: 'How close the thruster is to the most waste heat it can shed. The magnets hold the plasma off the walls, but the power that does not become thrust still ends up as heat. It rises with power and falls with a wider thruster.' };
   }
   if (key === 'heating' && energy === 'resistojet') {
     return { label: LIMIT_COPY.heating.label, tip: 'How close the hottest part is to failing: the heater, which must run hotter than the gas it heats, or the throat. Heat rises with power and falls with more propellant flow.' };

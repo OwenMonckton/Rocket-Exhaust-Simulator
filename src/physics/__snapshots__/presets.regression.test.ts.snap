@@ -315,6 +315,41 @@ exports[`example engines > figures for nswr 1`] = `
 }
 `;
 
+exports[`example engines > figures for princeton-mpd 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.5760732936,
+    "instability": 0,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1402.109793,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6061275021,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.5760732936,
+    "instability": 0,
+    "isp": 1402.109793,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1402.109793,
+    "massFlow": 0.005818181818,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6061275021,
+    "tc": 0,
+    "thrust": 80,
+  },
+}
+`;
+
 exports[`example engines > figures for raptor-2 1`] = `
 {
   "seaLevel": {
@@ -556,6 +591,41 @@ exports[`example engines > figures for spt-100 1`] = `
     "structural": 0,
     "tc": 0,
     "thrust": 0.08618503424,
+  },
+}
+`;
+
+exports[`example engines > figures for vx-200 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.5091882124,
+    "instability": 0,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 4894.303425,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.5091882124,
+    "instability": 0,
+    "isp": 4894.303425,
+    "ispSeaLevel": 0,
+    "ispVacuum": 4894.303425,
+    "massFlow": 0.0001180834277,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 5.667617294,
   },
 }
 `;

@@ -1,3 +1,4 @@
+import type { BeamType } from './electric';
 import { FUEL_IDS, OXIDISER_IDS } from './chem/ingredients';
 import { sanitize, simulate } from './engine';
 import { ENERGY_SOURCES } from './parts';
@@ -38,7 +39,7 @@ interface Spec {
   /** Electrical power, kW, for an electric engine */
   powerKW?: number;
   /** A beam thruster: its type, its voltage and the diameter of its face, m. The engine dimensions above are then unused. */
-  beam?: { type: 'ion' | 'hall'; voltage: number; diameterM: number };
+  beam?: { type: BeamType; voltage: number; diameterM: number };
   published: Preset['published'];
 }
 
@@ -210,6 +211,27 @@ const SPECS: Spec[] = [
     // 170 mm here is an assumption, and only its heat gauge depends on it.
     ...BEAM_SPEC, powerKW: 4.5, beam: { type: 'hall', voltage: 400, diameterM: 0.17 },
     published: { thrustKN: 0.000254, atVacuum: true, ispVac: 2150 },
+  },
+  {
+    id: 'princeton-mpd',
+    name: 'Princeton benchmark MPD thruster',
+    blurb: 'Princeton University\u2019s laboratory thruster, the most-measured of its kind. Twenty thousand amps through argon: three megawatts, and as much push as a small rocket engine. It only ever ran in pulses a thousandth of a second long.',
+    // Choueiri and Ziemer, "Quasi-steady magnetoplasmadynamic thruster performance database",
+    // J. Propulsion and Power, 2001: at 6 g/s of argon and 20 kA their fitted curves give 150 V,
+    // 82.7 N and so 1,405 s. Anode 5.1 cm in radius at the throat and 9.3 cm at its lip.
+    ...BEAM_SPEC, propellant: 'argon', powerKW: 3000, beam: { type: 'mpd', voltage: 150, diameterM: 0.19 },
+    published: { thrustKN: 0.0827, atVacuum: true, ispVac: 1405 },
+  },
+  {
+    id: 'vx-200',
+    name: 'VX-200 (VASIMR)',
+    blurb: 'Ad Astra Rocket Company\u2019s 200 kW test engine, run in a vacuum chamber in Houston from 2009. Thirty kilowatts of radio waves make the argon plasma and 170 more heat it. It has never flown.',
+    // Longmier et al., J. Propulsion and Power, 2014: 72 +/- 6% thruster efficiency at 4,900 +/-
+    // 300 s on argon at 200 kW of radio power; 30 kW to the first stage. The 5.8 N is what those
+    // figures imply, and what secondary sources quote. The 550 here is the energy that gives its
+    // ions that speed, and the 0.4 m its bore, which is an assumption: only the heat gauge uses it.
+    ...BEAM_SPEC, propellant: 'argon', powerKW: 200, beam: { type: 'vasimr', voltage: 550, diameterM: 0.4 },
+    published: { thrustKN: 0.0058, atVacuum: true, ispVac: 4900 },
   },
 ];
 

@@ -22,9 +22,11 @@ export type PropellantId =
   | 'xenon'
   | 'krypton'
   | 'argon'
-  | 'iodine';
+  | 'iodine'
+  | 'plasma-hydrogen'
+  | 'lithium';
 
-export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall';
+export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr';
 export type ExhaustId = 'bell' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';
 
 export type RGB = [number, number, number];
@@ -194,6 +196,10 @@ export type Failure =
   | 'gridOverload'
   /** A Hall thruster whose channel cannot shed its waste heat */
   | 'channelOverheat'
+  /** A magnetoplasmadynamic thruster run at more current than its flow of propellant can carry */
+  | 'onset'
+  /** A plasma thruster whose electrodes or walls cannot shed its waste heat */
+  | 'plasmaOverheat'
   /** The outside air presses back too hard for the chamber to push its gas out through the throat */
   | 'backpressure';
 

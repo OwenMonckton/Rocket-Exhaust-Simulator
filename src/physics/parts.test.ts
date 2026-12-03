@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitize } from './engine';
-import { ENERGY_IDS, ENERGY_SOURCES, isEnergyId, isExhaustId, propellantsFor } from './parts';
+import { ENERGY_IDS, ENERGY_SOURCES, isBeam, isEnergyId, isExhaustId, propellantsFor } from './parts';
 import { getPreset } from './presets';
 import { PROPELLANTS, PROPELLANT_IDS, isPropellantId } from './propellants';
 
@@ -12,8 +12,9 @@ describe('engine parts', () => {
     for (const e of ENERGY_IDS) {
       const offered = propellantsFor(e);
       expect(offered.length).toBeGreaterThan(0);
-      // The two beam thrusters share theirs, which are filed under the ion thruster.
-      expect(offered).toEqual(PROPELLANT_IDS.filter((id) => PROPELLANTS[id].energy === (e === 'hall' ? 'ion' : e)));
+      // The beam thrusters' are all filed under the ion thruster, and each kind offers its own of them.
+      if (isBeam(e)) expect(offered.every((id) => PROPELLANTS[id].energy === 'ion'), e).toBe(true);
+      else expect(offered).toEqual(PROPELLANT_IDS.filter((id) => PROPELLANTS[id].energy === e));
     }
   });
 

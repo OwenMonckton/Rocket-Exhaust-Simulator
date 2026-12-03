@@ -91,6 +91,10 @@ const BEAM_DIA: Range = { min: 0.03, max: 1, fallback: 0.3 };
 const BEAM: Partial<Record<EnergyId, Partial<Record<keyof typeof RANGES, Range>>>> = {
   ion: { exitDia: BEAM_DIA, voltage: { min: 300, max: 5000, fallback: 1100 } },
   hall: { exitDia: BEAM_DIA, voltage: { min: 100, max: 1000, fallback: 300 } },
+  // The plasma thrusters only pay their way at hundreds of kilowatts. An arc runs at tens of volts;
+  // a VASIMR's "voltage" is the energy its heating gives each ion, in volts.
+  mpd: { exitDia: BEAM_DIA, voltage: { min: 20, max: 600, fallback: 150 }, powerKW: { min: 10, max: 20000, fallback: 3000 } },
+  vasimr: { exitDia: BEAM_DIA, voltage: { min: 50, max: 3000, fallback: 550 }, powerKW: { min: 10, max: 2000, fallback: 200 } },
 };
 
 /** The span of every setting for an engine built round `energy`. */
@@ -223,7 +227,7 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
     coneAngleDeg: clampTo(cfg.coneAngleDeg, RANGES.coneAngleDeg),
     innerExitDia,
     plugShare,
-    powerKW: clampTo(cfg.powerKW, RANGES.powerKW),
+    powerKW: clampTo(cfg.powerKW, R.powerKW),
     voltage: clampTo(cfg.voltage, R.voltage),
     regenCooled: cfg.regenCooled === true,
   };

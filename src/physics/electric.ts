@@ -13,8 +13,13 @@ const E = 1.602176634e-19;  // C, the charge of one electron
 const U = 1.66053907e-27;   // kg, one atomic mass unit
 const G0 = 9.80665;
 
-export type BeamType = 'ion' | 'hall';
-export type BeamPropellantId = 'xenon' | 'krypton' | 'argon' | 'iodine';
+export type BeamType = 'ion' | 'hall' | 'mpd' | 'vasimr';
+export type BeamPropellantId = 'xenon' | 'krypton' | 'argon' | 'iodine' | 'plasma-hydrogen' | 'lithium';
+
+const BEAM_TYPES: BeamType[] = ['ion', 'hall', 'mpd', 'vasimr'];
+export function isBeamType(id: string): id is BeamType {
+  return (BEAM_TYPES as string[]).includes(id);
+}
 
 export interface BeamPropellant {
   /** Mass of one atom, atomic mass units */
@@ -32,6 +37,9 @@ export const BEAM_PROPELLANTS: Record<BeamPropellantId, BeamPropellant> = {
   argon: { massU: 39.95, ioniseEV: 15.76, colour: [0.92, 0.55, 0.95], colourName: 'pink-violet' },
   // Iodine is stored as a solid and leaves as single atoms.
   iodine: { massU: 126.9, ioniseEV: 10.45, colour: [0.8, 0.95, 0.45], colourName: 'yellow-green' },
+  // The plasma thrusters' own. Hydrogen leaves as single atoms.
+  'plasma-hydrogen': { massU: 1.008, ioniseEV: 13.6, colour: [1.0, 0.5, 0.62], colourName: 'pink-red' },
+  lithium: { massU: 6.94, ioniseEV: 5.39, colour: [1.0, 0.25, 0.22], colourName: 'deep red' },
 };
 
 export function isBeamPropellant(id: string): id is BeamPropellantId {
@@ -78,7 +86,60 @@ const HALL_CHANNEL_SHARE = 0.4;
 /** The most waste heat a channel's walls can shed, W per square metre of channel. Puts the SPT-100 and the XR-5 near half. */
 const K_HALL = 4.5e5;
 
+// ---- Magnetoplasmadynamic ----
+/**
+ * Newtons of push per ampere squared. Theory (Maecker's law) sets it by the electrodes' radii
+ * alone: 2.4e-7 for Princeton's benchmark thruster. That thruster measured 2.0e-7 (Choueiri and
+ * Ziemer, 2001) and NASA Glenn's 1.8e-7 (LaPointe et al., NASA/TM-2004-213226); the measured one
+ * is used.
+ */
+const MPD_THRUST_FACTOR = 2.0e-7;
+/** Volts lost at the two electrodes before any reach the gas (25 V measured at the anode alone). */
+const MPD_FALL_V = 25;
+/**
+ * The share of the power that does reach the gas that ends up as thrust; the rest heats and
+ * ionises it. Argon's and hydrogen's are set to the Princeton thruster's measurements. Lithium's
+ * is from a Moscow Aviation Institute thruster that had a magnet to help it, the only lithium
+ * figures found, so it flatters a thruster without one.
+ */
+const MPD_THRUST_SHARE: Partial<Record<BeamPropellantId, number>> = { argon: 0.22, 'plasma-hydrogen': 0.4, lithium: 0.45 };
+/**
+ * "Onset": pushed to an exhaust faster than this many times the speed at which an atom carries its
+ * own ionisation energy, the current has too few atoms to carry it, starves the anode and eats the
+ * electrodes. Set to the best the Princeton thruster did on argon, 2,300 s; thrusters differ in
+ * this several times over (NASA Glenn's reached 6,000 s).
+ */
+export const MPD_ONSET = 2.6;
+/**
+ * The most waste heat the electrodes can shed, W per square metre of the thruster's face: about
+ * the most a water-cooled electrode survives. Generous: the megawatt thrusters this is fitted to
+ * only ever ran in pulses of a few thousandths of a second.
+ */
+const K_MPD = 1.5e8;
+
+// ---- VASIMR ----
+/** Volts' worth of power its first stage spends making each argon ion: 30 kW of the VX-200's 200. */
+const VASIMR_COST_ARGON_V = 105;
+/** The share of the second stage's radio power that reaches the ions (Longmier et al. 2014: 85 to 89%). */
+const VASIMR_COUPLING = 0.89;
+/** The share of the push that points straight back out of the magnetic nozzle. */
+const VASIMR_BEAM_SHARE = 0.96;
+const VASIMR_USED_SHARE = 0.97;
+/** The most waste heat its walls can shed, W per square metre of its face. Puts the VX-200 near half. */
+const K_VASIMR = 1e6;
+
 const XENON = BEAM_PROPELLANTS.xenon;
+
+/** A magnetoplasmadynamic thruster's push, in newtons per ampere squared. */
+export function mpdThrustFactor(): number {
+  return MPD_THRUST_FACTOR;
+}
+
+/** The exhaust speed at which a magnetoplasmadynamic thruster on `propellant` reaches onset, m/s. */
+export function onsetSpeed(propellant: BeamPropellantId): number {
+  const p = BEAM_PROPELLANTS[propellant];
+  return MPD_ONSET * Math.sqrt((2 * E * p.ioniseEV) / (p.massU * U));
+}
 
 /**
  * The shares a thruster of `type` runs at on `propellant` at `voltage`: of its power that becomes
@@ -91,6 +152,15 @@ export function beamShares(type: BeamType, propellant: BeamPropellantId, voltage
     // An atom that is harder to ionise costs more to make an ion of.
     const cost = ION_COST_XENON_V * (p.ioniseEV / XENON.ioniseEV);
     return { electrical: voltage / (voltage + cost), beam: ION_BEAM_SHARE, used: ION_USED_SHARE, lostVolts: 0 };
+  }
+  if (type === 'vasimr') {
+    // Each ion costs its making, then the energy the setting asks for, less what the heating loses on the way.
+    const cost = VASIMR_COST_ARGON_V * (p.ioniseEV / BEAM_PROPELLANTS.argon.ioniseEV);
+    return { electrical: voltage / (cost + voltage / VASIMR_COUPLING), beam: VASIMR_BEAM_SHARE, used: VASIMR_USED_SHARE, lostVolts: 0 };
+  }
+  if (type === 'mpd') {
+    const lostVolts = Math.min(MPD_FALL_V, 0.5 * voltage);
+    return { electrical: ((MPD_THRUST_SHARE[propellant] ?? 0.22) * (voltage - lostVolts)) / voltage, beam: 1, used: 1, lostVolts };
   }
   return {
     electrical: HALL_ELECTRICAL_SHARE,
@@ -111,21 +181,37 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
   const shares = beamShares(type, propellant, cfg.voltage);
   const vNet = cfg.voltage - shares.lostVolts;
 
-  const current = (shares.electrical * power) / cfg.voltage;
-  const speed = Math.sqrt((2 * E * vNet) / m);
-  const thrust = shares.beam * current * Math.sqrt((2 * m * vNet) / E);
-  const flow = (current * m) / (E * shares.used);
+  let current: number;
+  let speed: number;
+  let thrust: number;
+  let flow: number;
+  if (type === 'mpd') {
+    // The whole current crosses the gas, and its own magnetic field does the pushing. The power
+    // that becomes thrust then fixes how much gas that push is spread over.
+    current = power / cfg.voltage;
+    thrust = mpdThrustFactor() * current ** 2;
+    flow = thrust ** 2 / (2 * shares.electrical * power);
+    speed = thrust / flow;
+  } else {
+    current = (shares.electrical * power) / cfg.voltage;
+    speed = Math.sqrt((2 * E * vNet) / m);
+    thrust = shares.beam * current * Math.sqrt((2 * m * vNet) / E);
+    flow = (current * m) / (E * shares.used);
+  }
   const isp = thrust / (flow * G0);
   const efficiency = thrust ** 2 / (2 * flow * power);
 
   const face = (Math.PI / 4) * cfg.exitDia ** 2;
-  // Each type has one limit: the grids' current, or the channel's heat.
+  // Each type has its limits: the grids' current, onset, or the heat its walls must shed.
   const gridLimit = K_GRID * Math.sqrt(XENON.massU / BEAM_PROPELLANTS[propellant].massU) * cfg.voltage ** 1.5;
-  const grid = type === 'ion' ? current / face / gridLimit : 0;
-  const heat = type === 'hall' ? (power * (1 - efficiency)) / (K_HALL * HALL_CHANNEL_SHARE * face) : 0;
+  const grid = type === 'ion' ? current / face / gridLimit : type === 'mpd' ? speed / onsetSpeed(propellant) : 0;
+  const sheds = type === 'hall' ? K_HALL * HALL_CHANNEL_SHARE : type === 'mpd' ? K_MPD : type === 'vasimr' ? K_VASIMR : 0;
+  const heat = sheds > 0 ? (power * (1 - efficiency)) / (sheds * face) : 0;
+  const over: Failure = type === 'mpd' ? 'onset' : 'gridOverload';
+  const hot: Failure = type === 'hall' ? 'channelOverheat' : 'plasmaOverheat';
 
   const lit = pa < BEAM_VACUUM_PA;
-  const failure: Failure = !lit ? 'noVacuum' : grid >= 1 ? 'gridOverload' : heat >= 1 ? 'channelOverheat' : null;
+  const failure: Failure = !lit ? 'noVacuum' : grid >= 1 ? over : heat >= 1 ? hot : null;
 
   return {
     thrust: lit ? thrust : 0,

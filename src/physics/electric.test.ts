@@ -244,7 +244,7 @@ describe('swapping to and from a beam thruster', () => {
   });
 });
 
-describe('the four beam thruster examples', () => {
+describe('the beam thruster examples', () => {
   // Published figures; presets.ts names the source of each.
   const published = [
     { id: 'nstar', energy: 'ion', powerKW: 2.3, voltage: 1100, thrust: 0.092, isp: 3100 },
@@ -252,22 +252,28 @@ describe('the four beam thruster examples', () => {
     { id: 'spt-100', energy: 'hall', powerKW: 1.35, voltage: 300, thrust: 0.083, isp: 1600 },
     // The BPT-4000's qualification thruster at 4.5 kW and 400 V (NASA/TM-2006-214453, Table 2).
     { id: 'xr-5', energy: 'hall', powerKW: 4.5, voltage: 400, thrust: 0.254, isp: 2150 },
+    // Princeton's benchmark thruster at 20 kA on 6 g/s of argon (Choueiri and Ziemer, 2001).
+    { id: 'princeton-mpd', energy: 'mpd', powerKW: 3000, voltage: 150, thrust: 82.7, isp: 1405 },
+    // The VX-200 at 200 kW (Longmier et al., 2014).
+    { id: 'vx-200', energy: 'vasimr', powerKW: 200, voltage: 550, thrust: 5.8, isp: 4900 },
   ] as const;
 
   it('are in the picker, after the twelve engines and the arcjet', () => {
-    expect(PRESETS.map((p) => p.id).slice(12)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5']);
+    expect(PRESETS.map((p) => p.id).slice(12)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5', 'princeton-mpd', 'vx-200']);
   });
 
   for (const want of published) {
     it(`${want.id} gives its published thrust and efficiency on its published power and voltage`, () => {
       const p = getPreset(want.id)!;
-      expect(p.config).toMatchObject({ energy: want.energy, propellant: 'xenon', powerKW: want.powerKW, voltage: want.voltage, exhaust: 'none' });
+      const plasma = want.energy === 'mpd' || want.energy === 'vasimr';
+      expect(p.config).toMatchObject({ energy: want.energy, propellant: plasma ? 'argon' : 'xenon', powerKW: want.powerKW, voltage: want.voltage, exhaust: 'none' });
       expect(sanitize(p.config)).toEqual(p.config);
       const r = simulate(p.config, space);
       expect(r.failure).toBeNull();
       expect(Math.abs(r.thrust - want.thrust) / want.thrust, `thrust ${r.thrust}`).toBeLessThan(0.1);
       expect(Math.abs(r.isp - want.isp) / want.isp, `isp ${r.isp}`).toBeLessThan(0.1);
-      expect(p.published).toMatchObject({ thrustKN: want.thrust / 1000, ispVac: want.isp, atVacuum: true });
+      expect(p.published).toMatchObject({ ispVac: want.isp, atVacuum: true });
+      expect(p.published.thrustKN).toBeCloseTo(want.thrust / 1000, 12);
       // Each sits at a believable share of its one limit.
       const load = Math.max(r.limits.structural, r.limits.heating);
       expect(load, `load ${load}`).toBeGreaterThan(1 / 3);

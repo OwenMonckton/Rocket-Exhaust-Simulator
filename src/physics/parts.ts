@@ -176,6 +176,26 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     instabilityRefDia: 100,
     starter: { contraction: 1, lStar: 1 },
   },
+  mpd: {
+    id: 'mpd',
+    name: 'Magnetoplasmadynamic thruster',
+    tip: 'A huge current is driven through the propellant, and the current\u2019s own magnetic field throws the gas out. By far the most push of any electric engine here, for hundreds of kilowatts or more. Only ever run in the laboratory. It only works in a vacuum.',
+    throttleable: true,
+    mixKind: 'none',
+    kind: 'beam',
+    instabilityRefDia: 100,
+    starter: { contraction: 1, lStar: 1 },
+  },
+  vasimr: {
+    id: 'vasimr',
+    name: 'VASIMR',
+    tip: 'Radio waves turn the propellant into plasma and then heat it, held off the walls by magnets, and a magnetic nozzle lets it out. It can trade push for exhaust speed on the same power. Tested on the ground, never flown. It only works in a vacuum.',
+    throttleable: true,
+    mixKind: 'none',
+    kind: 'beam',
+    instabilityRefDia: 100,
+    starter: { contraction: 1, lStar: 1 },
+  },
 };
 
 /** True for an engine that runs on electrical power. */
@@ -198,7 +218,20 @@ export { EXHAUSTS, EXHAUST_IDS, isExhaustId } from './exhausts';
 
 /** The propellants an energy source can use, in menu order. */
 export function propellantsFor(energy: EnergyId): PropellantId[] {
-  // The two beam thrusters share their propellants, which are filed under the ion thruster.
-  const filed = isBeam(energy) ? 'ion' : energy;
-  return PROPELLANT_IDS.filter((id) => PROPELLANTS[id].energy === filed);
+  // Every beam thruster's propellants are filed under the ion thruster, and each kind offers its own of them.
+  const offered = BEAM_OFFERS[energy];
+  if (offered) return offered;
+  return PROPELLANT_IDS.filter((id) => PROPELLANTS[id].energy === energy && !PLASMA_ONLY.includes(id));
 }
+
+/** The propellants only the plasma thrusters use: grids and Hall channels are not built for them. */
+const PLASMA_ONLY: PropellantId[] = ['plasma-hydrogen', 'lithium'];
+const GRID_GASES: PropellantId[] = ['xenon', 'krypton', 'argon', 'iodine'];
+
+/** What each beam thruster can run on, in menu order. */
+const BEAM_OFFERS: Partial<Record<EnergyId, PropellantId[]>> = {
+  ion: GRID_GASES,
+  hall: GRID_GASES,
+  mpd: ['argon', 'plasma-hydrogen', 'lithium'],
+  vasimr: ['argon', 'krypton', 'plasma-hydrogen'],
+};

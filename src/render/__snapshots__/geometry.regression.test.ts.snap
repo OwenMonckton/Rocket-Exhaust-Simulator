@@ -1625,6 +1625,31 @@ exports[`example engine shapes > shape of nswr 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of princeton-mpd 1`] = `
+{
+  "exitX": 0.152,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 0.1235,
+  "length": 0.152,
+  "maxRadius": 0.095,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      0.095,
+    ],
+    [
+      0.152,
+      0.095,
+    ],
+  ],
+  "throatX": 0.152,
+}
+`;
+
 exports[`example engine shapes > shape of raptor-2 1`] = `
 {
   "exitX": 2.22395566,
@@ -3006,6 +3031,31 @@ exports[`example engine shapes > shape of spt-100 1`] = `
     ],
   ],
   "throatX": 0.035,
+}
+`;
+
+exports[`example engine shapes > shape of vx-200 1`] = `
+{
+  "exitX": 0.64,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 0.26,
+  "length": 0.64,
+  "maxRadius": 0.2,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      0.2,
+    ],
+    [
+      0.64,
+      0.2,
+    ],
+  ],
+  "throatX": 0.64,
 }
 `;
 

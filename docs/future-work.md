@@ -1817,9 +1817,10 @@ owner asked for it to be worked through. Each item is struck off here when it is
 
 ### Bigger ideas, not started
 
-13. **More electric thrusters**: magnetoplasmadynamic, VASIMR.
-14. **Exhaust reacting with other worlds' air**, such as an oxidiser-rich exhaust burning in
-    Titan's methane.
+13. ~~**More electric thrusters**: magnetoplasmadynamic, VASIMR.~~ Done 3 December 2026: see
+    "Two plasma thrusters".
+14. ~~**Exhaust reacting with other worlds' air**, such as an oxidiser-rich exhaust burning in
+    Titan's methane.~~ Done 3 December 2026: see "Exhaust burning in another world's air".
 15. **A fresh UI critique**, to see where the score stands after everything since 29/40.
 
 ## Thrust trace
@@ -2669,4 +2670,71 @@ the model had no such thing. Owen asked for it to be modelled.
   they may carry a correction for the test chamber's pressure, so the model follows NASA's.
 - **Also in this change.** The solver's speed test now times the processor, not the clock: the
   heavier suite had made the clock unreliable when every file runs at once.
+
+## Two plasma thrusters (3 December 2026)
+
+Owen asked for the magnetoplasmadynamic (MPD) thruster and VASIMR, and approved a short design
+first. Both are beam thrusters like the ion and Hall ones: vacuum only, no chamber or nozzle, set
+by power, voltage and diameter (`src/physics/electric.ts`).
+
+- **MPD.** A huge current through the gas, whose own magnetic field throws it out.
+  - Current is power over voltage, and thrust is 2.0e-7 newtons per ampere squared. Theory gives
+    2.4e-7 for the Princeton thruster's shape; Princeton measured 2.0 and NASA Glenn 1.8, so the
+    measured figure is used.
+  - 25 V is lost at the electrodes. Of the rest, 22% becomes thrust on argon, 40% on hydrogen and
+    45% on lithium; that sets the flow and the exhaust speed.
+  - Checked against Princeton's benchmark thruster (Choueiri and Ziemer, 2001), seven points on
+    argon and hydrogen: thrust within 20%, Isp within 25%. Two low-current points from the ends of
+    their fitted curves read far off and are left out.
+  - It fails at "onset" (too much current for the flow, which eats the electrodes), set at an
+    exhaust 2.6 times the speed at which an atom carries its own ionisation energy: 2,300 s on
+    argon, the best Princeton's did. Real thrusters differ several times over in this: NASA
+    Glenn's reached 6,000 s.
+  - What is weak: lithium's 45% comes from a Moscow thruster that had a magnet to help, the only
+    lithium figures found. The heat limit is generous: these megawatt thrusters only ever ran in
+    pulses of thousandths of a second, and no source gave what they could take run steadily.
+- **VASIMR.** Radio waves make a plasma, more radio waves heat it, a magnetic nozzle lets it out.
+  - Each argon ion costs 105 V' worth of power to make; 89% of the heating power reaches the
+    ions; 96% of the push points straight back; 97% of the propellant is used. The "voltage"
+    slider is called Ion energy, in electron-volts.
+  - Checked against the VX-200 at 200 kW (Longmier et al., 2014): model 5.67 N, 4,894 s and 68%
+    efficient, against 4,900 s and 72 +/- 6% measured. The 5.8 N is what those figures imply and
+    what secondary sources quote; no primary source for it was read. The model's first stage
+    takes 29 kW where the real one took 30.
+  - Its one limit is heat. Its 0.4 m width is an assumption, and only the heat gauge uses it.
+- **In the app.** Two new energy sources and two new examples (Princeton benchmark MPD thruster,
+  VX-200). Power for these two runs to 20 MW and 2 MW; every other electric engine still stops at
+  100 kW. New propellants hydrogen and lithium, offered only to these two. Each has its own
+  drawing, picker card, gauges ("Onset", "Electrode heat", "Wall heat") and failure wording.
+  Checked in the running app.
+- **Not done.** No applied-field MPD thruster (a magnet added, as most recent ones have). No
+  steady-state heat model. Krypton and hydrogen in a VASIMR are untested against measurements.
+
+## Exhaust burning in another world's air (3 December 2026)
+
+Until now unburnt fuel flared on Earth and nothing flared anywhere else. Now it is worked out
+(`src/physics/airBurn.ts`).
+
+- **Each world has an air recipe** (`air` in `worlds.ts`): Earth 79% nitrogen and 21% oxygen;
+  Venus 96.5% carbon dioxide; Mars 95%; Titan 95% nitrogen and 5% methane. Argon is counted as
+  nitrogen, since the chemistry has no argon.
+- **How it is worked out.** The exhaust and the air are mixed in six proportions and taken to
+  chemical equilibrium at 1,500 K. The heat that frees, over what each frees left alone, is the
+  burning. Under 0.15 MJ/kg is no flame; 1.5 MJ/kg is a full flare.
+- **What it finds.**
+  - Fuel-rich exhaust: about 2 MJ/kg in Earth's air, nothing on the other three.
+  - Exhaust with oxygen to spare: about 1 MJ/kg in Titan's air (strength 0.6 to 0.8), nothing
+    elsewhere. Fainter than Earth's because only a twentieth of Titan's air is methane.
+  - Leftover fluorine burns in everything but Earth's air, carbon dioxide included, and leaves
+    soot in methane.
+- **In the app.** Off Earth the plume's flare follows this, in blue (orange where it leaves
+  soot), and the colour line ends with a sentence such as "Its leftover oxygen burns in the
+  methane of Titan's air." or "Nothing in it burns in Titan's air." Checked in the running app.
+- **Earth is left exactly as it was**: its flare still comes from the unburnt fuel in the
+  exhaust by the old rule, so no Earth picture changed. The calculation agrees with it.
+- **Thrust does not change.** Burning outside the nozzle does not push on the engine.
+- **Limits.** Equilibrium says what could burn, not whether it would light: a cold thin plume
+  might not. Solids and liquids in the exhaust are left out, so unburnt metal is not counted.
+  Titan's methane thins with height and that is not followed. The twelve tabled examples cannot
+  be leaned out far enough to have oxygen to spare, so only a custom engine shows the Titan flare.
 
