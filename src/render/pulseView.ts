@@ -5,7 +5,7 @@
 // The plate's swing is shown at its true speed, about a pulse a second. The blast itself is over
 // in a fraction of a thousandth of a second, so it is slowed to take a quarter of a second on
 // screen, and a caption says by how much.
-import { BLAST_SHARE, KT_J } from '../physics/pulse';
+import { BLAST_SHARE, CONE_HALF, KT_J } from '../physics/pulse';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { css, drawFailure, drawScaleBar, lerp3 } from './drawUtil';
 import type { EngineAnim } from './engineView';
@@ -100,6 +100,8 @@ const EDGE = 'rgba(255,255,255,0.55)';
 const PLASMA: RGB = [0.72, 0.78, 1];
 /** A fireball in air: white hot, cooling through yellow. */
 const FIREBALL: RGB = [1, 0.8, 0.42];
+/** What it cools to before it is gone. */
+const EMBER: RGB = [1, 0.5, 0.18];
 const WHITE: RGB = [1, 1, 1];
 
 const calm = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -142,13 +144,23 @@ export function drawPulseEngine(
       const cool = Math.min(1, tau / (ARRIVAL_S + FADE_S));
       const tone = lerp3(WHITE, colour, cool);
       ctx.save();
+      // The plate stops what strikes it: nothing of the blast is drawn in its shadow.
+      ctx.beginPath();
+      ctx.rect(plateBack, 0, widthPx - plateBack, heightPx);
+      ctx.rect(0, 0, plateBack, cy - R);
+      ctx.rect(0, cy + R, plateBack, heightPx - (cy + R));
+      ctx.clip();
       if (p!.inAir) {
         // A ball of fire, brightest at its heart.
+        // It stays lit longer than debris in a vacuum does, cooling from white through yellow to orange.
+        const glow = Math.min(1, anim.fire) * Math.sqrt(fade);
+        const core = lerp3(WHITE, FIREBALL, 0.7 * cool);
+        const edge = lerp3(FIREBALL, EMBER, cool);
         const ball = ctx.createRadialGradient(chargeX, cy, 0, chargeX, cy, reach);
-        ball.addColorStop(0, css(WHITE, 0.95 * strength));
-        ball.addColorStop(0.55, css(tone, 0.7 * strength));
-        ball.addColorStop(0.92, css(tone, 0.35 * strength));
-        ball.addColorStop(1, css(tone, 0));
+        ball.addColorStop(0, css(core, 0.97 * glow));
+        ball.addColorStop(0.55, css(lerp3(core, edge, 0.5), 0.95 * glow));
+        ball.addColorStop(0.9, css(edge, 0.8 * glow));
+        ball.addColorStop(1, css(edge, 0));
         ctx.fillStyle = ball;
         ctx.beginPath();
         ctx.arc(chargeX, cy, reach, 0, Math.PI * 2);
@@ -163,17 +175,31 @@ export function drawPulseEngine(
         ctx.beginPath();
         ctx.arc(chargeX, cy, reach, 0, Math.PI * 2);
         ctx.fill();
-        const half = Math.atan(cfg.exitDia / 2 / cfg.pulseStandoffM) / Math.max(1e-6, Math.sqrt(p!.caught));
         const cap = ctx.createRadialGradient(chargeX, cy, 0.55 * reach, chargeX, cy, reach);
         cap.addColorStop(0, css(tone, 0));
         cap.addColorStop(0.75, css(tone, 0.85 * strength));
         cap.addColorStop(1, css(WHITE, 0.95 * strength));
         ctx.fillStyle = cap;
+        const wedge = (from: number, to: number) => {
+          ctx.beginPath();
+          ctx.moveTo(chargeX, cy);
+          ctx.arc(chargeX, cy, reach, from, to);
+          ctx.closePath();
+          ctx.fill();
+        };
+        // The part of the cone the plate fills is stopped at the plate. Any of it wider than the
+        // plate misses, and flies on past.
+        const struck = Math.min(CONE_HALF, Math.atan(cfg.exitDia / 2 / cfg.pulseStandoffM));
+        if (CONE_HALF > struck + 1e-6) {
+          wedge(Math.PI - CONE_HALF, Math.PI - struck);
+          wedge(Math.PI + struck, Math.PI + CONE_HALF);
+        }
+        // Stopped where the plate stood when it arrived, that is: the plate has swung forward since.
+        const face = X(profile.length);
         ctx.beginPath();
-        ctx.moveTo(chargeX, cy);
-        ctx.arc(chargeX, cy, reach, Math.PI - half, Math.PI + half);
-        ctx.closePath();
-        ctx.fill();
+        ctx.rect(face, 0, widthPx - face, heightPx);
+        ctx.clip();
+        wedge(Math.PI - struck, Math.PI + struck);
       }
       ctx.restore();
     }
@@ -263,8 +289,10 @@ export function drawPulseEngine(
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.font = '12px system-ui, sans-serif';
     ctx.textBaseline = 'bottom';
-    ctx.textAlign = 'right';
-    ctx.fillText(pulseCaption(cfg, result), widthPx - 18, heightPx - 16);
+    // Centred under the picture; on a phone, where the scale and the zoom buttons take that line, above the scale.
+    const narrow = widthPx < 560;
+    ctx.textAlign = narrow ? 'left' : 'center';
+    ctx.fillText(pulseCaption(cfg, result), narrow ? 18 : widthPx / 2, heightPx - (narrow ? 44 : 16));
     ctx.textAlign = 'left';
   }
 

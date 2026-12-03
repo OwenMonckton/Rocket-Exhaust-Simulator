@@ -82,11 +82,12 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
  * how fast it sets the plate moving, how much of that is the air's, how fast the debris travels and
  * how much of it strikes the plate, and how often a charge is spent.
  */
-export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'>): Record<'pulse' | 'pulseSub' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
+export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'>): Record<'note' | 'pulse' | 'pulseSub' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
   const p = r.pulse!;
   const airShare = p.impulse > 0 ? p.airImpulse / p.impulse : 0;
   return {
     pulse: `${(p.impulse / 1e6).toPrecision(3)} MN s / ${p.kick < 10 ? p.kick.toFixed(1) : whole(p.kick)} m/s`,
+    note: p.inAir ? `In air, ${Math.round(airShare * 100)}% of each kick comes from the blast: an estimate, good to a factor of two or three.` : '',
     pulseSub: p.inAir ? `${Math.round(airShare * 100)}% of it from the blast in the air: an estimate` : '',
     temp: `${whole(p.debrisSpeed / 1000)} km/s / ${Math.round(p.caught * 100)}%`,
     tempLabel: 'Debris speed / share striking the plate',
@@ -459,7 +460,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const msgs: string[] = [];
     // Held at the moment of failure, the line says what the figures are; otherwise it warns ahead.
     if (r.failure) msgs.push(frozen ? 'Past its limit: this is what broke it.' : limitNote(r));
-    if (pulse?.pulseSub && !r.failure) msgs.push('In air: the blast does most of the pushing, and its share is an estimate.');
+    if (pulse?.note && !r.failure) msgs.push(pulse.note);
     if (r.shudder > 0 && !r.failure) msgs.push('The chamber is shuddering, close to combustion instability.');
     if (r.rough) msgs.push('Running rough: the mixture is at the edge of what will burn.');
     if (r.combustionEff < 0.95 && r.shudder === 0 && !r.rough) {

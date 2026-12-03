@@ -76,6 +76,8 @@ describe('the readings', () => {
     const p = pulseReadout(simulate(cfg, { altitudeKm: 0, throttle: 1 }), cfg);
     expect(p.pulseSub).toMatch(/^\d+% of it from the blast in the air: an estimate$/);
     expect(p.exhaust).toBe('Tungsten plasma, and a fireball of air');
+    expect(p.note).toMatch(/^In air, \d+% of each kick comes from the blast: an estimate, good to a factor of two or three\.$/);
+    expect(pulseReadout(r, ten).note).toBe('');
   });
 
   it('says what the parts are doing', () => {
