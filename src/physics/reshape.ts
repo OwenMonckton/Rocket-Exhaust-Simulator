@@ -351,6 +351,7 @@ export function starterEngine(): EngineConfig {
     plugShare: 0.7,
     powerKW: 2,
     voltage: 300,
+    regenCooled: false,
   };
   const shape = chamberShape(throatDia, source.starter.contraction, source.starter.lStar, lStarRefOf(unshaped));
   return sanitize({ ...unshaped, ...shape, wall: round(wallFor(pcBar, shape.chamberDia, 0.5)) });

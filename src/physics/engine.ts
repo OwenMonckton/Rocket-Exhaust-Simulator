@@ -225,6 +225,7 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
     plugShare,
     powerKW: clampTo(cfg.powerKW, RANGES.powerKW),
     voltage: clampTo(cfg.voltage, R.voltage),
+    regenCooled: cfg.regenCooled === true,
   };
 }
 

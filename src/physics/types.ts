@@ -152,6 +152,12 @@ export interface EngineConfig {
    */
   powerKW: number;
   voltage: number;
+  /**
+   * True for an arcjet whose incoming propellant is run round the nozzle first, carrying back
+   * into the arc some of the heat the nozzle soaked up. Every other engine keeps the setting,
+   * for a swap back, and ignores it.
+   */
+  regenCooled: boolean;
 }
 
 /** The worlds an engine can be fired on: those with a surface and air thick enough to matter. */

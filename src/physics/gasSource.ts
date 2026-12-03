@@ -139,11 +139,14 @@ const heatedResults = new Map<string, Heated>();
 function heated(cfg: EngineConfig, fluid: string, pcBar: number, eps: number): Heated {
   const sig = (x: number) => Number(x.toPrecision(4));
   const lag = PROPELLANTS[cfg.propellant].nozzleLag;
-  const key = [fluid, cfg.propellant, cfg.energy, sig(cfg.powerKW), sig(pcBar), sig(cfg.chamberPressureBar), sig(eps), sig(cfg.throatDia), cfg.chambers].join('|');
+  const recovers = cfg.regenCooled ? (ENERGY_SOURCES[cfg.energy].regenRecovers ?? 0) : 0;
+  const key = [fluid, cfg.propellant, cfg.energy, recovers, sig(cfg.powerKW), sig(pcBar), sig(cfg.chamberPressureBar), sig(eps), sig(cfg.throatDia), cfg.chambers].join('|');
   const hit = heatedResults.get(key);
   if (hit) return hit;
   const throttle = cfg.chamberPressureBar > 0 ? pcBar / cfg.chamberPressureBar : 1;
-  const share = PROPELLANTS[cfg.propellant].heatingShare ?? ENERGY_SOURCES[cfg.energy].heatingShare ?? 1;
+  const plain = PROPELLANTS[cfg.propellant].heatingShare ?? ENERGY_SOURCES[cfg.energy].heatingShare ?? 1;
+  // Regenerative cooling carries back in a share of the power that did not reach the gas.
+  const share = plain + recovers * (1 - plain);
   const heat = share * cfg.powerKW * 1000 * throttle;
   const pcAt = cfg.chambers * pcBar * 1e5 * (Math.PI / 4) * cfg.throatDia ** 2;
   const usable = (g: SolvedGas) => g.ok && g.tc >= GAS_MIN_T;

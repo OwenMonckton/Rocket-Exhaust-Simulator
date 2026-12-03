@@ -7,7 +7,7 @@ import type { EngineConfig, EnergyId, ExhaustId, FlightState, PropellantId, Worl
 import { FUELS, FUEL_IDS, NO_OXIDISER, OXIDISERS, OXIDISER_IDS, type Ingredient } from '../physics/chem/ingredients';
 import { simulate } from '../physics/engine';
 import type { AppState, Store } from '../state/store';
-import { AEROSPIKE_DIMS, COUNT_COPY, TIPS } from './copy';
+import { AEROSPIKE_DIMS, COOLING_TIPS, COUNT_COPY, TIPS } from './copy';
 import { partDescription, partEffect } from './partEffect';
 
 interface SliderSpec {
@@ -108,6 +108,8 @@ export function propellantNote(s: AppState): string {
 export const powerShown = (s: AppState) => isElectric(s.config.energy);
 /** False for an electric engine: nothing is mixed in one. */
 export const mixtureShown = (s: AppState) => !isElectric(s.config.energy);
+/** True for an engine that can be regeneratively cooled to some purpose: one with an arc. */
+export const coolingShown = (s: AppState) => ENERGY_SOURCES[s.config.energy].regenRecovers !== undefined;
 /** True for a beam thruster, which throws its atoms out with a voltage. */
 export const voltageShown = (s: AppState) => isBeam(s.config.energy);
 
@@ -279,6 +281,18 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           // The physics' warnings about this pair. The result is cached, so this costs nothing new.
           warnings: (s) => simulate(s.config, s.flight).notes.join(' '),
           hidden: (s) => !burnsPair(s),
+        },
+        {
+          id: 'cooling',
+          label: 'Cooling',
+          tip: TIPS.cooling,
+          options: () => [
+            { value: 'radiation', label: 'Radiation', tip: COOLING_TIPS.radiation },
+            { value: 'regenerative', label: 'Regenerative', tip: COOLING_TIPS.regenerative },
+          ],
+          get: (s) => (s.config.regenCooled ? 'regenerative' : 'radiation'),
+          set: (v) => store.set({ config: { regenCooled: v === 'regenerative' } }),
+          hidden: (s) => !coolingShown(s),
         },
       ],
       sliders: [],

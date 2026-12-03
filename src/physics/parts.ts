@@ -28,6 +28,11 @@ export interface EnergySource {
    * engines. The nozzle is charged only for how its friction differs from theirs.
    */
   frictionFittedAt?: number;
+  /**
+   * With regenerative cooling (EngineConfig.regenCooled): the share of the power that does not
+   * reach the gas which the incoming propellant carries back in. Absent where it does nothing.
+   */
+  regenRecovers?: number;
   /** Name and one-line explanation of the temperature setting, for 'temperature' sources */
   mixLabel?: { label: string; tip: string };
   /** Temperature (K) at which a solid reactor core, a heater or an arc's electrodes fail; absent where there is none */
@@ -137,6 +142,13 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     // about 1,900. An arcjet is charged for friction only as it differs from that. (Charging the
     // whole of it and fitting a larger share was tried: the two arcjets above then sat 8% apart.)
     frictionFittedAt: 1900,
+    // Fitted to NASA's 1993 regeneratively cooled 30 kW hydrogen arcjet (Haag, Table V): its
+    // fourteen measured points read 4 to 9% low as a plain arcjet. They need 56% of the power in
+    // the gas where a plain hydrogen arcjet has 48%, which is 15% of the rest; with that, all
+    // fourteen are within 2.5%. Measured on hydrogen only: for ammonia and hydrazine the same
+    // 15% is assumed. The 1960s thrusters claimed nearly twice the gain (Giannini, Avco); NASA's
+    // replica did not reproduce it.
+    regenRecovers: 0.15,
     // The average gas temperature at which the electrodes erode away.
     coreTempLimit: 6000,
     // The wall sees a cooler layer of gas than the arc's core.

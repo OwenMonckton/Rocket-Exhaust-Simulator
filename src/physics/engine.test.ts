@@ -30,6 +30,7 @@ const base: EngineConfig = {
   plugShare: 0.7,
   powerKW: 2,
   voltage: 300,
+  regenCooled: false,
 };
 const sl = { altitudeKm: 0, throttle: 1 };
 

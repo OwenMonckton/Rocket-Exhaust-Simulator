@@ -3,6 +3,12 @@ import { destroys } from '../physics/limits';
 import { ENERGY_SOURCES } from '../physics/parts';
 import type { EnergyId, ExhaustId, ExpansionState, Failure, SimResult } from '../physics/types';
 
+/** The two ways an arcjet's nozzle sheds its heat, as the Cooling picker describes them. */
+export const COOLING_TIPS = {
+  radiation: 'The nozzle glows its heat away. Simple, and what nearly every arcjet flown has done.',
+  regenerative: 'The propellant runs round the hot nozzle on its way in and carries some of that heat back into the arc. A faster exhaust on the same power, from a more complicated engine that runs hotter.',
+};
+
 export const TIPS = {
   scale: 'Grows or shrinks the whole engine in proportion, walls included. Thrust grows with the square of size.',
   chamberDia: 'Width of the combustion chamber. Wider chambers strain the walls more and are prone to instability.',
@@ -20,6 +26,7 @@ export const TIPS = {
   energy: 'Where the engine gets its energy. Changing it rebuilds the chamber to suit, keeping the throat and nozzle.',
   exhaust: 'How the hot gas is turned into a jet. Changing it keeps the same total throat size, so as much propellant flows through.',
   propellant: 'What the engine pushes out of the nozzle. Each has its own efficiency, temperature and plume colour.',
+  cooling: 'What becomes of the heat the nozzle soaks up from the arc.',
   fuel: 'What burns in the chamber. Changing it works the flame out afresh from the chemistry and sets the mixture ratio to suit.',
   oxidiser: 'What the fuel burns with. Changing it works the flame out afresh from the chemistry and sets the mixture ratio to suit.',
   mixtureRatio: 'Kilograms of oxidiser burned per kilogram of fuel. Lower is fuel-rich, higher is oxidiser-rich.',

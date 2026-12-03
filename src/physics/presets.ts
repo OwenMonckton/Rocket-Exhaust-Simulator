@@ -264,6 +264,7 @@ function build(s: Spec): Preset {
       plugShare: 0.7,
       powerKW: s.powerKW ?? 2,
       voltage: 300,
+      regenCooled: false,
     };
   };
   const flight = { altitudeKm: s.published.atVacuum ? 100 : 0, throttle: 1 };

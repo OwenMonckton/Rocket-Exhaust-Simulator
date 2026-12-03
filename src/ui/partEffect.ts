@@ -4,7 +4,7 @@ import { ENERGY_SOURCES, EXHAUSTS } from '../physics/parts';
 import { FUELS } from '../physics/chem/ingredients';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, FlightState, SimResult } from '../physics/types';
-import { STATE_COPY, showsFigures } from './copy';
+import { COOLING_TIPS, STATE_COPY, showsFigures } from './copy';
 
 interface PartState {
   config: EngineConfig;
@@ -42,6 +42,12 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
       const of = s.config.mixtureRatio;
       return of > 0 ? `Mixture ${of >= 1 ? of.toFixed(2) : of.toPrecision(3)} : 1` : '';
     }
+    case 'cooling': {
+      const source = ENERGY_SOURCES[s.config.energy];
+      if (!s.config.regenCooled || !source.regenRecovers || !r.electric) return '';
+      const plain = PROPELLANTS[s.config.propellant].heatingShare ?? source.heatingShare ?? 1;
+      return `${kilowatts(source.regenRecovers * (1 - plain) * r.electric.power)} carried back into the arc`;
+    }
     default:
       return '';
   }
@@ -62,6 +68,8 @@ export function partDescription(id: string, s: PartState): string {
       const p = PROPELLANTS[c.propellant];
       return `${sentence(p.fuel)}, with ${p.oxidiser}.`;
     }
+    case 'cooling':
+      return COOLING_TIPS[c.regenCooled ? 'regenerative' : 'radiation'];
     case 'fuel':
       // An example on its hand-tuned table says so; a tabled engine with no example (an old link) says nothing.
       return c.propellant === 'calculated' ? (FUELS[c.fuel]?.tip ?? '') : c.presetId ? "Tuned to the real engine's published figures." : '';

@@ -65,3 +65,14 @@ describe('the nozzle shape sliders', () => {
     expect(range.max).toBeCloseTo(0.95 * cfg.exitDia, 9);
   });
 });
+
+describe('the Cooling picker', () => {
+  it('is offered for an arcjet and for nothing else', async () => {
+    const { coolingShown } = await import('./controls');
+    const { getPreset } = await import('../physics/presets');
+    const flight = { altitudeKm: 100, throttle: 1 };
+    expect(coolingShown({ config: getPreset('mr-510')!.config, flight })).toBe(true);
+    for (const id of ['mr-502', 'merlin-1d', 'nstar']) expect(coolingShown({ config: getPreset(id)!.config, flight }), id).toBe(false);
+  });
+});
+

@@ -318,15 +318,19 @@ describe('solveFluid', () => {
 describe('the cache', () => {
   it('is fast enough to follow a pressure slider', () => {
     clearChemCache();
-    const t0 = performance.now();
+    // Processor time this test's own process spends, not time on the clock: the whole suite runs
+    // at once, on a shared machine when it deploys, and the clock then says more about the
+    // other tests than about the solver.
+    const node = (globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } }).process;
+    const cpuMs = () => { const u = node.cpuUsage(); return (u.user + u.system) / 1000; };
+    const t0 = cpuMs();
     solvePair('b5h9', 'of2', 3, 100, 40);
-    const first = performance.now() - t0;
+    const first = cpuMs() - t0;
     for (let i = 1; i < 200; i++) solvePair('b5h9', 'of2', 3, 100 - (40 * i) / 199, 40);
-    const total = performance.now() - t0;
+    const total = cpuMs() - t0;
     expect(first, 'first call, ms').toBeLessThan(200);
-    // 8 ms a call: half a frame at 60 a second. Alone the 200 take about 170 ms; the limit is set
-    // for the whole suite running at once on a shared machine, where they have taken 610.
-    expect(total, '200 calls, ms').toBeLessThan(1600);
+    // 4 ms a call: a quarter of a frame at 60 a second. The 200 take about 170 ms.
+    expect(total, '200 calls, ms').toBeLessThan(800);
   });
 
   it('finds a pair\'s mixtures quickly enough for a click', () => {

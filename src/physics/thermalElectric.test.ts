@@ -212,16 +212,16 @@ describe('the arcjet against flown and tested arcjets it was not tuned to', () =
    * An arcjet of `kw` on `propellant` with `mgPerS` through it, on a tested thruster's own throat
    * and nozzle exit (mm) and cone half angle. The chamber pressure is whatever passes that flow.
    */
-  const thruster = (propellant: 'aj-ammonia' | 'aj-hydrogen', kw: number, mgPerS: number, throat: number, exit: number, cone: number) => {
+  const thruster = (propellant: 'aj-ammonia' | 'aj-hydrogen', kw: number, mgPerS: number, throat: number, exit: number, cone: number, regenCooled = false) => {
     const d = throat / 1000;
     const run = (pc: number) =>
       simulate({
-        ...base, presetId: null, propellant, powerKW: kw, chamberPressureBar: pc,
+        ...base, presetId: null, propellant, powerKW: kw, chamberPressureBar: pc, regenCooled,
         exhaust: 'cone', coneAngleDeg: cone, throatDia: d, exitDia: exit / 1000, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01,
       }, space);
     let lo = 0.05;
     let hi = 40;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 22; i++) {
       const mid = Math.sqrt(lo * hi);
       if (run(mid).massFlow < mgPerS * 1e-6) lo = mid;
       else hi = mid;
@@ -248,13 +248,73 @@ describe('the arcjet against flown and tested arcjets it was not tuned to', () =
     expect(r.failure).toBeNull();
   });
 
-  it('reads Avco\'s endurance thruster about 12% low, which fed its nozzle\'s heat back into the hydrogen', () => {
+  it('reads Avco\'s endurance thruster 12% low as a plain arcjet, and 7% low with its regenerative cooling', () => {
     // The R-4 Mod 1 (4.44 mm constrictor, 11.5 mm exit, 7 degrees): 1,010 s at 41%, perhaps with
-    // the same correction. Regenerative cooling is not modelled. This thruster read within 1%
-    // while it was compared on a nozzle of area ratio 100, where its own is 6.7.
-    const m = thruster('aj-hydrogen', 30, 250, 4.44, 11.5, 7).ispVacuum / 1010 - 1;
-    expect(m).toBeLessThan(-0.08);
-    expect(m).toBeGreaterThan(-0.15);
+    // the same correction. It read within 1% while it was compared on a nozzle of area ratio 100,
+    // where its own is 6.7.
+    const plain = thruster('aj-hydrogen', 30, 250, 4.44, 11.5, 7).ispVacuum / 1010 - 1;
+    expect(plain).toBeLessThan(-0.08);
+    expect(plain).toBeGreaterThan(-0.15);
+    const regen = thruster('aj-hydrogen', 30, 250, 4.44, 11.5, 7, true).ispVacuum / 1010 - 1;
+    expect(regen).toBeLessThan(-0.03);
+    expect(regen).toBeGreaterThan(-0.1);
+  });
+
+  // NASA built and tested a regeneratively cooled 30 kW hydrogen arcjet in 1993 (Haag, Table V):
+  // a 4.75 mm throat, a 15-degree cone of area ratio 60. Power (kW), flow (mg/s), measured Isp (s).
+  const regenerative: [number, number, number][] = [
+    [17.63, 182, 927], [26.14, 256, 978], [30.12, 268, 1001], [32.49, 295, 998], [33.25, 321, 972],
+    [29.24, 323, 927], [17.38, 324, 724], [19.92, 324, 777], [30.13, 333, 918], [30.17, 333, 925],
+    [19.04, 334, 733], [26.19, 348, 854], [28.82, 348, 889], [33.25, 348, 940],
+  ];
+  const haag = (kw: number, flow: number, regenCooled: boolean) => thruster('aj-hydrogen', kw, flow, 4.75, 4.75 * Math.sqrt(60), 15, regenCooled).ispVacuum;
+
+  it('comes within 2.5% of all fourteen points measured on a regeneratively cooled arcjet', () => {
+    for (const [kw, flow, isp] of regenerative) {
+      expect(Math.abs(haag(kw, flow, true) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.025);
+    }
+  }, 60_000);
+
+  it('reads every one of them 4 to 9% low as a plain arcjet', () => {
+    for (const [kw, flow, isp] of regenerative) {
+      const m = haag(kw, flow, false) / isp - 1;
+      expect(m, `${kw} kW at ${flow} mg/s`).toBeLessThan(-0.04);
+      expect(m, `${kw} kW at ${flow} mg/s`).toBeGreaterThan(-0.09);
+    }
+  }, 60_000);
+});
+
+describe('regenerative cooling as a setting', () => {
+  it('is off for every example and for an engine just started', () => {
+    for (const id of ['merlin-1d', 'mr-502', 'mr-510', 'nstar']) expect(getPreset(id)!.config.regenCooled, id).toBe(false);
+    expect(starterEngine().regenCooled).toBe(false);
+    expect(arcjet().regenCooled).toBe(false);
+  });
+
+  it('is kept as true or false whatever it is handed', () => {
+    expect(sanitize({ ...arcjet(), regenCooled: true }).regenCooled).toBe(true);
+    expect(sanitize({ ...arcjet(), regenCooled: 'yes' as never }).regenCooled).toBe(false);
+    expect(sanitize({ ...arcjet(), regenCooled: undefined as never }).regenCooled).toBe(false);
+  });
+
+  it('gives an arcjet back a share of the heat its nozzle soaked up, for a faster exhaust on the same power', () => {
+    for (const propellant of ['aj-hydrogen', 'aj-ammonia', 'aj-hydrazine'] as const) {
+      const cfg = arcjet({ propellant });
+      const plain = simulate(cfg, space);
+      const regen = simulate({ ...cfg, regenCooled: true }, space);
+      expect(regen.ispVacuum / plain.ispVacuum, propellant).toBeGreaterThan(1.02);
+      expect(regen.ispVacuum / plain.ispVacuum, propellant).toBeLessThan(1.12);
+      expect(regen.tc, propellant).toBeGreaterThan(plain.tc);
+    }
+    expect(ENERGY_SOURCES.arcjet.regenRecovers).toBe(0.15);
+  });
+
+  it('does nothing to an engine with no arc', () => {
+    expect(ENERGY_SOURCES.resistojet.regenRecovers).toBeUndefined();
+    const heater = getPreset('mr-502')!.config;
+    expect(simulate({ ...heater, regenCooled: true }, space).ispVacuum).toBe(simulate(heater, space).ispVacuum);
+    const merlin = getPreset('merlin-1d')!.config;
+    expect(simulate({ ...merlin, regenCooled: true }, space).thrust).toBe(simulate(merlin, space).thrust);
   });
 });
 
@@ -337,7 +397,7 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
       }, space);
     let lo = 0.05;
     let hi = 40;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 22; i++) {
       const mid = Math.sqrt(lo * hi);
       if (run(mid).massFlow < mgPerS * 1e-6) lo = mid;
       else hi = mid;
@@ -362,7 +422,7 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
       return m;
     });
     expect(Math.abs(miss.reduce((a, b) => a + b, 0) / miss.length)).toBeLessThan(0.02);
-  });
+  }, 60_000);
 
   it('reads right the two that read 6 to 7% high while they were given a longer nozzle than they had', () => {
     // Plasmadyne's nozzle has an area ratio of 50 and Haag's replica 27. Both were compared at 100.

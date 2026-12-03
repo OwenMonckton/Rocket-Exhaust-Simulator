@@ -32,6 +32,7 @@ export function isModified(cfg: EngineConfig): boolean {
     // What an electric example is set by. Every other example carries the same two figures as its stock.
     'powerKW', 'voltage',
   ];
+  if (cfg.regenCooled !== stock.regenCooled) return true;
   return keys.some((k) => !close(cfg[k] as number, stock[k] as number));
 }
 

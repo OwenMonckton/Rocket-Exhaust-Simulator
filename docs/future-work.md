@@ -2641,3 +2641,32 @@ no figure in the model moved.
 Sources: [NASA TM-105340](https://ntrs.nasa.gov/citations/19920005901),
 [Plasma and Cathode Emission from a High Power Hydrogen Arcjet Thruster](https://www.researchgate.net/publication/235111372_Plasma_and_Cathode_Emission_from_a_High_Power_Hydrogen_Arcjet_Thruster).
 
+## Regenerative cooling for arcjets (3 December 2026)
+
+The last section found that a regeneratively cooled hydrogen arcjet read about 12% low, since
+the model had no such thing. Owen asked for it to be modelled.
+
+- **What it is.** In a plain arcjet the nozzle glows away the heat it soaks up from the arc.
+  In a regeneratively cooled one the incoming propellant is run round the nozzle first and
+  carries some of that heat back into the arc.
+- **The measurements.** NASA built and tested one in 1993 (Haag, Table V): fourteen points
+  from 17 to 33 kW, on a known throat and nozzle. As a plain arcjet the model read every one of
+  them 4 to 9% low.
+- **The fix** (`regenCooled` on the engine, `regenRecovers` on the arcjet in
+  `src/physics/parts.ts`, applied in `gasSource.ts`): with regenerative cooling, 15% of the
+  power that did not reach the gas is carried back in. For hydrogen that is 56% of the power in
+  the gas where a plain arcjet has 48%. With it all fourteen points read within 2.5%.
+- **In the app.** An arcjet has a fourth picker, Cooling: Radiation (as before, and the default
+  for every example) or Regenerative. It shows the power carried back. Share links carry it
+  (they are now v8; older links still open, with radiation cooling). Checked in the running app.
+- **What it costs.** The gas runs hotter on the same power, so the arc is nearer its limit: the
+  starter arcjet goes from under 90% of its heat limit to 98%. Nothing is charged for the
+  extra weight or plumbing.
+- **What is not known.** It was measured on hydrogen only; ammonia and hydrazine are given the
+  same 15% on assumption. The 1960s thrusters claimed about twice the gain: Giannini's
+  original read 1,000 s where NASA's replica of it measured 925, and Avco's R-4 Mod 1 still
+  reads 7% low here with regenerative cooling on. NASA could not reproduce those figures, and
+  they may carry a correction for the test chamber's pressure, so the model follows NASA's.
+- **Also in this change.** The solver's speed test now times the processor, not the clock: the
+  heavier suite had made the clock unreliable when every file runs at once.
+

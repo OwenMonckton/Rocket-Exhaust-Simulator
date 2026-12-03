@@ -52,3 +52,21 @@ describe('the description of a part, shown while it is being picked', () => {
     expect(partDescription('energy', { config: starterEngine(), flight: ground })).toMatch(/^Burns a liquid fuel/);
   });
 });
+
+describe('the line under the Cooling picker', () => {
+  const arc = getPreset('mr-510')!.config;
+  const space = { altitudeKm: 100, throttle: 1 };
+  const at = (config: typeof arc) => partEffect('cooling', { config, flight: space }, simulate(config, space));
+
+  it('says nothing for a nozzle that glows its heat away', () => {
+    expect(at(arc)).toBe('');
+    expect(partDescription('cooling', { config: arc, flight: space })).toMatch(/glows its heat away/);
+  });
+
+  it('says how much power regenerative cooling carries back: 15% of what did not reach the gas', () => {
+    // The MR-510 puts 61% of its 2 kW into the gas: 15% of the other 780 W is 117 W.
+    expect(at({ ...arc, regenCooled: true })).toBe('117 W carried back into the arc');
+    expect(partDescription('cooling', { config: { ...arc, regenCooled: true }, flight: space })).toMatch(/carries some of that heat back/);
+  });
+});
+
