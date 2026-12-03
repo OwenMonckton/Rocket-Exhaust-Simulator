@@ -5,7 +5,7 @@ import { destroys } from './limits';
 import { ENERGY_SOURCES, isBeam, isElectric, propellantsFor } from './parts';
 import { getPreset } from './presets';
 import { PROPELLANTS } from './propellants';
-import { starterEngine, withEnergy, withPropellant } from './reshape';
+import { starterEngine, withEnergy, withExhaust, withPropellant } from './reshape';
 import type { EngineConfig, PropellantId } from './types';
 
 const space = { altitudeKm: 100, throttle: 1 };
@@ -238,6 +238,43 @@ describe('the arcjet against flown and tested arcjets it was not tuned to', () =
   });
 });
 
+describe('friction in a nozzle a millimetre across', () => {
+  it('costs the small resistojet example several percent, and a big engine nothing', () => {
+    const merlin = simulate(getPreset('merlin-1d')!.config, space);
+    expect(merlin.throatReynolds).toBeGreaterThan(1e6);
+    expect(merlin.nozzleEff).toBeCloseTo(0.9775, 3);
+    const resisto = simulate(getPreset('mr-502')!.config, space);
+    expect(resisto.throatReynolds).toBeGreaterThan(2000);
+    expect(resisto.throatReynolds).toBeLessThan(20000);
+    expect(resisto.nozzleEff).toBeGreaterThan(0.9);
+    expect(resisto.nozzleEff).toBeLessThan(0.96);
+    const arc = simulate(getPreset('mr-510')!.config, space);
+    expect(arc.throatReynolds).toBeGreaterThan(300);
+    expect(arc.throatReynolds).toBeLessThan(3000);
+  });
+
+  it('does not charge an arcjet twice: its share was fitted to measured thrust, friction and all', () => {
+    expect(ENERGY_SOURCES.arcjet.frictionInShare).toBe(true);
+    expect(ENERGY_SOURCES.resistojet.frictionInShare).toBeUndefined();
+    const arc = simulate(getPreset('mr-510')!.config, space);
+    const merlin = simulate(getPreset('merlin-1d')!.config, space);
+    expect(arc.nozzleEff).toBeCloseTo(merlin.nozzleEff, 6);
+  });
+
+  it('costs more the less flow there is through the same nozzle', () => {
+    const cfg = getPreset('mr-502')!.config;
+    const full = simulate(cfg, space);
+    const low = simulate(cfg, { altitudeKm: 100, throttle: 0.4 });
+    expect(low.throatReynolds).toBeLessThan(full.throatReynolds);
+    expect(low.nozzleEff).toBeLessThan(full.nozzleEff);
+  });
+
+  it('charges nothing with no nozzle to rub against', () => {
+    const bare = simulate(withExhaust(getPreset('mr-502')!.config, 'none'), space);
+    expect(bare.nozzleEff).toBeCloseTo(0.99, 6);
+  });
+});
+
 describe('a hydrogen arcjet against NASA\'s measurements', () => {
   const base = getPreset('mr-510')!.config;
   /** Vacuum Isp of a hydrogen arcjet of `kw`, its throat sized to pass `mgPerS` of hydrogen. */
@@ -308,7 +345,7 @@ describe('picking another propellant for a heated-gas engine (final review)', ()
 describe('picking another propellant at a low chamber pressure (final review, other worlds)', () => {
   it('still raises the power to what the new propellant needs, though sea-level air would hold such an engine back', () => {
     // A resistojet on ammonia at 1.5 bar: sea-level air holds it back whatever its power.
-    const low = resistojet({ propellant: 'rj-ammonia', chamberPressureBar: 1.5, powerKW: 0.2 });
+    const low = resistojet({ propellant: 'rj-ammonia', chamberPressureBar: 1.5, powerKW: 0.18 });
     expect(simulate(low, { altitudeKm: 0, throttle: 1 }).failure).toBe('backpressure');
     // Unchanged, water would not boil on that power; the swap gives it what it needs.
     expect(simulate(sanitize({ ...low, propellant: 'rj-water' }), space).failure).toBe('underpowered');
@@ -329,12 +366,12 @@ describe('the MR-502 resistojet example (sources check)', () => {
   const p = getPreset('mr-502')!;
   const r = simulate(p.config, space);
 
-  it('gives its published 0.8 N at 303 s on 885 W, with the heating share untouched', () => {
+  it('gives its published 0.8 N at 303 s on 885 W, on a heating share from the measured range', () => {
     expect(p.config).toMatchObject({ energy: 'resistojet', propellant: 'rj-hydrazine', powerKW: 0.885 });
     expect(Math.abs(r.thrust - 0.8) / 0.8).toBeLessThan(0.02);
     expect(Math.abs(r.ispVacuum - 303) / 303).toBeLessThan(0.05);
-    // A textbook figure, now checked against a real engine and found to need no tuning.
-    expect(ENERGY_SOURCES.resistojet.heatingShare).toBe(0.8);
+    // TRW worked out 78 to 89% for its own heaters (NASA CR-174763).
+    expect(ENERGY_SOURCES.resistojet.heatingShare).toBe(0.88);
   });
 
   it('runs inside its limits, with the heater the nearest of them', () => {

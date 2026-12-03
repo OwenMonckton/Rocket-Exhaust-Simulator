@@ -22,6 +22,11 @@ export interface EnergySource {
    * the nozzle can turn into speed.
    */
   heatingShare?: number;
+  /**
+   * True where `heatingShare` was fitted to the measured thrust of real engines, and so already
+   * holds what their small nozzles lose to friction (friction.ts); the nozzle is not charged again.
+   */
+  frictionInShare?: boolean;
   /** Name and one-line explanation of the temperature setting, for 'temperature' sources */
   mixLabel?: { label: string; tip: string };
   /** Temperature (K) at which a solid reactor core, a heater or an arc's electrodes fail; absent where there is none */
@@ -100,9 +105,12 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     mixKind: 'power',
     kind: 'thermal',
     // Most of a heater's power reaches the gas; the rest is lost as the body's own glow. A textbook
-    // figure (Sutton, Rocket Propulsion Elements, gives 65 to 90%). Not tuned, but checked: with it
-    // the MR-502 example gives its published 0.8 N on 885 W at an Isp within 5% of its 303 s.
-    heatingShare: 0.8,
+    // figure (Sutton, Rocket Propulsion Elements, gives 65 to 90%; TRW worked out 78 to 89% for
+    // its own heaters, NASA CR-174763). It was 0.8 until the nozzle was charged for its friction
+    // (friction.ts), which a round 0.8 had been quietly covering. Chosen from the top of the
+    // measured range, not fitted: with it the MR-502 example gives its published 0.8 N on 885 W
+    // at an Isp 3% under its 303 s.
+    heatingShare: 0.88,
     // The heater must be hotter than the gas it heats, and a heater fails a little above this.
     coreTempLimit: 2400,
     // Nothing burns, so there is nothing to shake.
@@ -123,6 +131,10 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     // tuned, against the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s), which reads 2.5% low.
     // Hydrogen has a share of its own (propellants.ts).
     heatingShare: 0.61,
+    // That share was fitted to thrust measured through nozzles a millimetre across, so it holds
+    // their friction already. Charging friction apart and fitting again was tried: the two
+    // arcjets above then sat 8% apart where they sit 2.5% apart now, and hydrogen read no better.
+    frictionInShare: true,
     // The average gas temperature at which the electrodes erode away.
     coreTempLimit: 6000,
     // The wall sees a cooler layer of gas than the arc's core.

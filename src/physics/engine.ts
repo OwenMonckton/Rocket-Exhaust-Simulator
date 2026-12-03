@@ -1,3 +1,4 @@
+import { gasViscosity, nozzleFriction, throatReynolds } from './friction';
 import { computeLimits, failureFor } from './limits';
 import {
   areaRatio,
@@ -341,6 +342,13 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
   if (cfg.exhaust === 'cone') nozzleEff = BEST_NOZZLE_EFF * (1 + Math.cos((cfg.coneAngleDeg * Math.PI) / 180)) / 2;
   else if (cfg.exhaust === 'none') nozzleEff = BEST_NOZZLE_EFF;
   const hasNozzle = EXHAUSTS[cfg.exhaust].hasNozzle;
+  // Friction on the wall of a very small nozzle, on top of the usual efficiency: nothing for any
+  // engine that burns, about 4% for a resistojet. The gas's stickiness is taken at the throat,
+  // where it is two parts in (gamma + 1) of the chamber's temperature. An arcjet is not charged:
+  // its heating share was fitted to measured thrust, friction and all (parts.ts).
+  const reynolds = throatReynolds(massFlow / n, cfg.throatDia, gasViscosity(gasSource.exhaust, gas.molarMass, (2 * gas.tc) / (g + 1)));
+  const friction = hasNozzle && !source.frictionInShare ? nozzleFriction(reynolds) : 1;
+  nozzleEff *= friction;
   // A solved gas's vacuum thrust is scaled to the solver's own Isp (exactly 1, and so no change at
   // all, for a tabled gas): the exit momentum and exit pressure terms, not the ambient pressure.
   const ispScale = gasSource.ispScale;
@@ -396,7 +404,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
       }
     }
     let ve = exitVelocity(mach, g, gas.R, gas.tc);
-    let thrust = ispScale * eff * idealFlow * ve + (ispScale * pExit - pa) * area - suction;
+    let thrust = ispScale * eff * idealFlow * ve + (ispScale * friction * pExit - pa) * area - suction;
     // How far the outside air makes up for a nozzle too big for it. An aerospike's jet has only
     // air round its outside; an expansion-deflection nozzle's has only air in the hollow behind
     // its plug, which drags on the plug's back, so it makes up less.
@@ -430,7 +438,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
       // Air is a poor wall, and some of the expansion is lost in waves along the spike and in
       // drag on its flat base. Measuring the loss from what a real bell manages, separation
       // included, keeps it to a few percent however large the spike is.
-      const matched = ispScale * eff * idealFlow * ve + (ispScale - 1) * pa * area;
+      const matched = ispScale * eff * idealFlow * ve + (ispScale * friction - 1) * pa * area;
       thrust += compensation * Math.max(0, matched - thrust);
     }
     if (sealedTooBig && state === 'over') {
@@ -487,6 +495,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
     lStar,
     combustionEff,
     nozzleEff: now.eff,
+    throatReynolds: reynolds,
     state: now.state,
     rough,
     shudder,

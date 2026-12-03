@@ -2489,3 +2489,47 @@ The papers and their tables are in the session's scratch folder, not in the repo
 [TM-105156](https://ntrs.nasa.gov/citations/19910019917),
 [Haag 1993](https://ntrs.nasa.gov/citations/19940008957).
 
+## Friction in a resistojet's nozzle (3 December 2026)
+
+The last pass left a gap noted: NASA measured very small nozzles losing far more to friction
+than the 2 to 3% the model charges any nozzle. Owen asked for the resistojet's to be fixed.
+
+- **What decides it.** The throat Reynolds number: four times the flow, over pi, the throat's
+  width and the gas's stickiness there. A burning engine's is in the millions. The MR-502
+  resistojet's is about 6,400, and it falls as the engine is throttled down or made smaller.
+- **What the measurements say.** NASA ran cold hydrogen and nitrogen through 20-degree cones
+  of area ratio 25 to 200 in 1987 (Whalen; Grisnik, Smith and Saltz). Nineteen points were read
+  off their charts, from Reynolds 200 to 8,000. A nozzle keeps about 87% of its ideal Isp at
+  8,000, 80% at 1,000 and 70% at 200.
+- **The fix** (`src/physics/friction.ts`, applied in `simulate()` in `engine.ts`): on top of
+  the usual nozzle efficiency, a nozzle loses 3.3 over the square root of its Reynolds number,
+  fading to nothing at a million. That is a curve fitted here to the nineteen points: right on
+  average, typically within 3 points, at worst 8 (the nozzles themselves differ by that much at
+  the bottom of the range). The one published formula (Spisz, 1965) has the same shape but
+  charges about twice as much, and its own data sit well below the 1987 ones, so it was not used.
+  The result now reports the Reynolds number (`throatReynolds`), and `nozzleEff` includes the loss.
+- **What changed.** The MR-502's nozzle now loses 6% in all where it lost 2%. The resistojet's
+  heating share went from 0.8 to 0.88, because a round 0.8 had been quietly covering the
+  friction. 0.88 is from the top of what TRW worked out for its own heaters (78 to 89%), not
+  fitted to the MR-502. The example still gives its 0.80 N on 885 W; its Isp reads 293 s
+  against the published 303 (3% low; it read 299 before). Throttle it to 40% and the nozzle
+  now costs more, which it did not before. Every burning engine and both nuclear ones are
+  untouched: their Reynolds numbers are over a million.
+- **Arcjets are not charged.** It was tried. An arcjet's nozzle is as small, but its heating
+  share was fitted to the measured thrust of real arcjets, so it already holds their friction.
+  Charging friction apart and fitting the share again put the MR-510 and ESEX arcjets 8% apart
+  (they are 2.5% apart now), pushed ESEX past the electrode limit, and left the 17 hydrogen
+  points no better. So an arcjet made smaller or throttled down still pays nothing extra for
+  friction; that gap is open.
+- **Not modelled**: a tiny throat also passes 5 to 15% less gas than its size says (this moves
+  thrust and flow together, not Isp); the wall's temperature; nitrogen losing a little less
+  than hydrogen; bells, which were not in the measurements (cones only).
+- **Not checked**: against hot-fire resistojet data. The fit is to cold gas. NASA TM-100113
+  has tables for a multipropellant resistojet that would do, but not its nozzle's sizes.
+
+Sources: [Whalen, NASA TM-100130](https://ntrs.nasa.gov/citations/19870015993),
+[Grisnik, Smith and Saltz, TM-89858](https://ntrs.nasa.gov/citations/19870010950),
+[Spisz, Brinich and Jack, TN D-3056](https://ntrs.nasa.gov/citations/19650027295),
+[CR-174763](https://ntrs.nasa.gov/citations/19840025391),
+[TM-100113](https://ntrs.nasa.gov/citations/19870014388).
+

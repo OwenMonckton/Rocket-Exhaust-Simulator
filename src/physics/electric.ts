@@ -147,6 +147,7 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
     lStar: 0,
     combustionEff: 1,
     nozzleEff: shares.beam,
+    throatReynolds: 0,
     state: 'ideal',
     rough: false,
     shudder: 0,

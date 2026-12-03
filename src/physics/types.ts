@@ -229,6 +229,8 @@ export interface SimResult {
   lStar: number;
   combustionEff: number;
   nozzleEff: number;
+  /** The throat Reynolds number, which decides what friction costs a small nozzle (friction.ts); 0 for a beam thruster */
+  throatReynolds: number;
   state: ExpansionState;
   rough: boolean;
   /** 0–1 */
