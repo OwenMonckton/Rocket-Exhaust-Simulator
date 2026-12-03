@@ -24,6 +24,15 @@ export const EXHAUSTS: Record<ExhaustId, ExhaustType> = {
     tip: 'The classic curved nozzle. It suits one altitude best: too big near the ground, too small in space.',
     counts: 'chambers',
     hasNozzle: true,
+    extension: false,
+    sliders: { exitDia: true, nozzleLenPct: true, coneAngleDeg: false, innerExitDia: false, plugShare: false },
+  },
+  deployable: {
+    id: 'deployable',
+    name: 'Deployable bell',
+    tip: 'A bell in two parts, as on the RL10B-2: a short fixed nozzle, and a wide extension that slides down onto it once the engine is in space. Stowed, the engine is short enough to pack into a stage. Seated, it has a nozzle far too big to fire near the ground. The Deploy nozzle button at the top moves it.',
+    counts: 'chambers',
+    hasNozzle: true,
     extension: true,
     sliders: { exitDia: true, nozzleLenPct: true, coneAngleDeg: false, innerExitDia: false, plugShare: false },
   },
@@ -75,10 +84,22 @@ export const EXHAUSTS: Record<ExhaustId, ExhaustType> = {
 };
 
 /** Menu order. */
-export const EXHAUST_IDS: ExhaustId[] = ['bell', 'cone', 'dualBell', 'aerospike', 'expansionDeflection', 'none'];
+export const EXHAUST_IDS: ExhaustId[] = ['bell', 'deployable', 'cone', 'dualBell', 'aerospike', 'expansionDeflection', 'none'];
 
 export function isExhaustId(v: unknown): v is ExhaustId {
   return typeof v === 'string' && Object.hasOwn(EXHAUSTS, v);
+}
+
+/**
+ * Where a deployable bell's fixed nozzle may end: wider than the throat and narrower than the
+ * whole nozzle. Where the two leave no room, halfway between them.
+ */
+export function fixedExitLimits(throatDia: number, exitDia: number): { min: number; max: number } {
+  const min = 1.05 * throatDia;
+  const max = 0.98 * exitDia;
+  if (min <= max) return { min, max };
+  const mid = (throatDia + exitDia) / 2;
+  return { min: mid, max: mid };
 }
 
 /** The kink diameter a dual bell opens with: the inner bell gets the square root of the full area ratio. */
@@ -203,7 +224,8 @@ export function divergingWall(cfg: EngineConfig): Diverging {
   const rt = cfg.throatDia / 2;
   const re = cfg.exitDia / 2;
   switch (cfg.exhaust) {
-    case 'bell': {
+    case 'bell':
+    case 'deployable': {
       const length = bellLength(cfg, rt, re);
       return { points: bellWall(rt, re, length), length, kink: null };
     }
@@ -261,6 +283,7 @@ export function divergingWall(cfg: EngineConfig): Diverging {
 export function lipSlope(cfg: EngineConfig): number {
   switch (cfg.exhaust) {
     case 'bell':
+    case 'deployable':
     case 'expansionDeflection':
       return (0.45 * Math.tan((15 * Math.PI) / 180) * 100) / cfg.nozzleLenPct;
     case 'cone':

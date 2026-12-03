@@ -27,7 +27,7 @@ export type PropellantId =
   | 'lithium';
 
 export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr';
-export type ExhaustId = 'bell' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';
+export type ExhaustId = 'bell' | 'deployable' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';
 
 export type RGB = [number, number, number];
 

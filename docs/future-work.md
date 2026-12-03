@@ -2851,3 +2851,20 @@ Owen asked for the smaller items too. Tests are in `src/ui/leftovers.test.ts`.
   on an unlit engine: left alone, since they are the warning before firing. The failure notice
   still covers the wreck on a phone.
 
+## A deployable bell on the Exhaust menu (3 December 2026)
+
+Owen asked for the RL10B-2's sliding nozzle as a choice for any engine. The physics, the picture
+and the Deploy nozzle button were already there, but only that one example could reach them.
+Tests are in `src/physics/deployable.test.ts`.
+
+- **Deployable bell** is on the Exhaust menu after Bell nozzle. Picking it splits the bell into a
+  fixed nozzle and an extension, seated, so thrust is unchanged until the nozzle is stowed.
+- **Fixed nozzle exit** is a new slider for where the fixed part ends. It opens at the square
+  root of the nozzle's width ratio (a quarter of the way by area on a 16:1 nozzle) and is held
+  between 1.05 times the throat and 0.98 times the exit.
+- The RL10B-2 example is now this type. A link made before, which says "bell" with an
+  extension's size, opens as a deployable bell.
+- A plain bell can no longer carry an extension, and going to an aerospike and back drops it.
+- **Not checked:** the gas simulation with an extension on engines other than the RL10B-2 and
+  a modified Merlin, beyond looking at it stowed and seated.
+

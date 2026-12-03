@@ -12,7 +12,7 @@ import { FUEL_IDS, OXIDISER_IDS, isFuelId, isOxidiserId } from './chem/ingredien
 import { mixRange, resolveGas, type GasSource } from './gasSource';
 import { simulateBeam } from './electric';
 import { ENERGY_SOURCES, isBeam, isElectric, isEnergyId, propellantsFor } from './parts';
-import { EXHAUSTS, defaultInnerExitDia, isExhaustId } from './exhausts';
+import { EXHAUSTS, defaultInnerExitDia, fixedExitLimits, isExhaustId } from './exhausts';
 import { PROPELLANTS, isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult, WorldId } from './types';
 import { isWorldId, worldOf } from './worlds';
@@ -177,12 +177,19 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
   const chamberDia = beam ? beamDia : clampTo(cfg.chamberDia, R.chamberDia);
   const throatDia = beam ? 0.9 * beamDia : Math.min(clampTo(cfg.throatDia, R.throatDia), 0.9 * chamberDia);
   let exitDia = beam ? beamDia : Math.max(clampTo(cfg.exitDia, R.exitDia), 1.05 * throatDia);
-  // An extension must be wider than the throat and narrower than the full nozzle; otherwise there isn't one.
-  // Only a bell has one to extend.
-  const exhaust = beam ? 'none' : isExhaustId(cfg.exhaust) ? cfg.exhaust : 'bell';
-  const type = EXHAUSTS[exhaust];
+  // An extension must be wider than the throat and narrower than the full nozzle. A deployable
+  // bell always has one: it opens halfway along and is held between the two. A plain bell that
+  // carries a fitting one is a deployable bell, as links from before the menu had it say; no
+  // other exhaust has one to extend.
+  const named = beam ? 'none' : isExhaustId(cfg.exhaust) ? cfg.exhaust : 'bell';
   let extFixedDia = clampTo(cfg.extFixedDia, RANGES.extFixedDia);
-  if (!type.extension || extFixedDia < 1.05 * throatDia || extFixedDia > 0.98 * exitDia) extFixedDia = 0;
+  const fixed = fixedExitLimits(throatDia, exitDia);
+  const fitted = extFixedDia >= 1.05 * throatDia && extFixedDia <= 0.98 * exitDia;
+  const exhaust = named === 'bell' && fitted ? 'deployable' : named;
+  const type = EXHAUSTS[exhaust];
+  if (!type.extension) extFixedDia = 0;
+  else if (!(extFixedDia > 0)) extFixedDia = Math.min(fixed.max, Math.max(fixed.min, defaultInnerExitDia(throatDia, exitDia)));
+  else extFixedDia = Math.min(fixed.max, Math.max(fixed.min, extFixedDia));
   let innerExitDia = clampTo(cfg.innerExitDia, RANGES.innerExitDia);
   if (exhaust === 'dualBell') {
     if (!(innerExitDia > 0)) innerExitDia = defaultInnerExitDia(throatDia, exitDia);

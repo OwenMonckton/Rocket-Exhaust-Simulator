@@ -1,6 +1,7 @@
 import { RANGES, altitudeRange, rangesFor } from '../physics/engine';
 import { WORLDS, WORLD_IDS, worldOf } from '../physics/worlds';
 import { mixRange } from '../physics/gasSource';
+import { fixedExitLimits } from '../physics/exhausts';
 import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isElectric, propellantsFor } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, EnergyId, ExhaustId, FlightState, PropellantId, WorldId } from '../physics/types';
@@ -54,16 +55,24 @@ export function curveValue(f: number, range: { min: number; max: number }, curve
 }
 
 /** The sliders that shape the nozzle, which each exhaust type shows or leaves out. */
-const SHAPE_SLIDERS = ['exitDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare'] as const;
+const SHAPE_SLIDERS = ['exitDia', 'extFixedDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare'] as const;
 type ShapeSlider = (typeof SHAPE_SLIDERS)[number];
 
 /** The shape sliders this engine's exhaust type shows, in panel order. */
 export function shapeSlidersShown(config: EngineConfig): ShapeSlider[] {
-  return SHAPE_SLIDERS.filter((id) => EXHAUSTS[config.exhaust].sliders[id]);
+  const type = EXHAUSTS[config.exhaust];
+  // The fixed nozzle's size goes with an extension rather than with a shape of wall.
+  return SHAPE_SLIDERS.filter((id) => (id === 'extFixedDia' ? type.extension : type.sliders[id]));
 }
 
 /** The rule that hides a shape slider from the panel: the one `shapeSlidersShown` states. */
 export const shapeHidden = (id: ShapeSlider) => (s: AppState) => !shapeSlidersShown(s.config).includes(id);
+
+/** Where a deployable bell's fixed nozzle may end, as `sanitize` keeps it. */
+export function fixedExitRange(config: EngineConfig): { min: number; max: number } {
+  const { min, max } = fixedExitLimits(config.throatDia, config.exitDia);
+  return { min, max: Math.max(max, min * (1 + 1e-6)) };
+}
 
 /** Where the dual bell's kink may sit: between the throat and the exit, as `sanitize` keeps it. */
 export function innerExitRange(config: EngineConfig): { min: number; max: number } {
@@ -116,7 +125,7 @@ export const coolingShown = (s: AppState) => ENERGY_SOURCES[s.config.energy].reg
 export const voltageShown = (s: AppState) => isBeam(s.config.energy);
 
 /** The controls a beam thruster has no use for: it has no chamber, throat or nozzle, and one size, its diameter. */
-const BEAM_HIDES = new Set(['exhaust', 'scale', 'chambers', 'chamberDia', 'chamberLen', 'throatDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare', 'chamberPressureBar', 'mixtureRatio']);
+const BEAM_HIDES = new Set(['exhaust', 'scale', 'chambers', 'chamberDia', 'chamberLen', 'throatDia', 'extFixedDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare', 'chamberPressureBar', 'mixtureRatio']);
 export const hiddenForBeam = (id: string) => BEAM_HIDES.has(id);
 
 /** A voltage, with a comma in the thousands. */
@@ -381,6 +390,17 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         dim('chamberLen', 'Chamber length'),
         dim('throatDia', 'Throat diameter'),
         dim('exitDia', 'Exit diameter'),
+        {
+          id: 'extFixedDia',
+          label: 'Fixed nozzle exit',
+          tip: TIPS.extFixedDia,
+          log: true,
+          range: (s) => fixedExitRange(s.config),
+          get: (s) => s.config.extFixedDia,
+          set: (v) => store.set({ config: { extFixedDia: v } }),
+          format: (v, s) => withRatio(v, s.config.throatDia),
+          hidden: shapeHidden('extFixedDia'),
+        },
         {
           id: 'nozzleLenPct',
           label: 'Nozzle length',

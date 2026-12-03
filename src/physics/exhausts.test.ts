@@ -7,15 +7,15 @@ import type { ExpansionState } from './types';
 
 describe('exhaust records', () => {
   it('has a record for every exhaust id, with a name and a tip', () => {
-    expect(EXHAUST_IDS).toEqual(['bell', 'cone', 'dualBell', 'aerospike', 'expansionDeflection', 'none']);
+    expect(EXHAUST_IDS).toEqual(['bell', 'deployable', 'cone', 'dualBell', 'aerospike', 'expansionDeflection', 'none']);
     for (const id of EXHAUST_IDS) {
       expect(EXHAUSTS[id].id).toBe(id);
       expect(EXHAUSTS[id].name.length).toBeGreaterThan(0);
       expect(EXHAUSTS[id].tip.length).toBeGreaterThan(0);
     }
   });
-  it('only a bell takes an extension, only an aerospike counts cells, only no-nozzle has no nozzle', () => {
-    expect(EXHAUST_IDS.filter((id) => EXHAUSTS[id].extension)).toEqual(['bell']);
+  it('only a deployable bell takes an extension, only an aerospike counts cells, only no-nozzle has no nozzle', () => {
+    expect(EXHAUST_IDS.filter((id) => EXHAUSTS[id].extension)).toEqual(['deployable']);
     expect(EXHAUST_IDS.filter((id) => EXHAUSTS[id].counts === 'cells')).toEqual(['aerospike']);
     expect(EXHAUST_IDS.filter((id) => !EXHAUSTS[id].hasNozzle)).toEqual(['none']);
   });

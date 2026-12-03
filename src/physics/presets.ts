@@ -262,7 +262,7 @@ function build(s: Spec): Preset {
     return {
       presetId: s.id,
       energy: PROPELLANTS[s.propellant].energy,
-      exhaust: s.exhaust ?? 'bell',
+      exhaust: s.exhaust ?? (s.epsStowed ? 'deployable' : 'bell'),
       propellant: s.propellant,
       // What sanitize gives: the propellant's own fuel and oxidiser, or the first of each.
       fuel: PROPELLANTS[s.propellant].pair?.fuel ?? FUEL_IDS[0],

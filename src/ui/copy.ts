@@ -33,6 +33,7 @@ export const TIPS = {
   oxidiser: 'What the fuel burns with. Changing it works the flame out afresh from the chemistry and sets the mixture ratio to suit.',
   mixtureRatio: 'Kilograms of oxidiser burned per kilogram of fuel. Lower is fuel-rich, higher is oxidiser-rich.',
   noMixture: 'There is no oxidiser, so there is nothing to mix the fuel with and no ratio to set. Pick an oxidiser to set one.',
+  extFixedDia: 'Width of the fixed nozzle where it ends and the extension seats onto it. With the extension stowed this is all the nozzle the engine has, so a small one loses more thrust until the extension is down.',
   deploy: 'Slide the nozzle extension into place, or stow it. The longer nozzle is far more efficient in vacuum.',
   altitudeKm: 'How high the engine is. The air thins out as you climb, and each world\u2019s runs out at a different height.',
   world: 'The world the engine is on. Each has its own air: how hard it presses at the surface, and how high it reaches. Changing world keeps the engine and puts it on the surface.',

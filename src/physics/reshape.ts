@@ -271,9 +271,9 @@ function divided(cfg: EngineConfig, exhaust: ExhaustId, count: number): EngineCo
     exitDia: cfg.exitDia * k,
     // A dual bell's kink keeps its place between the throat and the exit.
     innerExitDia: cfg.innerExitDia * k,
-    // A spike has no bell to extend.
-    extFixedDia: exhaust === 'aerospike' ? 0 : cfg.extFixedDia,
-    extDeploy: exhaust === 'aerospike' ? 1 : cfg.extDeploy,
+    // Only a deployable bell has a fixed nozzle, which keeps its place between throat and exit.
+    extFixedDia: EXHAUSTS[exhaust].extension ? cfg.extFixedDia * k : 0,
+    extDeploy: EXHAUSTS[exhaust].extension ? cfg.extDeploy : 1,
   });
   // The wall follows the chamber the engine really ends up with, which keeps it as close to
   // bursting as it was even where a very small chamber has been held at its smallest size.
@@ -296,7 +296,8 @@ export function withExhaust(cfg: EngineConfig, exhaust: ExhaustId): EngineConfig
   if (EXHAUSTS[cfg.exhaust].counts === 'chambers' && EXHAUSTS[exhaust].counts === 'chambers') {
     // The dimensions, count, pressure and wall mean the same thing for both: only the nozzle
     // changes. `sanitize` drops an extension the new type cannot take and sets a dual bell's kink.
-    return sanitize({ ...cfg, exhaust });
+    // Only a deployable bell keeps a fixed nozzle's size.
+    return sanitize({ ...cfg, exhaust, extFixedDia: EXHAUSTS[exhaust].extension ? cfg.extFixedDia : 0 });
   }
   const heatBefore = heatLoad(cfg);
   if (exhaust !== 'aerospike') {
