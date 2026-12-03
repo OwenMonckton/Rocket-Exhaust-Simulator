@@ -24,9 +24,10 @@ export type PropellantId =
   | 'argon'
   | 'iodine'
   | 'plasma-hydrogen'
-  | 'lithium';
+  | 'lithium'
+  | 'pulse-tungsten';
 
-export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr';
+export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr' | 'pulse';
 export type ExhaustId = 'bell' | 'deployable' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';
 
 export type RGB = [number, number, number];
@@ -160,6 +161,18 @@ export interface EngineConfig {
    * for a swap back, and ignores it.
    */
   regenCooled: boolean;
+  /**
+   * A nuclear pulse engine (Project Orion): the yield of each charge in kilotons, the mass of one
+   * whole pulse unit in kg, how far behind the pusher plate it goes off in m, how many go off a
+   * second at full throttle, and how far the shock absorbers let the plate travel in m. Its plate's
+   * diameter is kept in `exitDia` and its thickness in `wall`. Every other engine keeps the
+   * settings, for a swap back, and ignores them.
+   */
+  pulseYieldKt: number;
+  pulseMassKg: number;
+  pulseStandoffM: number;
+  pulseRate: number;
+  absorberTravelM: number;
 }
 
 /** The worlds an engine can be fired on: those with a surface and air thick enough to matter. */
@@ -200,6 +213,12 @@ export type Failure =
   | 'onset'
   /** A plasma thruster whose electrodes or walls cannot shed its waste heat */
   | 'plasmaOverheat'
+  /** A pulse engine's plate struck harder than its thickness stands */
+  | 'plateShattered'
+  /** A pulse engine's plate given more heat than it can shed between pulses */
+  | 'plateBurnt'
+  /** A pulse engine's plate kicked further than its shock absorbers can travel */
+  | 'absorberBottomed'
   /** The outside air presses back too hard for the chamber to push its gas out through the throat */
   | 'backpressure';
 
@@ -266,4 +285,6 @@ export interface SimResult {
   settled: boolean;
   /** An electric engine's own figures; absent for every other engine */
   electric?: ElectricFigures;
+  /** A nuclear pulse engine's own figures; absent for every other engine */
+  pulse?: import('./pulse').PulseFigures;
 }

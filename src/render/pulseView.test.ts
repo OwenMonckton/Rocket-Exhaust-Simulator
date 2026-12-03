@@ -1,0 +1,88 @@
+// The picture of a nuclear pulse engine: when things happen in a cycle, and how far they have got.
+import { describe, expect, it } from 'vitest';
+import { sanitize, simulate } from '../physics/engine';
+import { getPreset } from '../physics/presets';
+import { engineProfile } from './geometry';
+import { ARRIVAL_S, blastArrival, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
+import { silhouettePath } from '../ui/picker';
+import { simulationOffered, skyOnly } from '../sim/stageRules';
+
+const ten = getPreset('orion-10m')!.config;
+const space = { altitudeKm: 100, throttle: 1 };
+const sea = { altitudeKm: 0, throttle: 1 };
+const inSpace = simulate(ten, space);
+const atSea = simulate(sanitize({ ...ten, pulseYieldKt: 0.15 }), sea);
+
+describe('the layout', () => {
+  it('is the ship’s end, the absorbers and the plate, with the plate’s face at the exit', () => {
+    const p = engineProfile(ten);
+    expect(p.pulse).toBeDefined();
+    expect(p.maxRadius).toBe(5);
+    expect(p.points.at(-1)).toEqual({ x: p.length, r: 5 });
+    expect(p.exitX).toBe(p.length);
+    // Room for the absorbers' whole travel between the ship and the plate.
+    expect(p.pulse!.plateX - p.pulse!.shipLen).toBeGreaterThan(ten.absorberTravelM);
+    expect(p.pulse!.plateX).toBeCloseTo(p.length - ten.wall, 9);
+  });
+
+  it('has a card outline, and no gas simulation', () => {
+    expect(silhouettePath(ten)).toMatch(/^M[\d. ]+L/);
+    expect(silhouettePath(ten)).not.toMatch(/NaN/);
+    expect(skyOnly(ten)).toBe(true);
+    expect(simulationOffered(ten)).toBe(false);
+  });
+});
+
+describe('how long the blast takes', () => {
+  it('is the debris crossing the gap in a vacuum: 116 millionths of a second', () => {
+    expect(blastArrival(ten, inSpace)).toBeCloseTo(23.2 / 2e5, 9);
+    expect(shellRadius(blastArrival(ten, inSpace), ten, inSpace)).toBeCloseTo(23.2, 6);
+  });
+
+  it('is the far slower fireball in air', () => {
+    const cfg = sanitize({ ...ten, pulseYieldKt: 0.15 });
+    const t = blastArrival(cfg, atSea);
+    expect(t).toBeGreaterThan(10 * (23.2 / atSea.pulse!.debrisSpeed));
+    expect(shellRadius(t, cfg, atSea)).toBeCloseTo(23.2, 3);
+    // It slows as it grows: half the time is well over half the way.
+    expect(shellRadius(t / 2, cfg, atSea)).toBeGreaterThan(0.7 * 23.2);
+  });
+
+  it('is slowed so that it takes a quarter of a second on screen, and the caption says by how much', () => {
+    expect(slowdown(ten, inSpace)).toBeCloseTo(ARRIVAL_S / (23.2 / 2e5), 6);
+    expect(pulseCaption(ten, inSpace)).toBe('Blast slowed 2,200 times');
+    expect(pulseCaption(sanitize({ ...ten, pulseYieldKt: 0.15 }), atSea)).toMatch(/^Blast slowed \d[\d,]* times: a fireball in this air$/);
+  });
+});
+
+describe('one cycle', () => {
+  it('goes charge out, flash, shell, then the kick when the shell arrives', () => {
+    const T = 0.86;
+    // Just before the blast the next charge is nearly at its place.
+    expect(cyclePhase(T - 0.01, T).charge).toBeCloseTo(1, 1);
+    expect(cyclePhase(0.4, T).charge).toBe(0);
+    expect(cyclePhase(0, T).flash).toBe(1);
+    expect(cyclePhase(0.2, T).flash).toBe(0);
+    expect(cyclePhase(ARRIVAL_S / 2, T).shell).toBeCloseTo(0.5, 9);
+    expect(cyclePhase(ARRIVAL_S, T).shell).toBeCloseTo(1, 9);
+    expect(cyclePhase(ARRIVAL_S - 0.01, T).sinceKick).toBeCloseTo(T - 0.01, 9);
+    expect(cyclePhase(ARRIVAL_S + 0.1, T).sinceKick).toBeCloseTo(0.1, 9);
+    // It repeats.
+    expect(cyclePhase(3 * T + 0.3, T)).toEqual(cyclePhase(0.3, T));
+  });
+
+  it('swings the plate out and back under a steady push', () => {
+    const kick = 65.1;
+    const T = 0.86;
+    expect(plateOffset(0, kick, T)).toBe(0);
+    expect(plateOffset(T / 2, kick, T)).toBeCloseTo((kick * T) / 8, 9);
+    expect(plateOffset(T, kick, T)).toBeCloseTo(0, 9);
+    expect(plateOffset(T / 4, kick, T)).toBeCloseTo(plateOffset((3 * T) / 4, kick, T), 9);
+  });
+
+  it('thumps once a pulse, and dies away between', () => {
+    expect(thump(0)).toBe(1);
+    expect(thump(0.1)).toBeLessThan(0.5);
+    expect(thump(0.5)).toBeLessThan(0.02);
+  });
+});

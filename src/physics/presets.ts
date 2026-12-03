@@ -1,6 +1,6 @@
 import type { BeamType } from './electric';
 import { FUEL_IDS, OXIDISER_IDS } from './chem/ingredients';
-import { sanitize, simulate } from './engine';
+import { PULSE_DEFAULTS, sanitize, simulate } from './engine';
 import { ENERGY_SOURCES } from './parts';
 import { PROPELLANTS } from './propellants';
 import { chamberShape, starterEngine, wallFor } from './reshape';
@@ -40,6 +40,11 @@ interface Spec {
   powerKW?: number;
   /** A beam thruster: its type, its voltage and the diameter of its face, m. The engine dimensions above are then unused. */
   beam?: { type: BeamType; voltage: number; diameterM: number };
+  /**
+   * A nuclear pulse engine: its charge, its timing and its plate. The engine dimensions above are
+   * then unused. With no yield given, the yield that gives the published thrust is worked out.
+   */
+  pulse?: { yieldKt?: number; massKg: number; standoffM: number; periodS: number; plateDiaM: number; thicknessM: number; travelM: number };
   published: Preset['published'];
 }
 
@@ -233,6 +238,28 @@ const SPECS: Spec[] = [
     ...BEAM_SPEC, propellant: 'argon', powerKW: 200, beam: { type: 'vasimr', voltage: 550, diameterM: 0.4 },
     published: { thrustKN: 0.0058, atVacuum: true, ispVac: 4900 },
   },
+  // Nuclear pulse. General Atomic, "Nuclear Pulse Space Vehicle Study", GA-5009 Vol. III
+  // (September 1964, NTRS 19770085619). 10 m module: effective thrust 3.5 MN, effective Isp
+  // 1,850 s, pulse unit 141 kg of about a kiloton, one about every 0.86 s, set off 76 ft (23.2 m)
+  // behind the plate. 20 m module: 16 MN, 3,150 s, 450 kg, one about every 0.87 s. The plates'
+  // thickness and the absorbers' travel are not in the study and are assumptions (pulse.ts).
+  {
+    id: 'orion-10m',
+    name: 'Orion 10 m',
+    blurb: 'Project Orion, from General Atomic’s 1964 study for NASA: a kiloton charge every 0.86 seconds behind a 10 metre steel plate. It was to ride up on a Saturn V and start in orbit. The efficiency here counts the charge alone; the study’s 1,850 s also counts the oil and gas used with each one.',
+    ...BEAM_SPEC, propellant: 'pulse-tungsten',
+    pulse: { yieldKt: 1, massKg: 141, standoffM: 23.2, periodS: 0.86, plateDiaM: 10, thicknessM: 0.075, travelM: 13 },
+    published: { thrustKN: 3500, atVacuum: true, ispVac: 1850 },
+  },
+  {
+    id: 'orion-20m',
+    name: 'Orion 20 m',
+    blurb: 'The larger module of the same 1964 study: a 450 kg charge every 0.87 seconds behind a 20 metre plate, for sixteen meganewtons. The study read here does not give its charge’s yield or how far back it went off: the yield is the one that gives the published thrust, and the distance keeps the 10 metre module’s proportions.',
+    // The standoff is an assumption: twice the 10 m module's, so the plate fills the same cone.
+    ...BEAM_SPEC, propellant: 'pulse-tungsten',
+    pulse: { massKg: 450, standoffM: 46.4, periodS: 0.87, plateDiaM: 20, thicknessM: 0.075, travelM: 15 },
+    published: { thrustKN: 16000, atVacuum: true, ispVac: 3150 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -253,6 +280,30 @@ function build(s: Spec): Preset {
       powerKW: s.powerKW ?? 2,
       voltage: s.beam.voltage,
     });
+    return { id: s.id, name: s.name, blurb: s.blurb, config, published: s.published };
+  }
+  if (s.pulse) {
+    const withYield = (yieldKt: number) => sanitize({
+      ...starterEngine(),
+      presetId: s.id,
+      energy: 'pulse',
+      exhaust: 'none',
+      propellant: s.propellant,
+      exitDia: s.pulse!.plateDiaM,
+      wall: s.pulse!.thicknessM,
+      pulseYieldKt: yieldKt,
+      pulseMassKg: s.pulse!.massKg,
+      pulseStandoffM: s.pulse!.standoffM,
+      pulseRate: 1 / s.pulse!.periodS,
+      absorberTravelM: s.pulse!.travelM,
+    });
+    let config = withYield(s.pulse.yieldKt ?? 1);
+    if (s.pulse.yieldKt === undefined) {
+      // In a vacuum the kick goes as the square root of the yield, so the yield that gives the
+      // published thrust follows from one trial. Kept to three figures, as the slider shows it.
+      const trial = simulate(config, { altitudeKm: 100, throttle: 1 }).thrust;
+      config = withYield(Number((((s.published.thrustKN * 1000) / trial) ** 2).toPrecision(3)));
+    }
     return { id: s.id, name: s.name, blurb: s.blurb, config, published: s.published };
   }
   const electric = s.powerKW !== undefined;
@@ -287,6 +338,7 @@ function build(s: Spec): Preset {
       powerKW: s.powerKW ?? 2,
       voltage: 300,
       regenCooled: false,
+      ...PULSE_DEFAULTS,
     };
   };
   const flight = { altitudeKm: s.published.atVacuum ? 100 : 0, throttle: 1 };

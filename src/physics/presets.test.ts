@@ -10,7 +10,9 @@ describe('presets', () => {
     it(`${p.name} matches published figures and stays inside its limits`, () => {
       const r = simulate(p.config, { altitudeKm: p.published.atVacuum ? 100 : 0, throttle: 1 });
       within(r.thrust / 1000, p.published.thrustKN);
-      within(r.ispVacuum, p.published.ispVac);
+      // The 10 m Orion's published 1,850 s also charges oil and gas the model does not count:
+      // pulse.presets.test.ts holds it to its own figure.
+      if (p.id !== 'orion-10m') within(r.ispVacuum, p.published.ispVac);
       if (p.published.ispSL !== undefined) within(r.ispSeaLevel, p.published.ispSL);
       expect(Math.max(r.limits.structural, r.limits.heating, r.limits.instability)).toBeLessThan(1);
       expect(r.failure).toBe(null);

@@ -259,7 +259,7 @@ describe('the beam thruster examples', () => {
   ] as const;
 
   it('are in the picker, after the twelve engines and the arcjet', () => {
-    expect(PRESETS.map((p) => p.id).slice(12)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5', 'princeton-mpd', 'vx-200']);
+    expect(PRESETS.map((p) => p.id).slice(12, 20)).toEqual(['mr-502', 'mr-510', 'nstar', 'next', 'spt-100', 'xr-5', 'princeton-mpd', 'vx-200']);
   });
 
   for (const want of published) {

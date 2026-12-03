@@ -6,6 +6,7 @@ import type { EngineConfig, Failure, RGB, SimResult } from '../physics/types';
 import { drawAerospike } from './aerospikeView';
 import { FUEL_COLOUR, OX_COLOUR, css, drawFailure, drawScaleBar, heatMap, lerp3, rand } from './drawUtil';
 import { drawBeamThruster } from './beamView';
+import { drawPulseEngine } from './pulseView';
 import { arcPath, arcShape, heaterCoil } from './heaterShape';
 import { GRAIN_END, engineProfile, grainBore, grainLabel, radiusAt, type EngineProfile, type View } from './geometry';
 
@@ -162,6 +163,11 @@ export function drawEngine(
   // A beam thruster has none of an engine's parts: it has a picture of its own.
   if (profile.beam) {
     drawBeamThruster(ctx, cfg, result, view, { fire: anim.fire }, widthPx, heightPx);
+    return;
+  }
+  // Nor has a pulse engine.
+  if (profile.pulse) {
+    drawPulseEngine(ctx, cfg, result, view, anim, widthPx, heightPx);
     return;
   }
   const isSolid = cfg.energy === 'solid';

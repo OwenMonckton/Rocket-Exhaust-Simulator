@@ -48,9 +48,9 @@ describe('share links', () => {
   });
   it('writes links that carry the three parts', () => {
     const text = encodeState({ config: getPreset('nerva')!.config, flight: { altitudeKm: 100, throttle: 1 } });
-    expect(text.startsWith('v8.')).toBe(true);
+    expect(text.startsWith('v9.')).toBe(true);
     const packed = JSON.parse(atob(text.slice(3).replace(/-/g, '+').replace(/_/g, '/')));
-    expect(packed).toHaveLength(27);
+    expect(packed).toHaveLength(32);
     expect(packed.slice(0, 4)).toEqual(['nerva', 'reactor', 'bell', 'ntr-hydrogen']);
     expect(packed.slice(4, 6)).toEqual([getPreset('nerva')!.config.fuel, getPreset('nerva')!.config.oxidiser]);
   });
@@ -63,7 +63,7 @@ describe('share links', () => {
   it('reads v1 and v2 links exactly as before, with the tabled pair filled in (review focus 5)', () => {
     // Expected engines are what the links decoded to before Task 10 (share.ts at cb88400).
     const nums = [0.45, 0.38, 0.26, 1.06, 80, 0.012, 97, 2.36, 1, 0, 1, 1, 0, 1];
-    const shape = { chamberDia: 0.45, chamberLen: 0.38, throatDia: 0.26, exitDia: 1.06, nozzleLenPct: 80, wall: 0.012, chamberPressureBar: 97, scale: 1, chambers: 1, extFixedDia: 0, extDeploy: 1, coneAngleDeg: 15, innerExitDia: 0, plugShare: 0.7, powerKW: 2, voltage: 300, regenCooled: false };
+    const shape = { chamberDia: 0.45, chamberLen: 0.38, throatDia: 0.26, exitDia: 1.06, nozzleLenPct: 80, wall: 0.012, chamberPressureBar: 97, scale: 1, chambers: 1, extFixedDia: 0, extDeploy: 1, coneAngleDeg: 15, innerExitDia: 0, plugShare: 0.7, powerKW: 2, voltage: 300, regenCooled: false, pulseYieldKt: 1, pulseMassKg: 141, pulseStandoffM: 23.2, pulseRate: 1.163, absorberTravelM: 13 };
     const flight = { altitudeKm: 0, throttle: 1 };
     const v2 = decodeState('v2.' + btoa(JSON.stringify([null, 'combustion', 'bell', 'kerolox', ...nums])))!;
     expect(v2).toEqual({ config: { presetId: null, energy: 'combustion', exhaust: 'bell', propellant: 'kerolox', fuel: 'rp1', oxidiser: 'lox', mixtureRatio: 2.36, ...shape }, flight });
@@ -136,7 +136,7 @@ describe('share links', () => {
     const cfg = sanitize({ ...starterEngine(), chamberPressureBar: 137 });
     const packed = JSON.parse(atob(encodeState({ config: cfg, flight: { altitudeKm: 0, throttle: 1 } }).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     packed[2] = 'expansion-deflection';
-    const link = 'v8.' + btoa(JSON.stringify(packed)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const link = 'v9.' + btoa(JSON.stringify(packed)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const opened = decodeState(link)!.config;
     expect(opened.exhaust).toBe('bell');
     expect(opened.chamberPressureBar).toBe(137);
@@ -316,7 +316,7 @@ describe('power and voltage in links (electric thrusters, task 1)', () => {
   it('opens a v5 link with the usual power and voltage', () => {
     const config = sanitize({ ...starterEngine(), chamberPressureBar: 137, powerKW: 4.2, voltage: 650 });
     const v5 = 'v5.' + b64(unpacked(encodeState({ config, flight })).slice(0, 23));
-    expect(unpacked(encodeState({ config, flight }))).toHaveLength(27);
+    expect(unpacked(encodeState({ config, flight }))).toHaveLength(32);
     expect(decodeState(v5)!.config).toEqual({ ...config, powerKW: 2, voltage: 300 });
   });
 
@@ -415,7 +415,7 @@ describe('the world in the flight state and in links (other worlds, task 2)', ()
   it('round-trips a world in a link', () => {
     const s = { config, flight: { altitudeKm: 400, throttle: 0.8, world: 'titan' as const } };
     const link = encodeState(s);
-    expect(link.startsWith('v8.')).toBe(true);
+    expect(link.startsWith('v9.')).toBe(true);
     expect(unpacked(link).at(-1)).toBe('titan');
     expect(decodeState(link)).toEqual(s);
     expect(unpacked(encodeState({ config, flight: { altitudeKm: 0, throttle: 1 } })).at(-1)).toBe('earth');
@@ -425,7 +425,7 @@ describe('the world in the flight state and in links (other worlds, task 2)', ()
     const packed = unpacked(encodeState({ config, flight: { altitudeKm: 30, throttle: 1, world: 'mars' } }));
     expect(decodeState('v6.' + b64(packed.slice(0, 25)))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
     // A v7 link is today's without the cooling, which sits just before the world.
-    const v7 = [...packed.slice(0, 25), packed[26]];
+    const v7 = [...packed.slice(0, 25), packed[31]];
     expect(decodeState('v7.' + b64(v7))!.flight).toEqual({ altitudeKm: 30, throttle: 1, world: 'mars' });
     const odd = [...v7];
     odd[25] = 'pluto';
@@ -433,7 +433,8 @@ describe('the world in the flight state and in links (other worlds, task 2)', ()
     odd[25] = 7;
     expect(decodeState('v7.' + b64(odd))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
     expect(decodeState('v7.' + b64(packed.slice(0, 25)))).toBeNull();
-    const now = [...packed];
+    // A v8 link is today's without the five pulse settings before the world.
+    const now = [...packed.slice(0, 26), packed[31]];
     now[26] = 'pluto';
     expect(decodeState('v8.' + b64(now))!.flight).toEqual({ altitudeKm: 30, throttle: 1 });
     expect(decodeState('v8.' + b64(v7))).toBeNull();

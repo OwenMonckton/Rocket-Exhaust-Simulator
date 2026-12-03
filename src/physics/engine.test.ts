@@ -31,6 +31,11 @@ const base: EngineConfig = {
   powerKW: 2,
   voltage: 300,
   regenCooled: false,
+  pulseYieldKt: 1,
+  pulseMassKg: 141,
+  pulseStandoffM: 23.2,
+  pulseRate: 1.163,
+  absorberTravelM: 13,
 };
 const sl = { altitudeKm: 0, throttle: 1 };
 

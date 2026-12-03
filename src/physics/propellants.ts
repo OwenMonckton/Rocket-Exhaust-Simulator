@@ -453,6 +453,14 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     'The lightest atom there is: by far the fastest exhaust, and the least push for the power.', 'hydrogen gas'),
   lithium: beamPropellant('lithium', 'Lithium',
     'A light metal, fed in as a vapour. The easiest of all to ionise, so little power is wasted making the plasma. It coats whatever the exhaust touches.', 'lithium, boiled to a vapour'),
+  // What a nuclear pulse engine's charge throws at its plate. Nothing here is a gas in a nozzle,
+  // so the table and the look are never used.
+  'pulse-tungsten': {
+    ...beamPropellant('pulse-tungsten', 'Tungsten',
+      'A slab of tungsten on the front of each charge. The blast turns it to plasma and throws it at the plate in a narrow cone.', 'a slab of tungsten'),
+    energy: 'pulse',
+    oxidiser: 'a fission charge to throw it',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

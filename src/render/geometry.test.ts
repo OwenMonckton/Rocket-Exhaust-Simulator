@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBeam } from '../physics/parts';
+import { isBodiless } from '../physics/parts';
 import { sanitize, simulate } from '../physics/engine';
 import { destroys } from '../physics/limits';
 import { areaRatio, machFromAreaRatio } from '../physics/nozzle';
@@ -8,7 +8,7 @@ import { starterEngine, withEnergy, withExhaust } from '../physics/reshape';
 import { engineProfile, grainLabel, radiusAt, spikeChamber, spikeJetRadius, spikeSurfaceRadius, viewTransform } from './geometry';
 
 /** The examples with a chamber, a throat and a bell or cone: not the aerospike, and not the beam thrusters, which have none of them. */
-const NOZZLED = PRESETS.filter((q) => q.config.exhaust !== 'aerospike' && !isBeam(q.config.energy));
+const NOZZLED = PRESETS.filter((q) => q.config.exhaust !== 'aerospike' && !isBodiless(q.config.energy));
 
 describe('engine profile', () => {
   for (const p of NOZZLED) {

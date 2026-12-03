@@ -1,5 +1,5 @@
 import { RANGES, altitudeRange, sanitize, sanitizeFlight } from '../physics/engine';
-import { ENERGY_SOURCES, isBeam, isEnergyId } from '../physics/parts';
+import { ENERGY_SOURCES, isEnergyId, isBodiless } from '../physics/parts';
 import { getPreset } from '../physics/presets';
 import { starterEngine, withEnergy, withExhaust, withPair, withPropellant } from '../physics/reshape';
 import type { EnergyId, EngineConfig, ExhaustId, FlightState } from '../physics/types';
@@ -31,17 +31,20 @@ export function isModified(cfg: EngineConfig): boolean {
     'wall', 'chamberPressureBar', 'mixtureRatio', 'scale', 'chambers', 'extFixedDia', 'extDeploy',
     // What an electric example is set by. Every other example carries the same two figures as its stock.
     'powerKW', 'voltage',
+    // And what a pulse engine is set by.
+    'pulseYieldKt', 'pulseMassKg', 'pulseStandoffM', 'pulseRate', 'absorberTravelM',
   ];
   if (cfg.regenCooled !== stock.regenCooled) return true;
   return keys.some((k) => !close(cfg[k] as number, stock[k] as number));
 }
 
 /**
- * Where an engine just picked stands: a beam thruster only runs in a vacuum, so picking one takes
- * it to the top of its world's altitude range. Every other engine stays where the last one was.
+ * Where an engine just picked stands: a beam thruster only runs in a vacuum, and a pulse engine
+ * was built to be started in space, so picking either takes it to the top of its world's altitude
+ * range. Every other engine stays where the last one was.
  */
 export function flightFor(config: EngineConfig, flight: FlightState): FlightState {
-  return isBeam(config.energy) ? { ...flight, altitudeKm: altitudeRange(flight.world).max } : flight;
+  return isBodiless(config.energy) ? { ...flight, altitudeKm: altitudeRange(flight.world).max } : flight;
 }
 
 export function defaultState(): AppState {

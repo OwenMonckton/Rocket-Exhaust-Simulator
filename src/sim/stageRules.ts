@@ -1,6 +1,6 @@
 // What the stage does differently for an electric engine. Kept apart from the frame loop so the
 // rules can be tested without a canvas.
-import { isBeam, isElectric } from '../physics/parts';
+import { isBeam, isElectric, isBodiless, isPulse } from '../physics/parts';
 import { simulate } from '../physics/engine';
 import type { EngineConfig, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
@@ -10,12 +10,12 @@ import { WORLDS, worldOf, type World } from '../physics/worlds';
  * and the thruster and its beam are drawn over that.
  */
 export function skyOnly(cfg: EngineConfig): boolean {
-  return isBeam(cfg.energy);
+  return isBodiless(cfg.energy);
 }
 
 /** False for a beam thruster: a beam of charged atoms is not a gas the simulation can follow. */
 export function simulationOffered(cfg: EngineConfig): boolean {
-  return !isBeam(cfg.energy);
+  return !isBodiless(cfg.energy);
 }
 
 /**
@@ -31,6 +31,8 @@ export function gasIdentity(cfg: EngineConfig): string {
 
 /** Why the gas simulation is not on offer, for the menus that would switch it on. */
 export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simulation can follow.';
+/** The same for a pulse engine. */
+export const NO_PULSE_SIMULATION_NOTE = 'A blast is not a steady flow the simulation can follow.';
 
 /**
  * True when picking a thruster has just taken the altitude up to a vacuum: a beam thruster is on
@@ -47,6 +49,11 @@ export function movedToVacuum(
 /** The log's line when a beam thruster has been taken to the top of a world's range. */
 export function vacuumLine(world: Pick<World, 'maxAltitudeKm'>): string {
   return `Altitude set to ${world.maxAltitudeKm} km: this thruster only runs in a vacuum.`;
+}
+
+/** The log's line when a pulse engine has been taken to the top of a world's range. */
+export function spaceEngineLine(world: Pick<World, 'maxAltitudeKm'>): string {
+  return `Altitude set to ${world.maxAltitudeKm} km: this engine was built to be started in space.`;
 }
 
 /**
@@ -103,5 +110,7 @@ export function rumbleAir(pa: number): number {
  */
 export function rumbleShare(cfg: EngineConfig): number {
   if (isBeam(cfg.energy)) return 0;
+  // A pulse engine's thumps are its own (pulseView.ts): this is how loud each is at its height.
+  if (isPulse(cfg.energy)) return 1.6;
   return isElectric(cfg.energy) ? 0.15 : 1;
 }

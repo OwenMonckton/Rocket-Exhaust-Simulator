@@ -1,10 +1,10 @@
 import { pairRange } from './chem/pair';
-import { RANGES, rangesFor, sanitize, simulate } from './engine';
+import { PULSE_DEFAULTS, RANGES, rangesFor, sanitize, simulate } from './engine';
 import { EXHAUSTS } from './exhausts';
 
 import { mixRange, resolveGas } from './gasSource';
 import { SIGMA_ALLOW_BAR } from './limits';
-import { ENERGY_SOURCES, isBeam, isElectric, propellantsFor } from './parts';
+import { ENERGY_SOURCES, isBeam, isElectric, isPulse, propellantsFor, isBodiless } from './parts';
 import { isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExhaustId, PropellantId } from './types';
 
@@ -68,7 +68,10 @@ export function withEnergy(cfg: EngineConfig, energy: EnergyId, throttle = 1): E
   // throat: going to one starts from a small engine of that kind, and coming from one starts
   // from the blank engine.
   if (isElectric(energy)) return electricStarter(cfg, energy);
-  if (isElectric(cfg.energy)) {
+  // Nor is there any keeping a throat for a pulse engine, which has none: it starts as the 10 m
+  // module of the 1964 study, and coming from one starts from the blank engine.
+  if (isPulse(energy)) return pulseStarter();
+  if (isElectric(cfg.energy) || isPulse(cfg.energy)) {
     const blank = { ...starterEngine(), powerKW: cfg.powerKW, voltage: cfg.voltage };
     return withEnergy(blank, energy);
   }
@@ -139,6 +142,22 @@ function electricStarter(cfg: EngineConfig, energy: EnergyId): EngineConfig {
     extFixedDia: 0,
     extDeploy: 1,
     powerKW: STARTER_POWER[energy] ?? cfg.powerKW,
+  });
+}
+
+/** What a pulse engine starts as: the 10 m Orion of General Atomic's 1964 study. */
+function pulseStarter(): EngineConfig {
+  const R = rangesFor('pulse');
+  return sanitize({
+    ...starterEngine(),
+    presetId: null,
+    energy: 'pulse',
+    propellant: propellantsFor('pulse')[0],
+    exhaust: 'none',
+    exitDia: R.exitDia.fallback,
+    wall: R.wall.fallback,
+    ...PULSE_DEFAULTS,
+    pulseRate: 1 / 0.86,
   });
 }
 
@@ -292,7 +311,7 @@ function divided(cfg: EngineConfig, exhaust: ExhaustId, count: number): EngineCo
  */
 export function withExhaust(cfg: EngineConfig, exhaust: ExhaustId): EngineConfig {
   // A beam thruster has no nozzle to change.
-  if (cfg.exhaust === exhaust || isBeam(cfg.energy)) return cfg;
+  if (cfg.exhaust === exhaust || isBodiless(cfg.energy)) return cfg;
   if (EXHAUSTS[cfg.exhaust].counts === 'chambers' && EXHAUSTS[exhaust].counts === 'chambers') {
     // The dimensions, count, pressure and wall mean the same thing for both: only the nozzle
     // changes. `sanitize` drops an extension the new type cannot take and sets a dual bell's kink.
@@ -356,6 +375,7 @@ export function starterEngine(): EngineConfig {
     powerKW: 2,
     voltage: 300,
     regenCooled: false,
+    ...PULSE_DEFAULTS,
   };
   const shape = chamberShape(throatDia, source.starter.contraction, source.starter.lStar, lStarRefOf(unshaped));
   return sanitize({ ...unshaped, ...shape, wall: round(wallFor(pcBar, shape.chamberDia, 0.5)) });

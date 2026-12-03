@@ -2,7 +2,7 @@ import { areaRatio, machFromAreaRatio } from '../physics/nozzle';
 import { gasFor } from '../physics/engine';
 import { EXHAUSTS, divergingWall, edCapRadii, edCapTilt, ringWallRadius } from '../physics/exhausts';
 import { isBeamType, type BeamType } from '../physics/electric';
-import { isBeam } from '../physics/parts';
+import { isBeam, isPulse } from '../physics/parts';
 import type { EngineConfig } from '../physics/types';
 
 export interface ProfilePoint {
@@ -44,6 +44,48 @@ export interface EngineProfile {
    * body it is drawn as, and the throat and exit are both its face.
    */
   beam?: BeamType;
+  /**
+   * Set for a nuclear pulse engine, which has none either. `points` is then the outline it is
+   * laid out by, and the throat and exit are both the face of its pusher plate.
+   */
+  pulse?: PulseLayout;
+}
+
+/** Where a pulse engine's parts stand along its length, m from the front of what is drawn. */
+export interface PulseLayout {
+  /** Length and radius of the end of the ship */
+  shipLen: number;
+  shipRadius: number;
+  /** The front of the pusher plate at rest; its face is the profile's exit */
+  plateX: number;
+}
+
+/**
+ * The outline a pulse engine is laid out by: the end of the ship, shock absorbers long enough for
+ * their whole travel, and the pusher plate.
+ */
+function pulseProfile(cfg: EngineConfig): EngineProfile {
+  const r = cfg.exitDia / 2;
+  const shipLen = 0.5 * cfg.exitDia;
+  const shipRadius = 0.3 * cfg.exitDia;
+  const plateX = shipLen + cfg.absorberTravelM + 0.25 * cfg.exitDia;
+  const length = plateX + cfg.wall;
+  return {
+    points: [{ x: 0, r: shipRadius }, { x: shipLen, r: shipRadius }, { x: plateX, r }, { x: length, r }],
+    chamberEndX: shipLen,
+    throatX: length,
+    exitX: length,
+    length,
+    maxRadius: r,
+    offsets: [0],
+    halfHeight: r,
+    frontSpace: 0,
+    extension: null,
+    spike: null,
+    kink: null,
+    plug: null,
+    pulse: { shipLen, shipRadius, plateX },
+  };
 }
 
 /** A beam thruster's body as a share of its diameter: a gridded thruster's discharge chamber is deep, a Hall thruster is a flat disc. */
@@ -177,6 +219,7 @@ const DEG = Math.PI / 180;
 /** Inner wall contour: cylinder, smooth converging section, then the exhaust's diverging wall. */
 export function engineProfile(cfg: EngineConfig): EngineProfile {
   if (isBeam(cfg.energy)) return beamProfile(cfg);
+  if (isPulse(cfg.energy)) return pulseProfile(cfg);
   if (cfg.exhaust === 'aerospike') return aerospikeProfile(cfg);
   const rc = cfg.chamberDia / 2;
   // The wall's radius at the throat: wider than a plain throat where a plug fills its middle.

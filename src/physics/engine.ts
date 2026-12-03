@@ -11,7 +11,8 @@ import {
 import { FUEL_IDS, OXIDISER_IDS, isFuelId, isOxidiserId } from './chem/ingredients';
 import { mixRange, resolveGas, type GasSource } from './gasSource';
 import { simulateBeam } from './electric';
-import { ENERGY_SOURCES, isBeam, isElectric, isEnergyId, propellantsFor } from './parts';
+import { simulatePulse } from './pulse';
+import { ENERGY_SOURCES, isBeam, isBodiless, isElectric, isEnergyId, isPulse, propellantsFor } from './parts';
 import { EXHAUSTS, defaultInnerExitDia, fixedExitLimits, isExhaustId } from './exhausts';
 import { PROPELLANTS, isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult, WorldId } from './types';
@@ -67,9 +68,37 @@ export const RANGES = {
   powerKW: { min: 0.05, max: 100, fallback: 2 },
   /** The voltage a beam thruster throws its atoms out with */
   voltage: { min: 100, max: 5000, fallback: 300 },
+  /**
+   * A nuclear pulse engine's charge and plate. The fallbacks are the 10 m module of General
+   * Atomic's 1964 study (GA-5009 Vol. III): about a kiloton, 141 kg, 23.2 m behind the plate, one
+   * every 0.86 s. Its fastest was one every 0.8 s. The absorber travel is an assumption.
+   */
+  pulseYieldKt: { min: 0.01, max: 20, fallback: 1 },
+  pulseMassKg: { min: 20, max: 2000, fallback: 141 },
+  pulseStandoffM: { min: 5, max: 150, fallback: 23.2 },
+  pulseRate: { min: 0.2, max: 1.25, fallback: 1.163 },
+  absorberTravelM: { min: 1, max: 40, fallback: 13 },
   altitudeKm: { min: 0, max: 100, fallback: 0 },
   throttle: { min: 0.4, max: 1, fallback: 1 },
 } satisfies Record<string, Range>;
+
+/** The pulse settings every engine carries until it is given some of its own. */
+export const PULSE_DEFAULTS = {
+  pulseYieldKt: RANGES.pulseYieldKt.fallback,
+  pulseMassKg: RANGES.pulseMassKg.fallback,
+  pulseStandoffM: RANGES.pulseStandoffM.fallback,
+  pulseRate: RANGES.pulseRate.fallback,
+  absorberTravelM: RANGES.absorberTravelM.fallback,
+};
+
+/**
+ * A pulse engine's one size is its pusher plate: its diameter (kept in `exitDia`) and its
+ * thickness (kept in `wall`). The 7.5 cm is an assumption: it makes a 10 m steel plate 46 t.
+ */
+const PULSE: Partial<Record<keyof typeof RANGES, Range>> = {
+  exitDia: { min: 4, max: 40, fallback: 10 },
+  wall: { min: 0.02, max: 0.5, fallback: 0.075 },
+};
 
 /**
  * A heated-gas electric engine runs on a few kilowatts, so it may be far smaller than any engine
@@ -100,6 +129,7 @@ const BEAM: Partial<Record<EnergyId, Partial<Record<keyof typeof RANGES, Range>>
 /** The span of every setting for an engine built round `energy`. */
 export function rangesFor(energy: EnergyId): typeof RANGES {
   if (BEAM[energy]) return { ...RANGES, ...BEAM[energy] };
+  if (isPulse(energy)) return { ...RANGES, ...PULSE };
   return ENERGY_SOURCES[energy]?.kind === 'thermal' ? { ...RANGES, ...SMALL } : RANGES;
 }
 
@@ -172,7 +202,8 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
   const R = rangesFor(energy);
   // A beam thruster has no chamber, throat or nozzle: its one size is its diameter, and the
   // dimensions it does not have follow that, so that they are always something drawable.
-  const beam = isBeam(energy);
+  // A pulse engine has none either: its plate's diameter stands in the same way.
+  const beam = isBodiless(energy);
   const beamDia = clampTo(cfg.exitDia, R.exitDia);
   const chamberDia = beam ? beamDia : clampTo(cfg.chamberDia, R.chamberDia);
   const throatDia = beam ? 0.9 * beamDia : Math.min(clampTo(cfg.throatDia, R.throatDia), 0.9 * chamberDia);
@@ -222,7 +253,7 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
     throatDia,
     exitDia,
     nozzleLenPct: clampTo(cfg.nozzleLenPct, RANGES.nozzleLenPct),
-    wall: clampTo(cfg.wall, RANGES.wall),
+    wall: clampTo(cfg.wall, R.wall),
     chamberPressureBar: clampTo(cfg.chamberPressureBar, R.chamberPressureBar),
     mixtureRatio: Number.isFinite(cfg.mixtureRatio)
       ? Math.min(mix.ofMax, Math.max(mix.ofMin, cfg.mixtureRatio))
@@ -237,6 +268,11 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
     powerKW: clampTo(cfg.powerKW, R.powerKW),
     voltage: clampTo(cfg.voltage, R.voltage),
     regenCooled: cfg.regenCooled === true,
+    pulseYieldKt: clampTo(cfg.pulseYieldKt, RANGES.pulseYieldKt),
+    pulseMassKg: clampTo(cfg.pulseMassKg, RANGES.pulseMassKg),
+    pulseStandoffM: clampTo(cfg.pulseStandoffM, RANGES.pulseStandoffM),
+    pulseRate: clampTo(cfg.pulseRate, RANGES.pulseRate),
+    absorberTravelM: clampTo(cfg.absorberTravelM, RANGES.absorberTravelM),
   };
 }
 
@@ -296,6 +332,8 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
   const flight = sanitizeFlight(rawFlight);
   // A beam thruster has no gas, chamber or nozzle to work out: it has a formula of its own.
   if (isBeam(cfg.energy)) return simulateBeam(cfg, flight);
+  // Nor has a pulse engine.
+  if (isPulse(cfg.energy)) return simulatePulse(cfg, flight);
   const prop = PROPELLANTS[cfg.propellant];
   const source = ENERGY_SOURCES[cfg.energy];
   const throttle = source.throttleable ? flight.throttle : 1;

@@ -198,6 +198,18 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     title: 'The air is pressing back too hard',
     text: 'A nozzle only works while the chamber pushes well above the pressure outside, about twice it. Here the air outside is pressing back nearly as hard as the chamber pushes, so the gas cannot get up to speed in the throat. No figure for it here would be real, and the engine will not start. It is unharmed. Raise the chamber pressure or the throttle, or climb to where the air is thinner.',
   },
+  plateShattered: {
+    title: 'Pusher plate shattered',
+    text: 'The blast struck the plate harder than its thickness could stand, and it broke up. Set the charge off further back, use a smaller charge, or make the plate thicker.',
+  },
+  plateBurnt: {
+    title: 'Pusher plate burnt through',
+    text: 'Each blast leaves a little heat in the plate, and the charges came faster than the plate could glow it away: it softened and gave way. Use a smaller charge, space the charges out, or use a wider plate, which spreads the same heat thinner.',
+  },
+  absorberBottomed: {
+    title: 'Shock absorbers bottomed out',
+    text: 'The plate was kicked further than the shock absorbers can travel, and it struck the ship. Use a smaller charge or a heavier plate, give the absorbers more travel, or set the charges off closer together: the longer between them, the further the plate swings. In air the blast kicks far harder than in space.',
+  },
   unsolved: {
     title: 'No answer',
     text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
@@ -232,6 +244,9 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
   onset: 'Past onset: too few atoms passing to carry the current.',
   plasmaOverheat: 'Past its limit: the thruster cannot shed this much heat.',
+  plateShattered: 'Past its limit: the blast will shatter the plate.',
+  plateBurnt: 'Past its limit: the plate cannot shed this much heat.',
+  absorberBottomed: 'Past its limit: the plate will swing further than the absorbers can travel.',
 };
 
 /** The line under the limit bars about the engine's failure, or '' when it has none. */

@@ -1,10 +1,10 @@
 import { simulate } from './physics/engine';
-import { isBeam } from './physics/parts';
+import { isBeam, isBodiless, isPulse } from './physics/parts';
 import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { NO_SIMULATION_NOTE, climbStartLine, movedToVacuum, simulationOffered, vacuumLine } from './sim/stageRules';
+import { NO_SIMULATION_NOTE, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -177,7 +177,7 @@ const record = (info: FrameInfo) => {
     // On another world, what the exhaust does in the air there, once: it is part of what is seen.
     if (info.airNote && !info.airNote.startsWith('Nothing')) log.add(info.airNote);
   }
-  if (info.firing && seen.full && info.result.state !== seen.state && !isBeam(store.get().config.energy)) {
+  if (info.firing && seen.full && info.result.state !== seen.state && !isBodiless(store.get().config.energy)) {
     seen.state = info.result.state;
     const calm = info.result.state === 'ideal' || info.result.state === 'compensating';
     log.add(`Nozzle: ${STATE_COPY[info.result.state].label.toLowerCase()}.`, calm ? 'note' : 'warn');
@@ -366,11 +366,11 @@ store.subscribe((s) => {
 });
 
 // Picking a beam thruster takes it to space, where it can run. The log says so, once.
-let wasBeamAt = { beam: isBeam(store.get().config.energy), altitude: store.get().flight.altitudeKm };
+let wasBeamAt = { beam: isBodiless(store.get().config.energy), altitude: store.get().flight.altitudeKm };
 store.subscribe((s) => {
-  const beam = isBeam(s.config.energy);
+  const beam = isBodiless(s.config.energy);
   const world = worldOf(s.flight);
-  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) log.add(vacuumLine(world));
+  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) log.add(isPulse(s.config.energy) ? spaceEngineLine(world) : vacuumLine(world));
   wasBeamAt = { beam, altitude: s.flight.altitudeKm };
 });
 

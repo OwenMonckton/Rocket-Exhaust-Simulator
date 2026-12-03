@@ -1,0 +1,277 @@
+// The picture of a nuclear pulse engine: the end of the ship, its shock absorbers and pusher
+// plate, and each charge going off behind it. Drawn on the 2D canvas; the gas simulation has no
+// part in it, because a blast is not a steady flow it can follow.
+//
+// The plate's swing is shown at its true speed, about a pulse a second. The blast itself is over
+// in a fraction of a thousandth of a second, so it is slowed to take a quarter of a second on
+// screen, and a caption says by how much.
+import { BLAST_SHARE, KT_J } from '../physics/pulse';
+import type { EngineConfig, RGB, SimResult } from '../physics/types';
+import { css, drawFailure, drawScaleBar, lerp3 } from './drawUtil';
+import type { EngineAnim } from './engineView';
+import { engineProfile, type View } from './geometry';
+
+/** Seconds on screen from a charge going off to its blast reaching the plate. */
+export const ARRIVAL_S = 0.25;
+/** Seconds on screen a charge takes to travel from the plate out to where it goes off. */
+const CHARGE_S = 0.3;
+/** Seconds the flash lasts on screen. */
+const FLASH_S = 0.12;
+/** Seconds after it arrives over which what is left of the blast fades. */
+const FADE_S = 0.4;
+
+/** The Sedov-Taylor constant for air: a point blast's radius is this x (energy x time squared / density) to the fifth root. */
+const SEDOV = 1.03;
+
+/**
+ * How far the front of the blast has got, m, a time `t` (real seconds) after the charge went off.
+ * In a vacuum the debris keeps its speed. In air it is stopped within metres, and what spreads is
+ * a fireball, which slows as it grows.
+ */
+export function shellRadius(t: number, cfg: EngineConfig, result: SimResult): number {
+  const p = result.pulse;
+  if (!p || !(t > 0)) return 0;
+  const free = p.debrisSpeed * t;
+  if (!p.inAir) return free;
+  const ball = SEDOV * ((BLAST_SHARE * cfg.pulseYieldKt * KT_J * t * t) / p.airDensity) ** 0.2;
+  return Math.min(free, ball);
+}
+
+/** How long the front of the blast takes to reach the plate, real seconds. */
+export function blastArrival(cfg: EngineConfig, result: SimResult): number {
+  const p = result.pulse;
+  if (!p) return 0;
+  const L = cfg.pulseStandoffM;
+  const free = L / p.debrisSpeed;
+  if (!p.inAir) return free;
+  const ball = Math.sqrt((p.airDensity * (L / SEDOV) ** 5) / (BLAST_SHARE * cfg.pulseYieldKt * KT_J));
+  return Math.max(free, ball);
+}
+
+/** How many times the blast is slowed down to be seen. */
+export function slowdown(cfg: EngineConfig, result: SimResult): number {
+  const t = blastArrival(cfg, result);
+  return t > 0 ? ARRIVAL_S / t : 0;
+}
+
+/** The line under the blast that says how far it has been slowed, to two figures. */
+export function pulseCaption(cfg: EngineConfig, result: SimResult): string {
+  const times = Number(slowdown(cfg, result).toPrecision(2)).toLocaleString('en-US');
+  return `Blast slowed ${times} times${result.pulse?.inAir ? ': a fireball in this air' : ''}`;
+}
+
+/**
+ * Where one cycle has got to, `t` seconds (on screen) after a charge went off, with `periodS`
+ * between charges. `charge` is how far the next charge has travelled out to its place (0 when
+ * there is none on its way), `flash` how bright the flash still is, `shell` how far the blast has
+ * got toward the plate (1 once it has arrived), and `sinceKick` the seconds since a blast last
+ * struck the plate.
+ */
+export function cyclePhase(t: number, periodS: number): { charge: number; flash: number; shell: number; sinceKick: number } {
+  const tau = ((t % periodS) + periodS) % periodS;
+  const out = Math.min(CHARGE_S, 0.6 * periodS);
+  return {
+    charge: tau > periodS - out ? (tau - (periodS - out)) / out : 0,
+    flash: Math.max(0, 1 - tau / FLASH_S),
+    shell: Math.min(1, tau / ARRIVAL_S),
+    sinceKick: tau >= ARRIVAL_S ? tau - ARRIVAL_S : tau + periodS - ARRIVAL_S,
+  };
+}
+
+/**
+ * How far the plate has swung toward the ship, m, `t` seconds after a kick. The absorbers push
+ * back steadily: it leaves at half the kick, is slowed, and is back, at half the kick the other
+ * way, in time for the next. Furthest at half time: kick x period / 8.
+ */
+export function plateOffset(t: number, kick: number, periodS: number): number {
+  const u = Math.min(1, Math.max(0, t / periodS));
+  return (kick * periodS * u * (1 - u)) / 2;
+}
+
+/** How loud the thump of a pulse still is, 0 to 1, `t` seconds after it struck. */
+export function thump(t: number): number {
+  return Math.exp(-Math.max(0, t) / 0.11);
+}
+
+const METAL = '#5b6670';
+const METAL_DARK = '#39424a';
+const EDGE = 'rgba(255,255,255,0.55)';
+/** Tungsten plasma: white hot, cooling through a pale blue-violet. */
+const PLASMA: RGB = [0.72, 0.78, 1];
+/** A fireball in air: white hot, cooling through yellow. */
+const FIREBALL: RGB = [1, 0.8, 0.42];
+const WHITE: RGB = [1, 1, 1];
+
+const calm = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+export function drawPulseEngine(
+  ctx: CanvasRenderingContext2D,
+  cfg: EngineConfig,
+  result: SimResult,
+  view: View,
+  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT'>,
+  widthPx: number,
+  heightPx: number,
+): void {
+  const profile = engineProfile(cfg);
+  const layout = profile.pulse!;
+  const p = result.pulse;
+  const ppm = view.ppm;
+  const X = (x: number) => view.originX + x * ppm;
+  const cy = view.centreY;
+  const R = (cfg.exitDia / 2) * ppm;
+  const lit = anim.fire > 0 && !anim.failure && !!p;
+  const phase = lit ? cyclePhase(anim.timeS, p!.periodS) : null;
+  // The plate rides its absorbers. It never goes further than they let it in the picture.
+  const room = layout.plateX - layout.shipLen - 0.1 * cfg.exitDia;
+  const swing = lit ? Math.min(room, Math.min(1, anim.fire) * plateOffset(phase!.sinceKick, p!.kick, p!.periodS)) : 0;
+  const plateFront = X(layout.plateX - swing);
+  const plateBack = X(profile.length - swing);
+  const plateW = Math.max(3, plateBack - plateFront);
+  const chargeX = X(profile.length + cfg.pulseStandoffM);
+
+  // --- The blast: behind the engine, so the plate stands dark against it.
+  if (lit) {
+    const colour = p!.inAir ? FIREBALL : PLASMA;
+    const tau = ((anim.timeS % p!.periodS) + p!.periodS) % p!.periodS;
+    const real = (tau / ARRIVAL_S) * blastArrival(cfg, result);
+    const reach = shellRadius(real, cfg, result) * ppm;
+    const fade = tau <= ARRIVAL_S ? 1 : Math.max(0, 1 - (tau - ARRIVAL_S) / FADE_S);
+    const strength = Math.min(1, anim.fire) * fade;
+    if (reach > 1 && strength > 0.01) {
+      const cool = Math.min(1, tau / (ARRIVAL_S + FADE_S));
+      const tone = lerp3(WHITE, colour, cool);
+      ctx.save();
+      if (p!.inAir) {
+        // A ball of fire, brightest at its heart.
+        const ball = ctx.createRadialGradient(chargeX, cy, 0, chargeX, cy, reach);
+        ball.addColorStop(0, css(WHITE, 0.95 * strength));
+        ball.addColorStop(0.55, css(tone, 0.7 * strength));
+        ball.addColorStop(0.92, css(tone, 0.35 * strength));
+        ball.addColorStop(1, css(tone, 0));
+        ctx.fillStyle = ball;
+        ctx.beginPath();
+        ctx.arc(chargeX, cy, reach, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // A thin shell all round, and the debris itself: a dense cap of it in the cone toward the plate.
+        const shell = ctx.createRadialGradient(chargeX, cy, 0.72 * reach, chargeX, cy, reach);
+        shell.addColorStop(0, css(tone, 0));
+        shell.addColorStop(0.8, css(tone, 0.16 * strength));
+        shell.addColorStop(1, css(tone, 0));
+        ctx.fillStyle = shell;
+        ctx.beginPath();
+        ctx.arc(chargeX, cy, reach, 0, Math.PI * 2);
+        ctx.fill();
+        const half = Math.atan(cfg.exitDia / 2 / cfg.pulseStandoffM) / Math.max(1e-6, Math.sqrt(p!.caught));
+        const cap = ctx.createRadialGradient(chargeX, cy, 0.55 * reach, chargeX, cy, reach);
+        cap.addColorStop(0, css(tone, 0));
+        cap.addColorStop(0.75, css(tone, 0.85 * strength));
+        cap.addColorStop(1, css(WHITE, 0.95 * strength));
+        ctx.fillStyle = cap;
+        ctx.beginPath();
+        ctx.moveTo(chargeX, cy);
+        ctx.arc(chargeX, cy, reach, Math.PI - half, Math.PI + half);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // The flash where the charge went off. Steady, not a pop, for anyone who has asked for less motion.
+    const flash = calm() ? 0.35 : phase!.flash;
+    if (flash > 0.01) {
+      const size = Math.max(10, 0.5 * R);
+      const glow = ctx.createRadialGradient(chargeX, cy, 0, chargeX, cy, size);
+      glow.addColorStop(0, css(WHITE, Math.min(1, anim.fire) * flash));
+      glow.addColorStop(1, css(WHITE, 0));
+      ctx.fillStyle = glow;
+      ctx.fillRect(chargeX - size, cy - size, 2 * size, 2 * size);
+    }
+    // The next charge on its way out to its place.
+    if (phase!.charge > 0) {
+      const cx = plateBack + (chargeX - plateBack) * phase!.charge;
+      const len = Math.max(5, 0.045 * cfg.exitDia * ppm);
+      ctx.fillStyle = '#c9ced4';
+      ctx.fillRect(cx - len / 2, cy - len / 4, len, len / 2);
+    }
+  }
+
+  // --- The end of the ship.
+  const shipR = layout.shipRadius * ppm;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = EDGE;
+  ctx.fillStyle = METAL;
+  ctx.fillRect(X(0) - 0.5 * shipR, cy - shipR, X(layout.shipLen) - X(0) + 0.5 * shipR, 2 * shipR);
+  ctx.strokeRect(X(0) - 0.5 * shipR, cy - shipR, X(layout.shipLen) - X(0) + 0.5 * shipR, 2 * shipR);
+  // The tube the charges are fired down, through the middle of everything.
+  const bore = Math.max(2, 0.03 * cfg.exitDia * ppm);
+  ctx.fillStyle = '#10151a';
+  ctx.fillRect(X(0) - 0.5 * shipR, cy - bore, X(layout.shipLen) - X(0) + 0.5 * shipR, 2 * bore);
+
+  // --- The shock absorbers: pistons from the ship, and a ring of gas-filled tyres behind the plate.
+  const shipEnd = X(layout.shipLen);
+  const tyres = Math.max(4, 0.07 * cfg.exitDia * ppm);
+  const rodEnd = plateFront - tyres;
+  for (const side of [-1, 1]) {
+    for (const at of [0.45, 0.8]) {
+      const y = cy + side * at * shipR;
+      const sleeve = Math.max(2, 0.05 * shipR);
+      // The cylinder is fixed to the ship; the rod slides into it as the plate comes forward.
+      ctx.fillStyle = METAL_DARK;
+      ctx.fillRect(shipEnd, y - sleeve, 0.55 * (X(layout.plateX) - shipEnd), 2 * sleeve);
+      ctx.strokeRect(shipEnd, y - sleeve, 0.55 * (X(layout.plateX) - shipEnd), 2 * sleeve);
+      ctx.fillStyle = '#c9ced4';
+      ctx.fillRect(shipEnd + 0.1 * (rodEnd - shipEnd), y - sleeve / 2, 0.9 * (rodEnd - shipEnd), sleeve);
+    }
+  }
+  // The frame the pistons push on, and the tyres between it and the plate.
+  ctx.fillStyle = METAL;
+  const frame = Math.max(2, 0.012 * cfg.exitDia * ppm);
+  ctx.fillRect(rodEnd - frame, cy - 0.9 * R, frame, 1.8 * R);
+  ctx.fillStyle = '#23262d';
+  const rows = 5;
+  for (let i = 0; i < rows; i++) {
+    const y = cy - 0.86 * R + ((i + 0.5) / rows) * 1.72 * R;
+    if (Math.abs(y - cy) < 1.5 * bore) continue;
+    ctx.beginPath();
+    ctx.ellipse(rodEnd + tyres / 2, y, tyres / 2, Math.min((0.8 * 1.72 * R) / rows / 2, tyres), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // --- The pusher plate, with the hole the charges leave through.
+  ctx.fillStyle = METAL;
+  ctx.fillRect(plateFront, cy - R, plateW, 2 * R);
+  ctx.strokeRect(plateFront, cy - R, plateW, 2 * R);
+  ctx.fillStyle = '#10151a';
+  ctx.fillRect(plateFront, cy - bore, plateW, 2 * bore);
+  // Its face lit where the blast has struck it.
+  if (lit && phase!.sinceKick < FADE_S) {
+    const glow = (1 - phase!.sinceKick / FADE_S) * Math.min(1, anim.fire);
+    const span = R * Math.min(1, Math.sqrt(p!.caught) + 0.15);
+    ctx.fillStyle = css(WHITE, 0.9 * glow);
+    ctx.fillRect(plateBack - 1, cy - span, 3, 2 * span);
+    const bloom = ctx.createLinearGradient(plateBack, 0, plateBack + 0.35 * R, 0);
+    bloom.addColorStop(0, css(p!.inAir ? FIREBALL : PLASMA, 0.55 * glow));
+    bloom.addColorStop(1, css(p!.inAir ? FIREBALL : PLASMA, 0));
+    ctx.fillStyle = bloom;
+    ctx.fillRect(plateBack, cy - span, 0.35 * R, 2 * span);
+  }
+
+  // --- How far the blast has been slowed, under where it goes off.
+  if (lit) {
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textBaseline = 'bottom';
+    ctx.textAlign = 'right';
+    ctx.fillText(pulseCaption(cfg, result), widthPx - 18, heightPx - 16);
+    ctx.textAlign = 'left';
+  }
+
+  if (anim.failure) {
+    // The plate is what breaks, or what strikes the ship.
+    const at = anim.failure === 'absorberBottomed' ? shipEnd : plateFront;
+    drawFailure(ctx, anim as EngineAnim, at, cy, [{ x: at, y: cy - 0.45 * R, seed: 3 }, { x: at, y: cy + 0.5 * R, seed: 11 }], Math.max(26, 0.5 * R), widthPx, heightPx);
+  }
+  drawScaleBar(ctx, ppm, heightPx);
+}

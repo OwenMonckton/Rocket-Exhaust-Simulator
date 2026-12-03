@@ -1625,6 +1625,72 @@ exports[`example engine shapes > shape of nswr 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of orion-10m 1`] = `
+{
+  "exitX": 20.575,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 5,
+  "length": 20.575,
+  "maxRadius": 5,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      3,
+    ],
+    [
+      5,
+      3,
+    ],
+    [
+      20.5,
+      5,
+    ],
+    [
+      20.575,
+      5,
+    ],
+  ],
+  "throatX": 20.575,
+}
+`;
+
+exports[`example engine shapes > shape of orion-20m 1`] = `
+{
+  "exitX": 30.075,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 10,
+  "length": 30.075,
+  "maxRadius": 10,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      6,
+    ],
+    [
+      10,
+      6,
+    ],
+    [
+      30,
+      10,
+    ],
+    [
+      30.075,
+      10,
+    ],
+  ],
+  "throatX": 30.075,
+}
+`;
+
 exports[`example engine shapes > shape of princeton-mpd 1`] = `
 {
   "exitX": 0.152,

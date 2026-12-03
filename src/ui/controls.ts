@@ -180,7 +180,7 @@ export function throttleTip(energy: EnergyId): string {
 /** The family an energy source is listed under, as the engine picker groups its examples. */
 export function energyGroup(id: EnergyId): string {
   if (id === 'combustion' || id === 'solid') return 'Chemical';
-  return ENERGY_SOURCES[id].kind ? 'Electric' : 'Nuclear';
+  return isElectric(id) ? 'Electric' : 'Nuclear';
 }
 
 /**

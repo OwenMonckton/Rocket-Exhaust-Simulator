@@ -10,7 +10,7 @@
 import { equilibrate, type Mixture } from './chem/equilibrium';
 import { R_UNIVERSAL, SPECIES, hRT, type Species } from './chem/thermo';
 import { solvePair } from './chem/pair';
-import { isBeam } from './parts';
+import { isBodiless } from './parts';
 import { PROPELLANTS } from './propellants';
 import { WORLDS, worldOf } from './worlds';
 import type { EngineConfig, FlightState, SimResult, WorldId } from './types';
@@ -117,7 +117,7 @@ function work(exhaust: readonly Share[], world: WorldId): AirBurn {
  */
 export function burnInAir(cfg: EngineConfig, r: SimResult, flight: FlightState): AirBurn | null {
   const world = worldOf(flight);
-  if (world.id === 'earth' || isBeam(cfg.energy)) return null;
+  if (world.id === 'earth' || isBodiless(cfg.energy)) return null;
   let exhaust = r.exhaust;
   const pair = PROPELLANTS[cfg.propellant]?.pair;
   if (exhaust.length === 0 && pair && r.pc > 0) {

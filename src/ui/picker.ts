@@ -1,5 +1,5 @@
 import { simulate } from '../physics/engine';
-import { ENERGY_SOURCES } from '../physics/parts';
+import { isElectric, isPulse } from '../physics/parts';
 import { PRESETS, type Preset } from '../physics/presets';
 import type { WorldId } from '../physics/types';
 import { worldOf } from '../physics/worlds';
@@ -42,6 +42,22 @@ export function silhouettePath(config: EngineConfig): string {
     if (profile.beam === 'ion') return box(x, y - r, len, 2 * r) + box(x + len + 3, y - r, 2, 2 * r) + box(x + len + 8, y - r, 2, 2 * r);
     return box(x, y - r, len * 0.5, 2 * r) + box(x + len * 0.5, y - r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y + 0.88 * r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y - 0.55 * r, len * 0.5, 1.1 * r);
   }
+  if (profile.pulse) {
+    // A pulse engine's card: the ship's end, two absorber struts, and the plate standing off them.
+    const k = Math.min((W - 24) / profile.length, (H - 8) / (2 * profile.maxRadius));
+    const x = (W - profile.length * k) / 2;
+    const y = H / 2;
+    const box = (bx: number, by: number, bw: number, bh: number) => {
+      const [l, t, rt, b] = [bx, by, bx + bw, by + bh].map((n) => n.toFixed(1));
+      return `M${l} ${t}L${rt} ${t}L${rt} ${b}L${l} ${b}Z`;
+    };
+    const ship = profile.pulse.shipLen * k;
+    const shipR = profile.pulse.shipRadius * k;
+    const gap = (profile.pulse.plateX - profile.pulse.shipLen) * k;
+    const plate = Math.max(2.5, (profile.length - profile.pulse.plateX) * k);
+    return box(x, y - shipR, ship, 2 * shipR) + box(x + ship, y - 0.7 * shipR, gap, 1.5) + box(x + ship, y + 0.7 * shipR - 1.5, gap, 1.5)
+      + box(x + ship + gap, y - profile.maxRadius * k, plate, 2 * profile.maxRadius * k);
+  }
   const { points } = profile;
   const x0 = points[0].x;
   const length = points[points.length - 1].x - x0 || 1;
@@ -58,8 +74,8 @@ export function silhouettePath(config: EngineConfig): string {
 const GROUPS: { title: string; holds: (p: Preset) => boolean }[] = [
   { title: 'Liquid-fuelled', holds: (p) => p.config.energy === 'combustion' },
   { title: 'Solid', holds: (p) => p.config.energy === 'solid' },
-  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' },
-  { title: 'Electric', holds: (p) => ENERGY_SOURCES[p.config.energy].kind !== undefined },
+  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' || isPulse(p.config.energy) },
+  { title: 'Electric', holds: (p) => isElectric(p.config.energy) },
 ];
 
 /** Every example, in its group, in the order the examples are listed within each. */

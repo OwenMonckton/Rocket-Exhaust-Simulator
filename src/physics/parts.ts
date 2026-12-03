@@ -15,8 +15,12 @@ export interface EnergySource {
    * such setting: the engine's electrical power and its flow set the temperature between them.
    */
   mixKind: 'ratio' | 'temperature' | 'none' | 'power';
-  /** An electric engine: 'thermal' heats a gas and sends it through a nozzle. Absent for every other source. */
-  kind?: 'thermal' | 'beam';
+  /**
+   * An electric engine: 'thermal' heats a gas and sends it through a nozzle, 'beam' throws out
+   * charged atoms. 'pulse' is not electric: charges set off one at a time behind a pusher plate.
+   * Absent for every other source.
+   */
+  kind?: 'thermal' | 'beam' | 'pulse';
   /**
    * Heated-gas electric engines: the share of the electrical power that ends up in the gas as heat
    * the nozzle can turn into speed.
@@ -196,11 +200,32 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     instabilityRefDia: 100,
     starter: { contraction: 1, lStar: 1 },
   },
+  pulse: {
+    id: 'pulse',
+    name: 'Nuclear pulse',
+    tip: 'Project Orion. Small fission charges are thrown out behind a thick steel plate and set off one after another. Each blast kicks the plate, and shock absorbers turn the kicks into a steady push. Designed in detail in the 1960s, never built.',
+    throttleable: true,
+    mixKind: 'none',
+    kind: 'pulse',
+    instabilityRefDia: 100,
+    starter: { contraction: 1, lStar: 1 },
+  },
 };
 
 /** True for an engine that runs on electrical power. */
 export function isElectric(energy: EnergyId): boolean {
-  return ENERGY_SOURCES[energy]?.kind !== undefined;
+  const kind = ENERGY_SOURCES[energy]?.kind;
+  return kind === 'thermal' || kind === 'beam';
+}
+
+/** True for an engine that works in separate blasts against a pusher plate: no chamber, throat or nozzle. */
+export function isPulse(energy: EnergyId): boolean {
+  return ENERGY_SOURCES[energy]?.kind === 'pulse';
+}
+
+/** True for an engine with no chamber, throat or nozzle of its own: a beam thruster or a pulse engine. */
+export function isBodiless(energy: EnergyId): boolean {
+  return isBeam(energy) || isPulse(energy);
 }
 
 /** True for a thruster that throws out charged atoms with a voltage: no chamber, throat or hot gas. */
