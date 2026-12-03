@@ -77,6 +77,14 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
   };
 }
 
+/** A kick, in newton-seconds, in the unit that suits its size. */
+export function fmtImpulse(ns: number): string {
+  if (ns >= 1e9) return `${whole(ns / 1e6)} MN s`;
+  if (ns >= 1e6) return `${Number((ns / 1e6).toPrecision(3))} MN s`;
+  if (ns >= 1e3) return `${Number((ns / 1e3).toPrecision(3))} kN s`;
+  return `${whole(ns)} N s`;
+}
+
 /**
  * What a pulse engine's panel says where an engine's would talk of gas: the kick of each pulse and
  * how fast it sets the plate moving, how much of that is the air's, how fast the debris travels and
@@ -86,7 +94,7 @@ export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'
   const p = r.pulse!;
   const airShare = p.impulse > 0 ? p.airImpulse / p.impulse : 0;
   return {
-    pulse: `${(p.impulse / 1e6).toPrecision(3)} MN s / ${p.kick < 10 ? p.kick.toFixed(1) : whole(p.kick)} m/s`,
+    pulse: `${fmtImpulse(p.impulse)} / ${p.kick < 10 ? p.kick.toFixed(1) : whole(p.kick)} m/s`,
     note: p.inAir ? `In air, ${Math.round(airShare * 100)}% of each kick comes from the blast: an estimate, good to a factor of two or three.` : '',
     pulseSub: p.inAir ? `${Math.round(airShare * 100)}% of it from the blast in the air: an estimate` : '',
     temp: `${whole(p.debrisSpeed / 1000)} km/s / ${Math.round(p.caught * 100)}%`,

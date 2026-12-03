@@ -24,8 +24,8 @@ The plume is not a drawing. A gas simulation runs from the combustion chamber th
 
 ## Operating Context
 
-- Twenty example engines (Merlin 1D, RS-25, Raptor, F-1, RD-180, NERVA, a solid booster, an aerospike, and eight electric thrusters from a resistojet to a VASIMR), each pinned by a regression test so it always behaves the same.
-- An engine builder: energy source (combustion chamber, solid motor, nuclear reactor, nuclear salt water), exhaust type (bell, plain cone, dual bell, aerospike, no nozzle), fuel and oxidiser.
+- Twenty-two example engines (Merlin 1D, RS-25, Raptor, F-1, RD-180, NERVA, a solid booster, an aerospike, eight electric thrusters from a resistojet to a VASIMR, and two Project Orion nuclear pulse engines), each pinned by a regression test so it always behaves the same.
+- An engine builder: energy source (combustion chamber, solid motor, nuclear reactor, nuclear salt water, nuclear pulse, and six electric kinds), exhaust type (bell, plain cone, dual bell, aerospike, no nozzle), fuel and oxidiser.
 - A fire control, a throttle, and an altitude control from sea level to 1000 km with an automatic ascent and descent.
 - Views inside the engine: flame, gas speed, gas temperature.
 - Limits that can be exceeded: wall stress, heat load and instability, with failures that explain themselves and a rebuild.
@@ -39,7 +39,7 @@ The plume is not a drawing. A gas simulation runs from the combustion chamber th
 - Every figure shown comes from the physics. Nothing is faked or rounded for show, and the difference between a simulated figure and a calculated one stays visible somewhere.
 - Every control that exists today stays reachable. Controls may move or be tucked away, but nothing a user can do now is removed.
 - Not established as binding by the owner: the exact current wording of labels and tips, and the current share-link behaviour. (Old share links are covered by tests in the code today.)
-- Once planned, now built: an expansion-deflection nozzle, plume colour from exhaust make-up, electric thrusters. What is left is listed in `docs/future-work.md`.
+- Once planned, now built: an expansion-deflection nozzle, plume colour from exhaust make-up, electric thrusters, a nuclear pulse engine. What is left is listed in `docs/future-work.md`.
 
 ## Evidence on Hand
 

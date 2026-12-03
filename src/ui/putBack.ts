@@ -18,7 +18,6 @@ const SETTINGS: Named[] = [
   ['pulseStandoffM', (c) => `standoff ${c.pulseStandoffM.toFixed(1)} m`],
   ['pulseRate', (c) => `${formatRate(c.pulseRate).split(',')[0]}`],
   ['absorberTravelM', (c) => `absorber travel ${c.absorberTravelM.toFixed(1)} m`],
-  ['wall', (c) => `plate thickness ${plateThicknessText(c.wall, c.exitDia).split(',')[0]}`],
   ['mixtureRatio', (c) => {
     const kind = ENERGY_SOURCES[c.energy].mixKind;
     return `${kind === 'temperature' ? 'temperature' : 'mixture'} ${formatMixture(c.mixtureRatio, kind, false)}`;
@@ -36,6 +35,9 @@ const SETTINGS: Named[] = [
   ['propellant', (c) => `propellant ${PROPELLANTS[c.propellant]?.name ?? c.propellant}`],
 ];
 
+/** A pulse engine's plate is its wall: named on one, and counted with the rest on any other engine. */
+const PLATE: Named = ['wall', (c) => `plate thickness ${plateThicknessText(c.wall, c.exitDia).split(',')[0]}`];
+
 /** How many settings the line names before it says "and N more". */
 const LISTED = 3;
 
@@ -46,7 +48,7 @@ const LISTED = 3;
 export function putBackLine(before: AppState, after: AppState): string {
   const said = new Set<keyof EngineConfig>();
   const parts: string[] = [];
-  for (const [key, say] of SETTINGS) {
+  for (const [key, say] of after.config.energy === 'pulse' ? [...SETTINGS, PLATE] : SETTINGS) {
     if (before.config[key] === after.config[key]) continue;
     said.add(key);
     parts.push(say(after.config));

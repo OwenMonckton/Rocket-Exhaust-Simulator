@@ -99,9 +99,6 @@ const syncHeader = () => {
 const articleName = () => getPreset(store.get().config.presetId)?.name ?? 'Your engine';
 const announceEngine = () => {
   log.reset();
-  // A pulse engine picked from below the vacuum has just been taken up to it: the fresh log says so.
-  const world = worldOf(store.get().flight);
-  if (isPulse(store.get().config.energy) && seen.altitude < world.vacuumKm && store.get().flight.altitudeKm >= world.maxAltitudeKm) log.add(spaceEngineLine(world));
   // The log starts afresh, so nothing it said about the last engine's run is carried over.
   Object.assign(seen, { firing: false, full: false, state: '', failure: null, altitude: store.get().flight.altitudeKm });
   lastLive = null;
@@ -373,7 +370,12 @@ let wasBeamAt = { beam: isBodiless(store.get().config.energy), altitude: store.g
 store.subscribe((s) => {
   const beam = isBodiless(s.config.energy);
   const world = worldOf(s.flight);
-  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) log.add(isPulse(s.config.energy) ? spaceEngineLine(world) : vacuumLine(world));
+  if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) {
+    // Said once this change has been dealt with: picking an example starts the log afresh, and
+    // the line belongs in the new log, not the one about to be cleared.
+    const line = isPulse(s.config.energy) ? spaceEngineLine(world) : vacuumLine(world);
+    queueMicrotask(() => log.add(line));
+  }
   wasBeamAt = { beam, altitude: s.flight.altitudeKm };
 });
 

@@ -114,7 +114,7 @@ export interface PulseFigures {
 }
 
 /** One pulse at a given air density, kg/m3. */
-function pulseAt(cfg: EngineConfig, rho: number, throttle: number): PulseFigures & { limits: SimResult['limits'] } {
+function pulseAt(cfg: EngineConfig, rho: number, pa: number, throttle: number): PulseFigures & { limits: SimResult['limits'] } {
   const energy = cfg.pulseYieldKt * KT_J;
   const L = cfg.pulseStandoffM;
   const area = (Math.PI / 4) * cfg.exitDia ** 2;
@@ -125,7 +125,12 @@ function pulseAt(cfg: EngineConfig, rho: number, throttle: number): PulseFigures
 
   // In air the blast drives the air outward, and the plate takes the push of the share it faces.
   const airMass = (4 / 3) * Math.PI * L ** 3 * rho;
-  const airImpulse = rho > 0 ? AIR_KICK * (cone(plate) / 2) * Math.sqrt(BLAST_SHARE * energy * airMass) : 0;
+  // That holds while the blast is far stronger than the air it runs into. Once the air inside
+  // the standoff holds as much energy as the blast brought, the blast has faded toward a sound
+  // wave by the time it reaches the plate, and pushes little.
+  const volume = (4 / 3) * Math.PI * L ** 3;
+  const stillStrong = (BLAST_SHARE * energy) / (BLAST_SHARE * energy + pa * volume);
+  const airImpulse = rho > 0 ? stillStrong * AIR_KICK * (cone(plate) / 2) * Math.sqrt(BLAST_SHARE * energy * airMass) : 0;
   const impulse = debrisImpulse + airImpulse;
 
   const plateMass = STEEL_DENSITY * area * cfg.wall;
@@ -176,7 +181,7 @@ export function simulatePulse(cfg: EngineConfig, flight: FlightState): SimResult
   };
   const altitudeM = flight.altitudeKm * 1000;
   const pa = world.pressure(altitudeM);
-  const { limits, ...pulse } = pulseAt(cfg, density(altitudeM), flight.throttle);
+  const { limits, ...pulse } = pulseAt(cfg, density(altitudeM), pa, flight.throttle);
   const rate = cfg.pulseRate * flight.throttle;
   const ispOf = (impulse: number) => impulse / (cfg.pulseMassKg * G0);
   const failure: Failure =
@@ -185,7 +190,7 @@ export function simulatePulse(cfg: EngineConfig, flight: FlightState): SimResult
   return {
     thrust: pulse.impulse * rate,
     isp: ispOf(pulse.impulse),
-    ispSeaLevel: ispOf(pulseAt(cfg, density(0), flight.throttle).impulse),
+    ispSeaLevel: ispOf(pulseAt(cfg, density(0), world.pressure(0), flight.throttle).impulse),
     ispVacuum: ispOf(pulse.debrisImpulse),
     massFlow: cfg.pulseMassKg * rate,
     pc: 0,

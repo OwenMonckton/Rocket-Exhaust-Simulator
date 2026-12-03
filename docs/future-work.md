@@ -2868,3 +2868,85 @@ Tests are in `src/physics/deployable.test.ts`.
 - **Not checked:** the gas simulation with an extension on engines other than the RL10B-2 and
   a modified Merlin, beyond looking at it stowed and seated.
 
+
+## A nuclear pulse engine: Project Orion (3 December 2026)
+
+Owen asked for a pulsed fission engine, with the blast spreading out from each charge. It is a
+new energy source, **Nuclear pulse**, with two examples, **Orion 10 m** and **Orion 20 m**. It has
+no chamber, throat or nozzle and the gas simulation has no part in it: its figures come from
+formulas of its own (`src/physics/pulse.ts`) and its picture is drawn (`src/render/pulseView.ts`).
+The design is `docs/superpowers/specs/2026-12-03-orion-pulse-design.md`; tests are in
+`src/physics/pulse*.test.ts`, `src/render/pulseView.test.ts` and `src/ui/pulse.test.ts`.
+
+### What the figures rest on
+
+From General Atomic's "Nuclear Pulse Space Vehicle Study", GA-5009 Vol. III (September 1964,
+NTRS 19770085619):
+
+| | 10 m module | 20 m module |
+|---|---|---|
+| Effective thrust | 3.5 MN | 16 MN |
+| Effective Isp | 1,850 s | 3,150 s |
+| Pulse unit | 141 kg, about 1 kt | 450 kg, yield not found |
+| Period | about 0.86 s | about 0.87 s |
+| Standoff | 76 ft (23.2 m) | not found |
+
+One number is fitted: the share of a charge's energy that ends up as debris thrown at the plate
+(about 0.8%), set so the 10 m module gives 3.5 MN. Everything else follows from it.
+
+**Assumptions, none of them from the study:** the plates are 7.5 cm of steel (46 tonnes on the
+10 m); the debris leaves at 200 km/s; the plate's strength is set so the 10 m module runs at 60%
+of it; each pulse leaves 0.07 °C of heat in the plate (from a secondary account of a different
+10 m design, Atomic Rockets' "USAF 10 m Orion"); the absorbers travel 13 m and 15 m; the 20 m
+module's charge goes off 46.4 m back, twice the 10 m's.
+
+### Rulings Owen approved
+
+1. **Efficiency counts the charge alone.** The 10 m example reads 2,177 s, not the study's
+   1,850 s, which also charges about 25 kg of oil and gas to each pulse. Thrust is pinned.
+2. **The 20 m module is not an independent check.** Its yield (6.70 kt) is the one that gives
+   16 MN; it then reads 3,154 s against the study's 3,150 s, which is partly luck.
+3. **Both examples are space engines.** Picking one takes the altitude to the top, and the log
+   says so. At sea level the stock 10 m bottoms its absorbers; with a 0.15 kt charge it runs.
+4. **Slow pulses, not fast ones, bottom the absorbers.** The plate swings kick × period / 8, so
+   throttling the stock 10 m below about 54% breaks it.
+
+### Rulings made while building
+
+- **Switching to Nuclear pulse always starts from the 10 m engine**, and switching away starts
+  from the blank engine, as a beam thruster does. Nothing of a chambered engine carries over.
+- **The thrust trace is flat.** Ideal absorbers turn the kicks into a steady push; a ripple
+  would have been invented.
+- **In the picture the plate stops the debris that strikes it.** Debris wider than the plate
+  flies on past. The blast is slowed to take a quarter of a second on screen (2,200 times for
+  the 10 m in vacuum) and a caption says by how much; the plate's swing is at its true speed.
+- **Share links are now v9**, with five numbers added. Older links open as before.
+
+### Not checked, or known to be rough
+
+- **In air the figures are an estimate, good to a factor of two or three.** The blast wave's
+  push on the plate comes from a point-blast sum with one guessed factor (`AIR_KICK`). It gives
+  the stock 10 m 13.7 MN and 8,541 s at sea level, most of it the air's. In very thick air
+  over a long standoff the blast is taken to have faded before it reaches the plate, but the
+  figures there can still be enormous (millions of seconds on Venus with the biggest charge):
+  the model has no failure for that, only the note. The readings say so
+  whenever there is air. No Orion figure was found to check it against.
+- Plate stress falls to a few percent in air, because the model spreads the blow over the slower
+  blast. That is plausible but unchecked.
+- The heating gauge leans on one secondary figure, for a different design.
+- Radiation, fallout, and the oil sprayed on the plate are not modelled.
+- Nothing in the picture is simulated: the shell, the fireball and their colours are drawn.
+- On Venus, Mars and Titan the same air formula is used with that world's air; only Earth was
+  looked at in the app.
+
+### The independent review
+
+A second reviewer went through the whole change and ran every slider to its ends on every world
+(about 70,000 cases: nothing infinite or negative) and every older share link (all open as
+before). It found no wrong figures. Fixed from it, each with a test in
+`src/physics/pulse.review.test.ts`: the log named an ordinary engine's wall as a plate; the caption
+said a blast was "slowed 0.77 times" where it is in fact hurried; very large kicks were printed
+with an exponent; a long standoff put the charge off the stage; three lines said a wider plate
+always sheds heat better, which is only true once it is wider than the cone of debris; and with
+reduced motion asked for, the fireball still pulsed. The view now fits the ship, the plate and the
+standoff, so at a long standoff the engine is drawn small.

@@ -14,7 +14,7 @@ export const TIPS = {
   pulseMassKg: 'The mass of each charge, most of it the slab of tungsten the blast turns to plasma and throws at the plate. A heavier charge kicks harder but throws its debris more slowly, so each kilogram does less.',
   pulseStandoffM: 'How far behind the plate each charge goes off. Further back, the debris has spread wider than the plate and some of it misses; closer in, all of it strikes, and strikes harder.',
   pulseRate: 'How often a charge goes off at full throttle. More often is more thrust and more heat in the plate. Less often lets the plate swing further between kicks.',
-  plateDia: 'Width of the pusher plate. A wider plate catches more of the debris, spreads the blow and the heat over more steel, and weighs more.',
+  plateDia: 'Width of the pusher plate. A wider plate catches more of the debris, until it catches all of it; wider still, it spreads the blow and the heat over more steel. It also weighs more.',
   plateThickness: 'Thickness of the steel pusher plate, and what it weighs. A thicker plate stands a harder blow, and being heavier is kicked more slowly, which is easier on the shock absorbers.',
   absorberTravelM: 'How far the plate can swing toward the ship before it strikes it. The plate swings further with a harder kick, a lighter plate, or longer between charges.',
   throttlePulse: 'Run the engine below full thrust by setting the charges off further apart. The plate then swings further between kicks, so the shock absorbers need more travel.',
@@ -212,7 +212,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   plateBurnt: {
     title: 'Pusher plate burnt through',
-    text: 'Each blast leaves a little heat in the plate, and the charges came faster than the plate could glow it away: it softened and gave way. Use a smaller charge, space the charges out, or use a wider plate, which spreads the same heat thinner.',
+    text: 'Each blast leaves a little heat in the plate, and the charges came faster than the plate could glow it away: it softened and gave way. Use a smaller charge, space the charges out, or use a plate wider than the cone of debris, which spreads the same heat thinner.',
   },
   absorberBottomed: {
     title: 'Shock absorbers bottomed out',
@@ -536,7 +536,7 @@ export const LIMIT_COPY = {
 /** The same three gauges on a nuclear pulse engine, where they are about its plate and its shock absorbers. */
 const PULSE_LIMIT_COPY = {
   structural: { label: 'Plate stress', tip: 'How close the blow of each blast is to breaking the plate. It rises with a bigger charge and a shorter standoff, and falls with a thicker plate. The plate’s strength is an assumption, set so the 1964 design runs at 60% of it.' },
-  heating: { label: 'Plate heating', tip: 'How close the plate is to soaking up heat faster than it can glow it away. It rises with a bigger charge and with charges set off more often, and falls with a wider plate.' },
+  heating: { label: 'Plate heating', tip: 'How close the plate is to soaking up heat faster than it can glow it away. It rises with a bigger charge and with charges set off more often, and falls once the plate is wider than the cone of debris.' },
   instability: { label: 'Absorber travel', tip: 'How much of the shock absorbers’ travel the plate uses between one kick and the next. It rises with a harder kick, a lighter plate, and charges set further apart, which is what throttling down does.' },
 };
 

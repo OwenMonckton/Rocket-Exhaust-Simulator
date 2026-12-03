@@ -165,8 +165,8 @@ export interface EngineConfig {
    * A nuclear pulse engine (Project Orion): the yield of each charge in kilotons, the mass of one
    * whole pulse unit in kg, how far behind the pusher plate it goes off in m, how many go off a
    * second at full throttle, and how far the shock absorbers let the plate travel in m. Its plate's
-   * diameter is kept in `exitDia` and its thickness in `wall`. Every other engine keeps the
-   * settings, for a swap back, and ignores them.
+   * diameter is kept in `exitDia` and its thickness in `wall`. Every other engine carries the
+   * settings and ignores them; switching to a pulse engine starts them afresh.
    */
   pulseYieldKt: number;
   pulseMassKg: number;

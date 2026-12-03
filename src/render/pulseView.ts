@@ -56,8 +56,11 @@ export function slowdown(cfg: EngineConfig, result: SimResult): number {
 
 /** The line under the blast that says how far it has been slowed, to two figures. */
 export function pulseCaption(cfg: EngineConfig, result: SimResult): string {
-  const times = Number(slowdown(cfg, result).toPrecision(2)).toLocaleString('en-US');
-  return `Blast slowed ${times} times${result.pulse?.inAir ? ': a fireball in this air' : ''}`;
+  const slow = slowdown(cfg, result);
+  const air = result.pulse?.inAir ? ': a fireball in this air' : '';
+  // In thick air over a long standoff the fireball takes seconds to arrive, and is hurried instead.
+  if (slow > 0 && slow < 1) return `Blast shown ${Number((1 / slow).toPrecision(2)).toLocaleString('en-US')} times faster than life${air}`;
+  return `Blast slowed ${Number(slow.toPrecision(2)).toLocaleString('en-US')} times${air}`;
 }
 
 /**
@@ -76,6 +79,14 @@ export function cyclePhase(t: number, periodS: number): { charge: number; flash:
     shell: Math.min(1, tau / ARRIVAL_S),
     sinceKick: tau >= ARRIVAL_S ? tau - ARRIVAL_S : tau + periodS - ARRIVAL_S,
   };
+}
+
+/**
+ * The moment of the cycle that is drawn, seconds after a charge went off. For anyone who has
+ * asked for less motion it is always the moment the blast arrives: a steady picture, nothing pulsing.
+ */
+export function shownTau(timeS: number, periodS: number, still: boolean): number {
+  return still ? ARRIVAL_S : ((timeS % periodS) + periodS) % periodS;
 }
 
 /**
@@ -123,10 +134,12 @@ export function drawPulseEngine(
   const cy = view.centreY;
   const R = (cfg.exitDia / 2) * ppm;
   const lit = anim.fire > 0 && !anim.failure && !!p;
-  const phase = lit ? cyclePhase(anim.timeS, p!.periodS) : null;
+  const still = calm();
+  // Held still, the blast has just arrived, no charge is on its way and the plate's face glows at half.
+  const phase = !lit ? null : still ? { charge: 0, flash: 0, shell: 1, sinceKick: FADE_S / 2 } : cyclePhase(anim.timeS, p!.periodS);
   // The plate rides its absorbers. It never goes further than they let it in the picture.
   const room = layout.plateX - layout.shipLen - 0.1 * cfg.exitDia;
-  const swing = lit ? Math.min(room, Math.min(1, anim.fire) * plateOffset(phase!.sinceKick, p!.kick, p!.periodS)) : 0;
+  const swing = lit && !still ? Math.min(room, Math.min(1, anim.fire) * plateOffset(phase!.sinceKick, p!.kick, p!.periodS)) : 0;
   const plateFront = X(layout.plateX - swing);
   const plateBack = X(profile.length - swing);
   const plateW = Math.max(3, plateBack - plateFront);
@@ -135,11 +148,11 @@ export function drawPulseEngine(
   // --- The blast: behind the engine, so the plate stands dark against it.
   if (lit) {
     const colour = p!.inAir ? FIREBALL : PLASMA;
-    const tau = ((anim.timeS % p!.periodS) + p!.periodS) % p!.periodS;
+    const tau = shownTau(anim.timeS, p!.periodS, still);
     const real = (tau / ARRIVAL_S) * blastArrival(cfg, result);
     const reach = shellRadius(real, cfg, result) * ppm;
     const fade = tau <= ARRIVAL_S ? 1 : Math.max(0, 1 - (tau - ARRIVAL_S) / FADE_S);
-    const strength = Math.min(1, anim.fire) * fade;
+    const strength = Math.min(1, anim.fire) * fade * (still ? 0.6 : 1);
     if (reach > 1 && strength > 0.01) {
       const cool = Math.min(1, tau / (ARRIVAL_S + FADE_S));
       const tone = lerp3(WHITE, colour, cool);
@@ -204,7 +217,7 @@ export function drawPulseEngine(
       ctx.restore();
     }
     // The flash where the charge went off. Steady, not a pop, for anyone who has asked for less motion.
-    const flash = calm() ? 0.35 : phase!.flash;
+    const flash = still ? 0.35 : phase!.flash;
     if (flash > 0.01) {
       const size = Math.max(10, 0.5 * R);
       const glow = ctx.createRadialGradient(chargeX, cy, 0, chargeX, cy, size);

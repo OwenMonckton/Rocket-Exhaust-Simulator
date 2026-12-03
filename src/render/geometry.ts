@@ -58,6 +58,8 @@ export interface PulseLayout {
   shipRadius: number;
   /** The front of the pusher plate at rest; its face is the profile's exit */
   plateX: number;
+  /** How far behind the plate's face the charges go off, which the view has to hold */
+  standoff: number;
 }
 
 /**
@@ -84,7 +86,7 @@ function pulseProfile(cfg: EngineConfig): EngineProfile {
     spike: null,
     kink: null,
     plug: null,
-    pulse: { shipLen, shipRadius, plateX },
+    pulse: { shipLen, shipRadius, plateX, standoff: cfg.pulseStandoffM },
   };
 }
 
@@ -575,6 +577,17 @@ export function viewTransform(profile: EngineProfile, widthPx: number, heightPx:
   // The injector head and feed lines sit behind x = 0, so reserve some margin for them, and enough
   // for the numbered marks of the feeds to stand ahead of the engine clear of the thrust wall.
   const margin = Math.max(0.06 * widthPx, 76);
+  if (profile.pulse) {
+    // A pulse engine has no plume to leave room for, but its charges go off a long way behind it:
+    // the ship, the plate and the standoff all have to fit, with the blast's near side on the stage.
+    const lead = Math.min(margin, 0.12 * widthPx);
+    const ppm = zoom * Math.min(
+      (0.86 * widthPx - lead) / (profile.length + profile.pulse.standoff + 0.08 * profile.maxRadius),
+      (0.34 * widthPx) / profile.length,
+      (0.55 * heightPx) / (2 * profile.halfHeight),
+    );
+    return { ppm, originX: lead + 0.08 * profile.maxRadius * ppm, centreY: heightPx / 2 };
+  }
   const fit =
     zoom * Math.min((0.34 * widthPx) / (profile.length + profile.frontSpace), (0.55 * heightPx) / (2 * profile.halfHeight));
   // A long engine with a small nozzle (a solid booster) would leave the plume only a few
