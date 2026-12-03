@@ -2823,3 +2823,31 @@ running app at 1440x900, 1280x720 and phone size.
   not written down in DESIGN.md; PRODUCT.md still saying twelve examples.
 - **Not checked.** A real screen reader, real touch, and 200% zoom. The app was not re-scored.
 
+## The third critique's leftovers (3 December 2026)
+
+Owen asked for the smaller items too. Tests are in `src/ui/leftovers.test.ts`.
+
+- **The thrust trace** is cleared when a different engine goes on the stand. Where the last run's
+  peak is more than ten times this run's, or under a tenth of it, the last run is not drawn and
+  the caption says so, so an 80 N thruster is no longer a flat line under "845 kN".
+- **Figures are written one way**: a comma in the thousands of a thrust, an efficiency and a
+  temperature, in the readings and on the picker's cards ("2,261 kN", "25,799 s", "380,000 K").
+- **Energy source is grouped** under Chemical, Nuclear and Electric.
+- **A beam thruster is switched on, not fired**: its button reads "Switch on" and "Switch off",
+  its clock "Running" and its lamp "Ready" and "Running". Resistojets and arcjets, which do make
+  hot gas, keep "Fire".
+- **A slider's figure can be typed in.** Click the figure, type one in the unit shown, press
+  Enter. It is held to the slider's range. Mouse and touch only: the keyboard already moves a
+  slider with the arrow keys.
+- **On a phone**, the header's buttons, the zoom buttons and the Build column's sliders are
+  taller, the world menu is 36px tall, and the numbered marks take touches from a wider ring.
+  The console's two sliders were left at 24px so the pinned console does not grow.
+- **Wording.** "Flow has separated here" under the Exhaust picker, where it read "Flow
+  separation! here". "Build your own" says it starts from a plain kerosene engine. Escape closes
+  the Display menu.
+- **Documents.** PRODUCT.md says twenty examples and no longer lists built things as planned.
+  DESIGN.md records the in-between type sizes and the typed figure.
+- **Left.** No way to pin two engines side by side. The gauge percentages stay at full strength
+  on an unlit engine: left alone, since they are the warning before firing. The failure notice
+  still covers the wreck on a phone.
+

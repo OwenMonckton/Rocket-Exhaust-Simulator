@@ -31,6 +31,8 @@ export interface TraceModel {
   sample(t: number, thrust: number): void;
   /** End the run at a failure: nothing is added after it */
   fail(): void;
+  /** Forget both runs: a different engine is on the stand */
+  reset(): void;
   current(): TraceRun | null;
   last(): TraceRun | null;
 }
@@ -60,6 +62,11 @@ export function createTraceModel(): TraceModel {
     fail() {
       if (current) current.failed = true;
     },
+    reset() {
+      current = null;
+      last = null;
+      every = SAMPLE_EVERY_S;
+    },
     current: () => current,
     last: () => last,
   };
@@ -73,9 +80,26 @@ export interface TraceScale {
 const peak = (run: TraceRun | null) => (run ? run.points.reduce((m, p) => Math.max(m, p.thrust), 0) : 0);
 const span = (run: TraceRun | null) => (run && run.points.length > 0 ? run.points[run.points.length - 1].t : 0);
 
-/** The scale both runs are drawn to: up to the higher of the two, along to the longer, and at least half a minute. */
+/** How many times bigger one run's peak may be than the other's for the two to share a scale. */
+const COMPARABLE = 10;
+
+/**
+ * True when the last run can be drawn behind this one: there is one, and its peak is within ten
+ * times this run's either way. An 80 N thruster after an 845 kN engine would be a flat line
+ * under it, and the other way round the old run would be off the strip.
+ */
+export function lastIsDrawn(current: TraceRun | null, last: TraceRun | null): boolean {
+  if (!last) return false;
+  const now = peak(current);
+  if (!(now > 0)) return true;
+  const was = peak(last);
+  return was <= now * COMPARABLE && now <= was * COMPARABLE;
+}
+
+/** The scale the runs are drawn to: up to the higher of those drawn, along to the longer, and at least half a minute. */
 export function traceScale(current: TraceRun | null, last: TraceRun | null): TraceScale {
-  return { maxThrust: Math.max(peak(current), peak(last)) || 1, maxT: Math.max(MIN_SPAN_S, span(current), span(last)) };
+  const behind = lastIsDrawn(current, last) ? last : null;
+  return { maxThrust: Math.max(peak(current), peak(behind)) || 1, maxT: Math.max(MIN_SPAN_S, span(current), span(behind)) };
 }
 
 /** A run as an SVG path in a strip `w` by `h`: time from the left, zero thrust at the foot. */
@@ -91,14 +115,14 @@ export function traceCaption(current: TraceRun | null, last: TraceRun | null): s
   const drawn = current && current.points.length > 0;
   const parts: string[] = [];
   if (drawn) parts.push(`This run: up to ${fmtThrust(peak(current))}.`);
-  if (last) parts.push(`Last run, in grey: ${last.label}, up to ${fmtThrust(peak(last))}.`);
+  if (last) parts.push(`Last run, ${lastIsDrawn(current, last) ? 'in grey' : 'not drawn at this scale'}: ${last.label}, up to ${fmtThrust(peak(last))}.`);
   return parts.length > 0 ? parts.join(' ') : 'Fire the engine to draw its thrust.';
 }
 
 const NS = 'http://www.w3.org/2000/svg';
 const H = 56;
 
-export interface Trace extends Pick<TraceModel, 'start' | 'sample' | 'fail'> {}
+export interface Trace extends Pick<TraceModel, 'start' | 'sample' | 'fail' | 'reset'> {}
 
 /** Builds the strip in `box` and keeps it drawn as readings arrive. */
 export function createTrace(box: HTMLElement): Trace {
@@ -133,7 +157,7 @@ export function createTrace(box: HTMLElement): Trace {
     const shift = (d: string) => d;
     foot.setAttribute('d', `M0 ${H - 0.5}H${w}`);
     line.setAttribute('d', shift(tracePath(current, scale, w, inner)));
-    lastLine.setAttribute('d', shift(tracePath(last, scale, w, inner)));
+    lastLine.setAttribute('d', shift(tracePath(lastIsDrawn(current, last) ? last : null, scale, w, inner)));
     line.setAttribute('transform', 'translate(0 6)');
     lastLine.setAttribute('transform', 'translate(0 6)');
     const end = current?.failed ? current.points[current.points.length - 1] : undefined;
@@ -163,6 +187,10 @@ export function createTrace(box: HTMLElement): Trace {
     },
     fail() {
       model.fail();
+      draw();
+    },
+    reset() {
+      model.reset();
       draw();
     },
   };

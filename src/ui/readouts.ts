@@ -84,6 +84,12 @@ export function fmtGauge(share: number): string {
   return pct > 999 ? 'over 999%' : `${pct}%`;
 }
 
+const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+/** A time in seconds, as efficiency is given, with a comma in the thousands. */
+export const fmtSeconds = (s: number) => `${whole(s)} s`;
+/** A temperature, with a comma in the thousands. */
+export const fmtKelvin = (k: number) => `${whole(k)} K`;
+
 /** Thrust in the unit that suits its size: a number, a space and the unit. */
 export function fmtThrust(n: number): string {
   if (n === 0) return '0 N';
@@ -93,7 +99,7 @@ export function fmtThrust(n: number): string {
   if (n < 1000) return `${n.toFixed(0)} N`;
   const kn = n / 1000;
   if (kn >= 10000) return `${(kn / 1000).toFixed(2)} MN`;
-  if (kn >= 100) return `${kn.toFixed(0)} kN`;
+  if (kn >= 100) return `${whole(kn)} kN`;
   return `${kn.toFixed(1)} kN`;
 }
 
@@ -128,7 +134,7 @@ export function glanceFor(r: SimResult, fire: number): { thrust: string; isp: st
   const real = showsFigures(r) ? realFigures(r) : 'none';
   if (real === 'none') return { thrust: '\u2014', isp: '\u2014' };
   const thrust = fire > 0 && fire < 1 ? r.thrust * fire : r.thrust;
-  return { thrust: fmtThrust(thrust), isp: real === 'all' ? `${r.isp.toFixed(0)} s` : '\u2014' };
+  return { thrust: fmtThrust(thrust), isp: real === 'all' ? fmtSeconds(r.isp) : '\u2014' };
 }
 
 /**
@@ -354,17 +360,17 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     set('run', fire <= 0 ? 'Forecast: the engine is unlit' : fire < 1 ? 'Running up' : 'Live readings');
     set('thrustSub', stock ? delta(r.thrust, stock.thrust) : fmtPush(thrustNow, worldOf({ world })));
     set('power', r.electric ? `${fmtWatts(r.electric.power)} / ${fmtIntoThrust(r.electric.thrustEfficiency)}` : '');
-    set('isp', `${r.isp.toFixed(0)} s`);
+    set('isp', fmtSeconds(r.isp));
     set('ispSub', stock ? delta(r.isp, stock.isp) : stockName ? `stock ${stockName}` : 'custom engine');
-    set('ispBoth', `${r.ispSeaLevel.toFixed(0)} s / ${r.ispVacuum.toFixed(0)} s`);
-    set('ispBothSub', stock ? `stock ${stock.ispSeaLevel.toFixed(0)} s / ${stock.ispVacuum.toFixed(0)} s` : '');
+    set('ispBoth', `${fmtSeconds(r.ispSeaLevel)} / ${fmtSeconds(r.ispVacuum)}`);
+    set('ispBothSub', stock ? `stock ${fmtSeconds(stock.ispSeaLevel)} / ${fmtSeconds(stock.ispVacuum)}` : '');
     set('flow', fmtFlow(r.massFlow));
     // Each line is the figure from the gas and how far it is from the calculated one.
     set('thrustSim', sim ? `Thrust ${simulatedLine(fmtThrust(sim.thrust), sim.thrust, r.thrust)}` : `No figures yet: ${simulatedNote || 'nothing to measure'}`);
-    set('ispSim', sim ? `Efficiency ${simulatedLine(`${sim.isp.toFixed(0)} s`, sim.isp, r.isp)}` : '');
+    set('ispSim', sim ? `Efficiency ${simulatedLine(fmtSeconds(sim.isp), sim.isp, r.isp)}` : '');
     set('flowSim', sim ? `Flow ${simulatedLine(fmtFlow(sim.massFlow), sim.massFlow, r.massFlow)}` : '');
     set('flowSub', stock ? delta(r.massFlow, stock.massFlow) : `chamber at ${(r.pc / 1e5).toFixed(r.pc < 1e6 ? 1 : 0)} bar`);
-    set('temp', `${r.tc.toFixed(0)} K / ${(r.exitVelocity / 1000).toFixed(2)} km/s`);
+    set('temp', `${fmtKelvin(r.tc)} / ${(r.exitVelocity / 1000).toFixed(2)} km/s`);
     set('tempSub', `Mach ${r.exitMach.toFixed(1)} at the exit`);
     set('press', `${fmtPressure(r.pe)} vs ${fmtPressure(r.pa)}`);
     const state = get('state');
@@ -395,7 +401,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     if (real === 'none') {
       for (const name of ['thrust', 'flow', 'press']) set(name, dash);
       // Here it does not run; in vacuum it would.
-      set('ispBoth', `${dash} / ${r.ispVacuum.toFixed(0)} s`);
+      set('ispBoth', `${dash} / ${fmtSeconds(r.ispVacuum)}`);
       for (const name of ['thrustUnit', 'thrustSub', 'flowSub', 'ispBothSub', 'thrustSim', 'ispSim', 'flowSim']) set(name, '');
     }
 

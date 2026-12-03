@@ -38,6 +38,8 @@ interface SliderSpec {
   curve?: number;
   /** Marks under the track, each at a value of the setting; they may change with the engine or where it is */
   ticks?(s: AppState): { at: number; label: string }[];
+  /** The setting a typed figure stands for, where the reading is not simply in proportion to it */
+  parse?(typed: number, s: AppState): number;
 }
 
 /** How far along its track (0 to 1) a curved slider sits at a value. */
@@ -166,6 +168,28 @@ export function throttleTip(energy: EnergyId): string {
   return isBeam(energy) ? TIPS.throttleBeam : TIPS.throttle;
 }
 
+/** The family an energy source is listed under, as the engine picker groups its examples. */
+export function energyGroup(id: EnergyId): string {
+  if (id === 'combustion' || id === 'solid') return 'Chemical';
+  return ENERGY_SOURCES[id].kind ? 'Electric' : 'Nuclear';
+}
+
+/**
+ * The setting a typed figure stands for, taken in the unit the slider is showing: `shown` is the
+ * slider's reading for `value`, so a figure typed beside "44.8 cm" is centimetres. Null when the
+ * figure is not a number above zero, or the reading has no number to go by.
+ */
+export function scaleEntry(shown: string, typed: string, value: number): number | null {
+  const first = (text: string) => {
+    const m = text.replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+    return m ? Number(m[0]) : NaN;
+  };
+  const was = first(shown);
+  const now = first(typed);
+  if (!Number.isFinite(now) || now <= 0 || !Number.isFinite(was) || was <= 0 || !(value > 0)) return null;
+  return (value * now) / was;
+}
+
 /** The heading over the sliders that size the engine: a beam thruster has no pressure to set. */
 export function tuneTitle(energy: EnergyId): string {
   return isBeam(energy) ? 'Size and power' : 'Size and pressure';
@@ -268,7 +292,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           id: 'energy',
           label: 'Energy source',
           tip: TIPS.energy,
-          options: () => ENERGY_IDS.map((id) => ({ value: id, label: ENERGY_SOURCES[id].name, tip: ENERGY_SOURCES[id].tip })),
+          options: () => ENERGY_IDS.map((id) => ({ value: id, label: ENERGY_SOURCES[id].name, tip: ENERGY_SOURCES[id].tip, group: energyGroup(id) })),
           get: (s) => s.config.energy,
           set: (v) => store.setEnergy(v as EnergyId),
         },
@@ -491,6 +515,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           get: (s) => s.flight.altitudeKm,
           set: (v) => store.set({ flight: { altitudeKm: Math.round(v * 10) / 10 } }),
           format: (v, s) => formatAltitude(v, s.flight),
+          parse: (km) => km,
           curve: 2,
           ticks: (s) => worldOf(s.flight).marks,
         },
@@ -672,6 +697,54 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         return Math.round(Math.min(1, Math.max(0, f)) * STEPS);
       };
       input.addEventListener('input', () => spec.set(toValue(Number(input.value), store.get())));
+
+      // The figure can be typed: click it, type one in the unit shown, and press Enter.
+      value.classList.add('typed');
+      value.dataset.tip = 'Click to type a figure in.';
+      value.addEventListener('click', (e) => {
+        // Inside a label, a click would otherwise go to the slider.
+        e.preventDefault();
+        const s = store.get();
+        if (spec.disabled?.(s) || row.querySelector('.entry')) return;
+        const shown = value.textContent ?? '';
+        const entry = el('input', 'entry');
+        entry.type = 'text';
+        entry.inputMode = 'decimal';
+        entry.setAttribute('aria-label', `${name.textContent ?? spec.label}: type a figure`);
+        entry.value = shown.replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0] ?? '';
+        entry.style.font = getComputedStyle(value).font;
+        value.hidden = true;
+        value.after(entry);
+        entry.focus();
+        entry.select();
+        let done = false;
+        const close = (commit: boolean) => {
+          if (done) return;
+          done = true;
+          if (commit) {
+            const now = store.get();
+            const n = Number(entry.value.replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0] ?? NaN);
+            const v = spec.parse && Number.isFinite(n) ? spec.parse(n, now) : scaleEntry(shown, entry.value, spec.get(now));
+            const { min, max } = spec.range(now);
+            if (v !== null && Number.isFinite(v)) spec.set(Math.min(max, Math.max(min, v)));
+          }
+          entry.remove();
+          value.hidden = false;
+        };
+        entry.addEventListener('keydown', (k) => {
+          // Space is this box's own, and Escape leaves the setting as it was.
+          k.stopPropagation();
+          if (k.key === 'Enter') {
+            close(true);
+            input.focus();
+          } else if (k.key === 'Escape') {
+            close(false);
+            input.focus();
+          }
+        });
+        entry.addEventListener('click', (c) => c.stopPropagation());
+        entry.addEventListener('blur', () => close(true));
+      });
       syncers.push((s) => {
         const hide = (spec.hidden?.(s) ?? false) || (isBeam(s.config.energy) && hiddenForBeam(spec.id));
         row.hidden = hide;

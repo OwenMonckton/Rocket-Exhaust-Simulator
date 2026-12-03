@@ -86,7 +86,7 @@ export function cardFigure(p: Preset, world?: WorldId): string {
   const r = simulate(p.config, { altitudeKm: space ? w.maxAltitudeKm : 0, throttle: 1, world });
   const where = space ? 'in vacuum' : w.surfaceName === 'Sea level' ? 'at sea level' : 'at the surface';
   if (r.failure === 'backpressure') return `Will not start ${where}`;
-  const thrust = r.thrust >= 1000 ? `${Math.round(r.thrust / 1000)} kN` : fmtThrust(r.thrust);
+  const thrust = r.thrust >= 1000 ? `${Math.round(r.thrust / 1000).toLocaleString('en-US')} kN` : fmtThrust(r.thrust);
   return `${thrust}, ${Math.round(r.isp).toLocaleString('en-US')} s ${where}`;
 }
 
@@ -127,7 +127,7 @@ export function createPicker(
     `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" /></svg><span class="engine-name">Build your own</span><span class="engine-blurb"></span>`,
     list,
   );
-  blank.querySelector('.engine-blurb')!.textContent = 'Start from a blank engine and pick every part yourself.';
+  blank.querySelector('.engine-blurb')!.textContent = 'Start from a plain kerosene engine and change every part yourself.';
   for (const group of pickerGroups()) {
     const section = document.createElement('section');
     section.className = 'engine-group';

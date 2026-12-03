@@ -12,7 +12,7 @@ import { STATE_COPY, TIPS, failureCopy, restartLabel } from './ui/copy';
 import { NEW_ENGINE, createPicker } from './ui/picker';
 import { putBackLine } from './ui/putBack';
 import { createReadouts, fmtThrust, glanceFor } from './ui/readouts';
-import { climbLines, nextLive, readingsFor, restoreLine, spaceFires, worldLine, type LiveFrame } from './ui/runState';
+import { climbLines, nextLive, readingsFor, restoreLine, spaceFires, standWords, worldLine, type LiveFrame } from './ui/runState';
 import { worldOf } from './physics/worlds';
 import { createStand } from './ui/stand';
 import { createTestLog, stamp } from './ui/testlog';
@@ -102,6 +102,8 @@ const announceEngine = () => {
   // The log starts afresh, so nothing it said about the last engine's run is carried over.
   Object.assign(seen, { firing: false, full: false, state: '', failure: null, altitude: store.get().flight.altitudeKm });
   lastLive = null;
+  // The last engine's run is not this one's to be compared with.
+  trace.reset();
   log.add(`${articleName()} on the stand. Ready to fire.`);
 };
 store.subscribe(syncHeader);
@@ -218,21 +220,22 @@ const runtime = createRuntime(store, stage, $<HTMLCanvasElement>('gl'), $<HTMLCa
   // The ignition flash comes from the nozzle exit, wherever this engine's is.
   stage.style.setProperty('--exit-x', `${info.layout.exitX.toFixed(0)}px`);
   stage.style.setProperty('--exit-y', `${info.layout.centreY.toFixed(0)}px`);
-  const clockText = info.failure ? 'Test ended' : info.firing ? `Hot-fire ${stamp(log.elapsed())}` : 'Standby';
+  const words = standWords(isBeam(info.energy));
+  const clockText = info.failure ? 'Test ended' : info.firing ? `${words.clock} ${stamp(log.elapsed())}` : 'Standby';
   if (clock.textContent !== clockText) clock.textContent = clockText;
   clock.dataset.state = info.failure ? 'failed' : info.firing ? 'firing' : 'standby';
   for (const id of ids) {
     const name = document.getElementById(id)?.closest('.row')?.querySelector('.name')?.textContent ?? id;
     stand.label(id, `${name}: go to its picker`);
   }
-  fireBtn.textContent = info.firing ? 'Shut down' : 'Fire';
+  const fireText = info.firing ? words.stop : words.start;
+  if (fireBtn.textContent !== fireText) fireBtn.textContent = fireText;
   fireBtn.classList.toggle('firing', info.firing);
   fireBtn.disabled = info.failure !== null;
   const armState = info.failure ? 'failed' : info.firing ? 'firing' : 'armed';
-  if (arm.dataset.state !== armState) {
-    arm.dataset.state = armState;
-    arm.textContent = armState === 'failed' ? 'Failed' : armState === 'firing' ? 'Firing' : 'Armed';
-  }
+  const armText = armState === 'failed' ? 'Failed' : armState === 'firing' ? words.running : words.ready;
+  if (arm.dataset.state !== armState) arm.dataset.state = armState;
+  if (arm.textContent !== armText) arm.textContent = armText;
   for (const s of sweeps) {
     const running = info.sweep === s.direction;
     const label = running ? 'Pause' : s.label;
@@ -290,6 +293,12 @@ rebuildBtn.addEventListener('click', () => {
 const displayMenu = $<HTMLDetailsElement>('display-menu');
 document.addEventListener('pointerdown', (e) => {
   if (displayMenu.open && !displayMenu.contains(e.target as Node)) displayMenu.open = false;
+});
+// And on Escape, which hands the keyboard back to its button.
+displayMenu.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !displayMenu.open) return;
+  displayMenu.open = false;
+  displayMenu.querySelector('summary')?.focus();
 });
 $<HTMLSelectElement>('overlay').title = TIPS.overlay;
 $<HTMLSelectElement>('overlay').addEventListener('change', (e) =>

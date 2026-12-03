@@ -60,6 +60,16 @@ export function restoreLine(failure: Exclude<Failure, null>, altitudeKm: number,
   return isBeam(energy) ? 'Ready to switch on again.' : 'Ready to fire again.';
 }
 
+/**
+ * The words on the button, the clock and the lamp beside it. A beam thruster burns nothing: it
+ * is switched on and runs, as its log lines say.
+ */
+export function standWords(beam: boolean): { start: string; stop: string; clock: string; ready: string; running: string } {
+  return beam
+    ? { start: 'Switch on', stop: 'Switch off', clock: 'Running', ready: 'Ready', running: 'Running' }
+    : { start: 'Fire', stop: 'Shut down', clock: 'Hot-fire', ready: 'Armed', running: 'Firing' };
+}
+
 /** The controls that use Space for themselves; anywhere else, Space fires or shuts down the engine. */
 const OWN_SPACE = new Set(['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT', 'SUMMARY']);
 export function spaceFires(tag: string): boolean {

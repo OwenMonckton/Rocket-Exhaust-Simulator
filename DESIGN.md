@@ -198,7 +198,8 @@ Both are self-hosted in `assets/fonts` under the SIL Open Font License. Only wei
 - **Headline** (700, 28px, uppercase, 0.03em): the engine's name in the top bar. The efficiency figure (34px) and the Fire button's word (32px, 0.1em) are in the same family of sizes.
 - **Title** (700, 19 to 21px): mid-sized figures and names: throttle and altitude readings, gauge percentages, the nozzle state, engine names in the picker.
 - **Body** (400, 15px, line-height 1.4): control names, dropdown text, buttons, sentences.
-- **Note** (400, 13px, line-height 1.35, Dim): the line of explanation under a part picker or under a figure. The test log and tooltips use 13.5px.
+- **Note** (400, 13px, line-height 1.35, Dim): the line of explanation under a part picker or under a figure. The test log and tooltips use 13.5px. The smallest captions, where there is least room, are 12px: the altitude scale's marks and the thrust trace's caption.
+- **In-between sizes.** A few things sit between the steps: the world menu and, on a phone, the header's buttons, the clock and the sweeps are 14px; the failure notice's heading is 22px; the Fire button's word steps down to 28px, 25px and 24px as the console narrows; the engine's name is 26px on a phone.
 - **Label** (700, 13px, uppercase, 0.12em, Dim): the name of a reading, a control or a panel ("Thrust", "Wall stress", "Parts", "Test log"). A label always names the thing directly beneath or beside it.
 
 ### Named Rules
@@ -265,7 +266,7 @@ The one red button, and the largest control on the screen.
 
 ### Dropdowns and sliders
 - **Dropdown:** the browser's own select, styled like a button and filling its column. A Dim label sits above it and, for part pickers, a Dim note sits below.
-- **Slider:** a 4px Line track with a flat Off-White block for a handle (12px wide, 20px tall), in a 24px tall touch area. Its name and bold current value sit on one line above.
+- **Slider:** a 4px Line track with a flat Off-White block for a handle (12px wide, 20px tall), in a 24px tall touch area (36px in the Build column on a phone). Its name and bold current value sit on one line above. The value can be clicked and a figure typed in its place, in an Ink box with a Line border; a dotted Dim line under the value on hover says so.
 - **Altitude scale:** a slider with marks beneath it at sea level, 10 km, 40 km and vacuum (the 10 km mark drops out when the scale is short), each a short 1px tick with a small Dim caption.
 
 ### Fold-open sections

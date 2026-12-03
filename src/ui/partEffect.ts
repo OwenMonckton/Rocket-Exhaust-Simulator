@@ -37,7 +37,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
       if (s.config.energy === 'saltwater') return `Reaction at ${kelvin(r.tc)}`;
       return `Flame at ${kelvin(r.tc)}`;
     case 'exhaust':
-      return `${STATE_COPY[r.state].label} here`;
+      return r.state === 'separated' ? 'Flow has separated here' : `${STATE_COPY[r.state].label} here`;
     case 'fuel':
       return `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;
     case 'propellant':
