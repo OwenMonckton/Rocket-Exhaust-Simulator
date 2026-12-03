@@ -295,12 +295,28 @@ describe('friction in a nozzle a millimetre across', () => {
 
 describe('a hydrogen arcjet against NASA\'s measurements', () => {
   const base = getPreset('mr-510')!.config;
-  /** Vacuum Isp of a hydrogen arcjet of `kw`, its throat sized to pass `mgPerS` of hydrogen. */
-  const ispAt = (kw: number, mgPerS: number) => {
-    const run = (d: number) =>
-      simulate({ ...base, presetId: null, propellant: 'aj-hydrogen', powerKW: kw, throatDia: d, exitDia: 10 * d, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01 }, space);
-    let lo = 0.0003;
-    let hi = 0.03;
+  /** A tested thruster: throat and nozzle exit (mm) and the cone's half angle, as its report gives them. */
+  interface Thruster { throat: number; exit: number; cone: number }
+  // NASA TM-105340, Tables VIII, XI and XII, and Haag's 1993 paper, Table I.
+  const insert1: Thruster = { throat: 0.61, exit: 0.61 * Math.sqrt(240), cone: 20 };   // NASA's 1 to 4 kW thruster, nozzle insert 1
+  const plasmadyne: Thruster = { throat: 0.89, exit: 6.3, cone: 20 };                  // the 1963 endurance thruster: area ratio 50
+  const nozzleB: Thruster = { throat: 1.78, exit: 1.78 * Math.sqrt(270), cone: 20 };   // NASA's 30 kW thruster, nozzle B
+  const giannini: Thruster = { throat: 4.75, exit: 24.6, cone: 15 };                   // Haag's radiation-cooled replica: area ratio 27
+
+  /**
+   * Vacuum Isp of that thruster on `kw` with `mgPerS` of hydrogen through it. The throat is the
+   * thruster's own, so the chamber pressure is whatever passes that flow: under 1 bar for the
+   * largest throat, over 4 for the smallest.
+   */
+  const ispOf = (t: Thruster, kw: number, mgPerS: number) => {
+    const d = t.throat / 1000;
+    const run = (pc: number) =>
+      simulate({
+        ...base, presetId: null, propellant: 'aj-hydrogen', powerKW: kw, chamberPressureBar: pc,
+        exhaust: 'cone', coneAngleDeg: t.cone, throatDia: d, exitDia: t.exit / 1000, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01,
+      }, space);
+    let lo = 0.05;
+    let hi = 40;
     for (let i = 0; i < 40; i++) {
       const mid = Math.sqrt(lo * hi);
       if (run(mid).massFlow < mgPerS * 1e-6) lo = mid;
@@ -310,38 +326,49 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
   };
 
   // Power (kW), hydrogen flow (mg/s) and measured Isp (s), from the tables of NASA TM-104533
-  // (1 to 4 kW), TM-105143 (5 to 40 kW) and Haag's 1993 tests of 30 kW thrusters. Gently run and
-  // hard run, small and large.
-  const measured = [
-    [1.09, 21.2, 662], [1.99, 21.2, 878], [2.0, 16.1, 973], [3.5, 16.1, 1237],
-    [13.68, 91.5, 1045], [22.9, 91.5, 1303], [19.65, 324, 727], [30.41, 268, 953],
-  ] as const;
+  // (1 to 4 kW), TM-105143 (5 to 40 kW), TM-105340 and Haag's 1993 tests of 30 kW thrusters.
+  const measured: [Thruster, number, number, number][] = [
+    [insert1, 1.09, 21.2, 662], [insert1, 1.01, 16.1, 719], [insert1, 1.99, 21.2, 878], [insert1, 1.13, 11.2, 864],
+    [insert1, 2.0, 16.1, 973], [insert1, 3.14, 21.2, 1071], [insert1, 4.14, 21.2, 1213], [insert1, 3.5, 16.1, 1237],
+    [plasmadyne, 2.0, 14.5, 935],
+    [nozzleB, 13.68, 91.5, 1045], [nozzleB, 22.9, 91.5, 1303], [nozzleB, 31.14, 91.5, 1460],
+    [giannini, 19.65, 324, 727], [giannini, 30.41, 268, 953], [giannini, 29.69, 168, 1084],
+  ];
 
-  it('comes within 5% of eight measured points from 1 to 30 kW', () => {
-    for (const [kw, flow, isp] of measured) {
-      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.05);
-    }
+  it('comes within 4.5% of fifteen measured points, each on its own throat, nozzle and pressure', () => {
+    const miss = measured.map(([t, kw, flow, isp]) => {
+      const m = ispOf(t, kw, flow) / isp - 1;
+      expect(Math.abs(m), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.045);
+      return m;
+    });
+    expect(Math.abs(miss.reduce((a, b) => a + b, 0) / miss.length)).toBeLessThan(0.02);
   });
 
-  it('comes within 6% of the four run hardest, at 195 to 340 MJ for each kilogram of hydrogen', () => {
-    // These read 7 to 8% low while hydrogen was taken to leave the nozzle as torn apart as any
-    // other gas. Its atoms pair up again far more readily (nozzleLag in propellants.ts).
-    for (const [kw, flow, isp] of [[4.14, 21.2, 1213], [3.5, 16.1, 1237], [22.9, 91.5, 1303], [31.14, 91.5, 1460]]) {
-      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.06);
-    }
+  it('reads right the two that read 6 to 7% high while they were given a longer nozzle than they had', () => {
+    // Plasmadyne's nozzle has an area ratio of 50 and Haag's replica 27. Both were compared at 100.
+    expect(Math.abs(ispOf(plasmadyne, 2.0, 14.5) / 935 - 1)).toBeLessThan(0.04);
+    expect(Math.abs(ispOf(giannini, 29.69, 168) / 1084 - 1)).toBeLessThan(0.04);
+    // The nozzle they were wrongly given is worth several percent.
+    const long: Thruster = { ...giannini, exit: giannini.throat * 10, cone: 20 };
+    expect(ispOf(long, 29.69, 168) / ispOf(giannini, 29.69, 168)).toBeGreaterThan(1.03);
+  });
+
+  it('still reads one point 5 to 8% high: the smallest insert at its lowest flow, pushed hard', () => {
+    // NASA's report notes the arc was unsteady at this flow. Its neighbours read right.
+    const m = ispOf(insert1, 1.91, 11.2) / 1014 - 1;
+    expect(m).toBeGreaterThan(0.03);
+    expect(m).toBeLessThan(0.08);
+  });
+
+  it('takes hydrogen to pair up again in the nozzle more readily than other gases', () => {
+    // The four run hardest (195 to 340 MJ for each kilogram) read 7 to 8% low at the usual figure.
     expect(PROPELLANTS['aj-hydrogen'].nozzleLag).toBe(0.2);
     expect(PROPELLANTS['aj-ammonia'].nozzleLag).toBeUndefined();
     expect(PROPELLANTS['rj-hydrogen'].nozzleLag).toBeUndefined();
   });
 
-  it('comes within 9% of the two it reads worst, both small and starved of flow', () => {
-    // Plasmadyne's 1963 endurance thruster, and NASA's 0.61 mm insert at its lowest flow.
-    expect(Math.abs(ispAt(2.0, 14.5) / 935 - 1)).toBeLessThan(0.09);
-    expect(Math.abs(ispAt(1.91, 11.2) / 1014 - 1)).toBeLessThan(0.09);
-  });
-
   it('leaves the other arcjet propellants their own share of the power', () => {
-    expect(PROPELLANTS['aj-hydrogen'].heatingShare).toBe(0.46);
+    expect(PROPELLANTS['aj-hydrogen'].heatingShare).toBe(0.48);
     expect(PROPELLANTS['aj-hydrazine'].heatingShare).toBeUndefined();
     expect(PROPELLANTS['aj-ammonia'].heatingShare).toBeUndefined();
     expect(PROPELLANTS['rj-hydrogen'].heatingShare).toBeUndefined();

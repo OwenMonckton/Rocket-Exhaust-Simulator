@@ -2586,3 +2586,30 @@ each kilogram of hydrogen) read 5 to 8% low. Owen asked for them to be fixed.
   reaction rates, which the solver does not have. Ammonia and hydrazine exhaust is mostly
   hydrogen too, and was left at half way: two points are too few to fit a figure to.
 
+## The three hydrogen points that read high (3 December 2026)
+
+Three of the seventeen hydrogen arcjet points read 6 to 7% high, and the last section said no
+single figure would move them. Owen asked for them to be fixed. The fault was mostly in the
+comparison, not the model.
+
+- **What was wrong.** Every point had been run on a made-up thruster: a throat sized to pass
+  the measured flow at 4 bar, and a nozzle of area ratio 100. The real thrusters differ. Their
+  sizes are in NASA's tables: Plasmadyne's 1963 thruster has a nozzle of area ratio 50, and
+  Haag's 1993 radiation-cooled thruster one of 27 (it was a replica cut short to fit existing
+  hardware, and Haag blames its low figures on that). A shorter nozzle is worth several
+  percent. Chamber pressures run from 0.6 bar to 4.5, not 4 throughout.
+- **The fix** (`src/physics/thermalElectric.test.ts`): each point is now run on its thruster's
+  own throat, nozzle exit and cone angle, at whatever pressure passes the measured flow. Only
+  the Avco thruster, whose sizes the tables give unclearly, is still run the old way.
+- **What it showed.** With nothing in the model changed, Plasmadyne's point reads right (it
+  read 7% high) and Haag's reads 3% low (it read 6% high). All seventeen then read 2% low on
+  average, so hydrogen's heating share went from 0.46 to 0.48 to centre them.
+- **Where it stands.** Typical error 2.5% (it was 3.6%). Sixteen of the seventeen are within
+  4.5%. Nothing else in the simulator changes but a hydrogen arcjet's figures, by about 1%.
+- **The one left.** NASA's smallest insert at its lowest flow and nearly 2 kW still reads 7%
+  high. NASA's report says the arc was unsteady at that flow. The same insert at the same flow
+  on 1.1 kW reads right, as do its neighbours, so this is left alone.
+- **Not checked**: Plasmadyne's figures carry no correction for the pressure in its test
+  chamber, which NASA says cost it some performance; that is not modelled. The ESEX and Avco
+  comparisons still use a made-up thruster.
+
