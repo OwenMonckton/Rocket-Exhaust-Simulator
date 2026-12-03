@@ -2,7 +2,7 @@
 // rules can be tested without a canvas.
 import { isBeam, isElectric, isBodiless, isPulse } from '../physics/parts';
 import { simulate } from '../physics/engine';
-import type { EngineConfig, FlightState } from '../physics/types';
+import type { EngineConfig, EnergyId, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
 
 /**
@@ -33,6 +33,8 @@ export function gasIdentity(cfg: EngineConfig): string {
 export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simulation can follow.';
 /** The same for a pulse engine. */
 export const NO_PULSE_SIMULATION_NOTE = 'A blast is not a steady flow the simulation can follow.';
+/** Why an engine built round `energy` is offered no gas simulation. */
+export const noSimulationNote = (energy: EnergyId) => (isPulse(energy) ? NO_PULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE);
 
 /**
  * True when picking a thruster has just taken the altitude up to a vacuum: a beam thruster is on

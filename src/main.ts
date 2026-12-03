@@ -4,7 +4,7 @@ import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { NO_SIMULATION_NOTE, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumLine } from './sim/stageRules';
+import { noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -157,7 +157,7 @@ const record = (info: FrameInfo) => {
     log.ignite();
     // A beam thruster is switched on: nothing is lit, and nothing flashes or shakes.
     const beam = isBeam(store.get().config.energy);
-    log.add(beam ? 'Switched on.' : 'Ignition.', 'fire');
+    log.add(beam ? 'Switched on.' : isPulse(store.get().config.energy) ? 'First charge away.' : 'Ignition.', 'fire');
     // The trace begins with the run, named for what is running and where.
     trace.start(`${articleName()} on ${worldOf(store.get().flight).name}`);
     seen.full = false;
@@ -346,7 +346,7 @@ const syncGasMenus = () => {
   const offered = simulationOffered(store.get().config);
   for (const m of gasMenus) {
     m.el.disabled = !offered || !m.able;
-    m.el.title = offered ? m.title : NO_SIMULATION_NOTE;
+    m.el.title = offered ? m.title : noSimulationNote(store.get().config.energy);
   }
 };
 store.subscribe(syncGasMenus);

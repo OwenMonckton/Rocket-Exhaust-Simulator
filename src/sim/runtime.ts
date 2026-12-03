@@ -5,7 +5,7 @@ import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { getPreset } from '../physics/presets';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { resolveGas } from '../physics/gasSource';
-import type { EnergyId, ExhaustId, Failure, PropellantId, SimResult, WorldId } from '../physics/types';
+import type { EngineConfig, EnergyId, ExhaustId, Failure, PropellantId, SimResult, WorldId } from '../physics/types';
 import { machFromAreaRatio } from '../physics/nozzle';
 import { drawEngine, type FlowOverlay } from '../render/engineView';
 import { ENGINE_NX, type ColumnReading } from '../render/engineSim';
@@ -15,6 +15,7 @@ import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, si
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type Store } from '../state/store';
 import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
+import { cyclePhase, thump } from '../render/pulseView';
 import { gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
@@ -26,6 +27,8 @@ export interface FrameInfo {
   energy: EnergyId;
   /** The engine's propellant */
   propellant: PropellantId;
+  /** The engine itself */
+  config: EngineConfig;
   /** The world it is on; absent on Earth */
   world?: WorldId;
   /** One line on whether the exhaust burns in that world's air; empty on Earth */
@@ -516,7 +519,9 @@ export function createRuntime(
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawEngine(ctx, state.config, result, view, { fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt }, w, h);
     const throttle = ENERGY_SOURCES[state.config.energy].throttleable ? state.flight.throttle : 1;
-    rumble.setLevel(rumbleShare(state.config) * fire * (0.45 + 0.55 * throttle), rumbleAir(result.pa));
+    // A pulse engine thumps once a blast, where there is air to carry it; anything else roars steadily.
+    const loudness = result.pulse ? thump(cyclePhase(timeS, result.pulse.periodS).sinceKick) : 0.45 + 0.55 * throttle;
+    rumble.setLevel(rumbleShare(state.config) * fire * loudness, rumbleAir(result.pa));
 
     // The readouts don't need to update every frame.
     if (frameCount++ % 4 === 0) {
@@ -527,6 +532,7 @@ export function createRuntime(
         exhaust: state.config.exhaust,
         energy: state.config.energy,
         propellant: state.config.propellant,
+        config: state.config,
         world: state.flight.world,
         airNote: burnNote(state.config, result, state.flight),
         stock: preset && modified ? simulate(preset.config, state.flight) : null,

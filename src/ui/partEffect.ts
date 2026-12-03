@@ -5,6 +5,7 @@ import { FUELS } from '../physics/chem/ingredients';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, FlightState, SimResult } from '../physics/types';
 import { COOLING_TIPS, STATE_COPY, realFigures, showsFigures } from './copy';
+import { formatYield } from './controls';
 
 interface PartState {
   config: EngineConfig;
@@ -30,6 +31,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
   const kind = ENERGY_SOURCES[s.config.energy].kind;
   switch (id) {
     case 'energy':
+      if (r.pulse) return `${formatYield(s.config.pulseYieldKt)} every ${r.pulse.periodS.toFixed(2)} s`;
       if (s.config.energy === 'vasimr') return `${kilowatts(r.electric!.power)}, ${Math.round(s.config.voltage).toLocaleString('en-US')} eV for each ion`;
       if (kind === 'beam') return `${kilowatts(r.electric!.power)} at ${Math.round(s.config.voltage).toLocaleString('en-US')} V`;
       if (kind === 'thermal') return `${kilowatts(r.electric!.power)} heating the gas to ${kelvin(r.tc)}`;
@@ -43,6 +45,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
     case 'propellant':
       // Past onset the speed worked out is one no arc could reach.
       if (realFigures(r) !== 'all') return '';
+      if (r.pulse) return `Debris leaving at ${Math.round(r.exitVelocity / 1000).toLocaleString('en-US')} km/s`;
       return kind === 'beam'
         ? `${s.config.energy === 'mpd' || s.config.energy === 'vasimr' ? 'Plasma' : 'Atoms'} leaving at ${(r.exitVelocity / 1000).toFixed(1)} km/s`
         : `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;

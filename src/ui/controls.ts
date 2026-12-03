@@ -2,7 +2,7 @@ import { RANGES, altitudeRange, rangesFor } from '../physics/engine';
 import { WORLDS, WORLD_IDS, worldOf } from '../physics/worlds';
 import { mixRange } from '../physics/gasSource';
 import { fixedExitLimits } from '../physics/exhausts';
-import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isElectric, propellantsFor } from '../physics/parts';
+import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isBodiless, isElectric, isPulse, propellantsFor } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, EnergyId, ExhaustId, FlightState, PropellantId, WorldId } from '../physics/types';
 import { FUELS, FUEL_IDS, NO_OXIDISER, OXIDISERS, OXIDISER_IDS, type Ingredient } from '../physics/chem/ingredients';
@@ -127,6 +127,29 @@ export const voltageShown = (s: AppState) => isBeam(s.config.energy);
 /** The controls a beam thruster has no use for: it has no chamber, throat or nozzle, and one size, its diameter. */
 const BEAM_HIDES = new Set(['exhaust', 'scale', 'chambers', 'chamberDia', 'chamberLen', 'throatDia', 'extFixedDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare', 'chamberPressureBar', 'mixtureRatio']);
 export const hiddenForBeam = (id: string) => BEAM_HIDES.has(id);
+/** The controls a nuclear pulse engine has no use for: it has no chamber, throat or nozzle either, and nothing to pressurise or mix. */
+const PULSE_HIDES = new Set([...BEAM_HIDES, 'cooling', 'fuel', 'oxidiser', 'powerKW', 'voltage']);
+/** The controls only a pulse engine has: its charge, its timing, its plate's thickness and its absorbers. */
+const PULSE_ONLY = new Set(['pulseYieldKt', 'pulseMassKg', 'pulseStandoffM', 'pulseRate', 'wall', 'absorberTravelM']);
+/** True for a control an engine built round `energy` has no use for, whatever else may hide it. */
+export function hiddenFor(energy: EnergyId, id: string): boolean {
+  if (isPulse(energy)) return PULSE_HIDES.has(id);
+  return PULSE_ONLY.has(id) || (isBeam(energy) && BEAM_HIDES.has(id));
+}
+
+/** A charge's yield, in kilotons of TNT. */
+export function formatYield(kt: number): string {
+  return `${kt < 10 ? kt.toFixed(2) : kt.toFixed(1)} kt`;
+}
+/** How often the charges go off, both ways round. */
+export function formatRate(perSecond: number): string {
+  return `${perSecond.toFixed(2)} a second, one every ${(1 / perSecond).toFixed(2)} s`;
+}
+/** A steel pusher plate's thickness, and what a plate that thick and `diaM` across weighs. */
+export function plateThicknessText(thicknessM: number, diaM: number): string {
+  const tonnes = (7850 * (Math.PI / 4) * diaM ** 2 * thicknessM) / 1000;
+  return `${(thicknessM * 100).toFixed(1)} cm, ${tonnes >= 10 ? Math.round(tonnes).toLocaleString('en-US') : tonnes.toFixed(1)} tonnes`;
+}
 
 /** A voltage, with a comma in the thousands. */
 export function formatVoltage(v: number): string {
@@ -174,6 +197,7 @@ export function powerTip(energy: EnergyId): string {
 
 /** The throttle's tip: a beam thruster has no chamber pressure to lower. */
 export function throttleTip(energy: EnergyId): string {
+  if (isPulse(energy)) return TIPS.throttlePulse;
   return isBeam(energy) ? TIPS.throttleBeam : TIPS.throttle;
 }
 
@@ -201,6 +225,7 @@ export function scaleEntry(shown: string, typed: string, value: number): number 
 
 /** The heading over the sliders that size the engine: a beam thruster has no pressure to set. */
 export function tuneTitle(energy: EnergyId): string {
+  if (isPulse(energy)) return 'Charge and plate';
   return isBeam(energy) ? 'Size and power' : 'Size and pressure';
 }
 
@@ -267,17 +292,19 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
     format: (v, s) => {
       // An aerospike's sliders size one thrust cell; its exit is the whole ring of cells.
       const shown = key === 'exitDia' && s.config.exhaust === 'aerospike' ? v * Math.sqrt(s.config.chambers) : v;
-      if (isBeam(s.config.energy)) return formatLength(v);
+      if (isBodiless(s.config.energy)) return formatLength(v);
       return key === 'exitDia'
         ? withRatio(shown, s.config.throatDia * (shown / v))
         : formatLength(v);
     },
     describe: (s) =>
-      key === 'exitDia' && isBeam(s.config.energy)
+      key === 'exitDia' && isPulse(s.config.energy)
+        ? { label: 'Plate diameter', tip: TIPS.plateDia }
+        : key === 'exitDia' && isBeam(s.config.energy)
         ? { label: 'Thruster diameter', tip: TIPS.beamDia }
         : s.config.exhaust === 'aerospike' ? AEROSPIKE_DIMS[key] : { label, tip: TIPS[key] },
     // A beam thruster's diameter is kept in the exit diameter, and is its one size.
-    hidden: key === 'exitDia' ? (s) => !isBeam(s.config.energy) && shapeHidden('exitDia')(s) : undefined,
+    hidden: key === 'exitDia' ? (s) => !isBodiless(s.config.energy) && shapeHidden('exitDia')(s) : undefined,
   });
 
   /**
@@ -389,7 +416,67 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         dim('chamberDia', 'Chamber diameter'),
         dim('chamberLen', 'Chamber length'),
         dim('throatDia', 'Throat diameter'),
+        // A nuclear pulse engine's charge and timing; its plate's diameter is the exit diameter below.
+        {
+          id: 'pulseYieldKt',
+          label: 'Charge yield',
+          tip: TIPS.pulseYieldKt,
+          log: true,
+          range: () => RANGES.pulseYieldKt,
+          get: (s) => s.config.pulseYieldKt,
+          set: (v) => store.set({ config: { pulseYieldKt: Number(v.toPrecision(3)) } }),
+          format: (v) => formatYield(v),
+        },
+        {
+          id: 'pulseMassKg',
+          label: 'Charge mass',
+          tip: TIPS.pulseMassKg,
+          log: true,
+          range: () => RANGES.pulseMassKg,
+          get: (s) => s.config.pulseMassKg,
+          set: (v) => store.set({ config: { pulseMassKg: Math.round(v) } }),
+          format: (v) => `${Math.round(v).toLocaleString('en-US')} kg`,
+        },
+        {
+          id: 'pulseStandoffM',
+          label: 'Standoff',
+          tip: TIPS.pulseStandoffM,
+          log: true,
+          range: () => RANGES.pulseStandoffM,
+          get: (s) => s.config.pulseStandoffM,
+          set: (v) => store.set({ config: { pulseStandoffM: Math.round(v * 10) / 10 } }),
+          format: (v) => `${v.toFixed(1)} m`,
+        },
+        {
+          id: 'pulseRate',
+          label: 'Pulses a second',
+          tip: TIPS.pulseRate,
+          range: () => RANGES.pulseRate,
+          get: (s) => s.config.pulseRate,
+          set: (v) => store.set({ config: { pulseRate: Math.round(v * 1000) / 1000 } }),
+          format: (v) => formatRate(v),
+        },
         dim('exitDia', 'Exit diameter'),
+        {
+          id: 'wall',
+          label: 'Plate thickness',
+          tip: TIPS.plateThickness,
+          log: true,
+          range: (s) => rangesFor(s.config.energy).wall,
+          get: (s) => s.config.wall,
+          set: (v) => store.set({ config: { wall: Math.round(v * 1000) / 1000 } }),
+          format: (v, s) => plateThicknessText(v, s.config.exitDia),
+        },
+        {
+          id: 'absorberTravelM',
+          label: 'Shock absorber travel',
+          tip: TIPS.absorberTravelM,
+          step: () => 0.1,
+          range: () => RANGES.absorberTravelM,
+          get: (s) => s.config.absorberTravelM,
+          set: (v) => store.set({ config: { absorberTravelM: Math.round(v * 10) / 10 } }),
+          format: (v) => `${v.toFixed(1)} m`,
+        },
         {
           id: 'extFixedDia',
           label: 'Fixed nozzle exit',
@@ -603,7 +690,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
       // The menu is only rebuilt when what it offers changes, so it stays open while in use.
       let offered = '';
       syncers.push((s) => {
-        const hide = (spec.hidden?.(s) ?? false) || (isBeam(s.config.energy) && hiddenForBeam(spec.id));
+        const hide = (spec.hidden?.(s) ?? false) || hiddenFor(s.config.energy, spec.id);
         row.hidden = hide;
         if (hide) return;
         const options = spec.options(s);
@@ -766,7 +853,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         entry.addEventListener('blur', () => close(true));
       });
       syncers.push((s) => {
-        const hide = (spec.hidden?.(s) ?? false) || (isBeam(s.config.energy) && hiddenForBeam(spec.id));
+        const hide = (spec.hidden?.(s) ?? false) || hiddenFor(s.config.energy, spec.id);
         row.hidden = hide;
         if (hide) return;
         const v = spec.get(s);

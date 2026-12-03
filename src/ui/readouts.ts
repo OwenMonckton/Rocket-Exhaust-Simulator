@@ -2,7 +2,7 @@ import { createSpeaker, spokenLine } from './spoken';
 import { BEAM_PROPELLANTS, isBeamPropellant } from '../physics/electric';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
-import type { EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } from '../physics/types';
+import type { EngineConfig, EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } from '../physics/types';
 import type { SimulatedFigures } from '../render/simFigures';
 import { colourNote } from '../physics/plumeLook';
 import { FROZEN_RUN_LINE, pairLabel } from './runState';
@@ -17,6 +17,8 @@ export interface ReadoutInfo {
   energy?: EnergyId;
   /** The engine's propellant, which names a beam thruster's beam. Left out, none is named. */
   propellant?: PropellantId;
+  /** The engine itself, which a pulse engine's readings name the charge of. Left out, none is named. */
+  config?: EngineConfig;
   /** The unmodified preset at the same altitude and throttle, when the engine has been changed */
   stock: SimResult | null;
   stockName: string | null;
@@ -39,11 +41,15 @@ export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
   // A beam thruster has one limit: the current through its grids, or the heat of its channel.
   if (energy === 'ion') return ['structural'];
   if (energy === 'hall' || energy === 'vasimr') return ['heating'];
+  // A pulse engine's three are its plate's stress, its plate's heating and its absorbers' travel.
+  if (energy === 'pulse') return ['structural', 'heating', 'instability'];
   return ENERGY_SOURCES[energy].kind ? ['structural', 'heating'] : ['structural', 'heating', 'instability'];
 }
 
 /** The rows of the panel an engine built round `energy` leaves out: a beam thruster has no hot gas, nozzle or sea-level figure. */
 export function rowsHidden(energy: EnergyId): string[] {
+  // A pulse engine has no nozzle or gas either, but it does run in air, after a fashion.
+  if (energy === 'pulse') return ['nozzleRow', 'pressRow', 'simRow'];
   return ENERGY_SOURCES[energy].kind === 'beam' ? ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'] : [];
 }
 
@@ -68,6 +74,26 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
     flowSub: '',
     exhaust: energy === 'mpd' || energy === 'vasimr' ? `${name} plasma` : `${name} ions`,
     colour: `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
+  };
+}
+
+/**
+ * What a pulse engine's panel says where an engine's would talk of gas: the kick of each pulse and
+ * how fast it sets the plate moving, how much of that is the air's, how fast the debris travels and
+ * how much of it strikes the plate, and how often a charge is spent.
+ */
+export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'>): Record<'pulse' | 'pulseSub' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
+  const p = r.pulse!;
+  const airShare = p.impulse > 0 ? p.airImpulse / p.impulse : 0;
+  return {
+    pulse: `${(p.impulse / 1e6).toPrecision(3)} MN s / ${p.kick < 10 ? p.kick.toFixed(1) : whole(p.kick)} m/s`,
+    pulseSub: p.inAir ? `${Math.round(airShare * 100)}% of it from the blast in the air: an estimate` : '',
+    temp: `${whole(p.debrisSpeed / 1000)} km/s / ${Math.round(p.caught * 100)}%`,
+    tempLabel: 'Debris speed / share striking the plate',
+    tempSub: '',
+    flowSub: `one ${whole(cfg.pulseMassKg)} kg charge every ${p.periodS.toFixed(2)} s`,
+    exhaust: p.inAir ? 'Tungsten plasma, and a fireball of air' : 'Tungsten plasma',
+    colour: p.inAir ? 'Colour: air heated white, cooling through yellow.' : 'Colour: tungsten heated white, cooling to a pale blue.',
   };
 }
 
@@ -224,6 +250,9 @@ const html = `
     <div class="stat" data-r="voltsRow">
       <span class="k" data-r="voltsLabel">Voltage / beam current</span><span class="v small" data-r="volts"></span>
     </div>
+    <div class="stat" data-r="pulseRow" title="The kick one blast gives the plate, and how fast that sets the plate moving toward the ship. The thrust above is these kicks averaged out by the shock absorbers. In air the blast adds a great deal, and that part is an estimate, good to a factor of two or three.">
+      <span class="k">Each pulse / plate kick</span><span class="v small" data-r="pulse"></span><span class="d" data-r="pulseSub"></span>
+    </div>
     <div class="stat" data-r="tempRow" title="Flame temperature inside the chamber, and how fast the exhaust leaves the nozzle.">
       <span class="k" data-r="tempLabel">Flame temp / exhaust speed</span><span class="v small" data-r="temp"></span><span class="d" data-r="tempSub"></span>
     </div>
@@ -278,6 +307,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
 
   const voltsRow = get('voltsRow');
   const tempRow = get('tempRow');
+  const pulseRow = get('pulseRow');
   const TEMP_TIP = tempRow.title;
   const hideable = ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'];
 
@@ -305,10 +335,12 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     say();
   };
 
-  function paint({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world, airNote = '' }: ReadoutInfo): void {
+  function paint({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, config, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world, airNote = '' }: ReadoutInfo): void {
     set('pairLabel', pairLabel(worldOf({ world })));
     const shown = gaugesFor(energy);
     const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire, energy) : null;
+    const pulse = r.pulse && config ? pulseReadout(r, config) : null;
+    pulseRow.hidden = !pulse;
     const hidden = rowsHidden(energy);
     for (const name of hideable) get(name).hidden = hidden.includes(name);
     voltsRow.hidden = !beam;
@@ -320,7 +352,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     // On another world, whether the exhaust burns in the air there: beside the nozzle, in plain view.
     set('air', airNote);
     airRow.hidden = airNote === '';
-    const tempTip = beam ? 'How fast the charged atoms leave the thruster.' : r.electric ? 'Temperature the gas is heated to, and how fast the exhaust leaves the nozzle.' : TEMP_TIP;
+    const tempTip = pulse ? 'How fast the debris of each charge travels, and how much of it strikes the plate. The rest misses and is wasted.' : beam ? 'How fast the charged atoms leave the thruster.' : r.electric ? 'Temperature the gas is heated to, and how fast the exhaust leaves the nozzle.' : TEMP_TIP;
     if (tempRow.title !== tempTip) tempRow.title = tempTip;
     powerRow.hidden = !r.electric;
     set('tempLabel', r.electric ? 'Gas temp / exhaust speed' : 'Flame temp / exhaust speed');
@@ -389,6 +421,11 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
       if (stock) set('flowSub', delta(r.massFlow, stock.massFlow));
     }
     set('volts', beam ? beam.volts : '');
+    if (pulse) {
+      for (const name of ['pulse', 'pulseSub', 'temp', 'tempLabel', 'tempSub', 'exhaust', 'colour'] as const) set(name, pulse[name]);
+      exhaustRow.hidden = false;
+      if (!stock) set('flowSub', pulse.flowSub);
+    }
     if (frozen) set('run', FROZEN_RUN_LINE);
     // A figure the physics cannot stand behind is not shown as one (see realFigures).
     const real = realFigures(r);
@@ -422,6 +459,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const msgs: string[] = [];
     // Held at the moment of failure, the line says what the figures are; otherwise it warns ahead.
     if (r.failure) msgs.push(frozen ? 'Past its limit: this is what broke it.' : limitNote(r));
+    if (pulse?.pulseSub && !r.failure) msgs.push('In air: the blast does most of the pushing, and its share is an estimate.');
     if (r.shudder > 0 && !r.failure) msgs.push('The chamber is shuddering, close to combustion instability.');
     if (r.rough) msgs.push('Running rough: the mixture is at the edge of what will burn.');
     if (r.combustionEff < 0.95 && r.shudder === 0 && !r.rough) {
