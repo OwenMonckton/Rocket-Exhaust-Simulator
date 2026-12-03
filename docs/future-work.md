@@ -1821,7 +1821,8 @@ owner asked for it to be worked through. Each item is struck off here when it is
     "Two plasma thrusters".
 14. ~~**Exhaust reacting with other worlds' air**, such as an oxidiser-rich exhaust burning in
     Titan's methane.~~ Done 3 December 2026: see "Exhaust burning in another world's air".
-15. **A fresh UI critique**, to see where the score stands after everything since 29/40.
+15. ~~**A fresh UI critique**, to see where the score stands after everything since 29/40.~~ Done
+    3 December 2026: 26/40, see "Third UI critique".
 
 ## Thrust trace
 
@@ -2737,4 +2738,37 @@ Until now unburnt fuel flared on Earth and nothing flared anywhere else. Now it 
   might not. Solids and liquids in the exhaust are left out, so unburnt metal is not counted.
   Titan's methane thins with height and that is not followed. The twelve tabled examples cannot
   be leaned out far enough to have oxygen to spare, so only a custom engine shows the Titan flare.
+
+## Third UI critique (3 December 2026)
+
+Owen asked for the fresh critique. Two independent reviewers: one walked the running app at
+1440x900, 1280x720 and 375x812 through every energy source, the worlds and the failure states; the
+other ran the mechanical detector. Nothing was changed. The full report is saved in
+`.impeccable/critique/` (not in git).
+
+- **Score: 26 out of 40** ("acceptable"), against 26 then 29 before. The drop is the new content:
+  the chemical engines read as finished, and the electric and plasma thrusters borrow wording.
+- **Found, most important first.**
+  1. **MPD and VASIMR wording is wrong for them.** Raising the MPD's voltage lowers its current,
+     then it fails with "Too much current for the flow". One limit has three names. VASIMR's
+     reading is labelled "Voltage / beam current". The power tip talks of a heater, the throttle
+     tip of chamber pressure, and their sliders sit under "Size and pressure".
+  2. **Impossible figures are shown as real ones** far past a limit: "ONSET 18184%", "Efficiency
+     (Isp) 420633 s", "+29900.0% vs stock" on an MPD at 10 kW; "0.0 mN" for a Merlin on Venus.
+  3. **Rebuilding quietly puts settings back** to the last ones that held, without saying which.
+     "Relight engine" on Venus re-arms into the same failure. Keyboard focus is lost afterwards.
+  4. **The console row moves at laptop sizes.** "100 km, vacuum" wraps and the console grows 25px
+     at the top of the climb; at 1280x720 the Nozzle reading is pushed out of view.
+  5. **Titan's air-burn sentence is buried** at the end of the Colour line in the folded
+     "Engineer's numbers", and the test log does not mention it.
+- **Smaller.** The thrust trace keeps the previous engine's run and scale. Number formats are
+  mixed ("2261 kN" beside "6,698 s"). Energy source is a flat list of ten. "Flow separation! here".
+  Electric thrusters say "FIRE" and "HOT-FIRE" where their log says "Switched on". Small tap
+  targets on a phone. PRODUCT.md still says twelve examples.
+- **Detector.** Four findings, none a real fault: the ignition flash and the gauge ticks are both
+  in DESIGN.md. Six type sizes (12, 14, 22, 24, 25, 26px) are used but not written down there.
+- **Not checked.** The reviewer's window was hidden, so the page ran at 1 to 22 frames a second:
+  animation, the ignition flash and how fast the simulated plume grows were not judged. Nor were
+  sound, reduced motion, real touch, a real screen reader or 200% zoom.
+- **Nothing is fixed yet.**
 
