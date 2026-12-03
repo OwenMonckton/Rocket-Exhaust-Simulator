@@ -23,10 +23,11 @@ export interface EnergySource {
    */
   heatingShare?: number;
   /**
-   * True where `heatingShare` was fitted to the measured thrust of real engines, and so already
-   * holds what their small nozzles lose to friction (friction.ts); the nozzle is not charged again.
+   * Where `heatingShare` was fitted to the measured thrust of real engines, and so already holds
+   * what their small nozzles lose to friction (friction.ts): the throat Reynolds number of those
+   * engines. The nozzle is charged only for how its friction differs from theirs.
    */
-  frictionInShare?: boolean;
+  frictionFittedAt?: number;
   /** Name and one-line explanation of the temperature setting, for 'temperature' sources */
   mixLabel?: { label: string; tip: string };
   /** Temperature (K) at which a solid reactor core, a heater or an arc's electrodes fail; absent where there is none */
@@ -131,10 +132,11 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     // tuned, against the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s), which reads 2.5% low.
     // Hydrogen has a share of its own (propellants.ts).
     heatingShare: 0.61,
-    // That share was fitted to thrust measured through nozzles a millimetre across, so it holds
-    // their friction already. Charging friction apart and fitting again was tried: the two
-    // arcjets above then sat 8% apart where they sit 2.5% apart now, and hydrogen read no better.
-    frictionInShare: true,
+    // That share was fitted to thrust measured through a nozzle well under a millimetre across,
+    // so it holds that nozzle's friction already: the MR-510's, at a throat Reynolds number of
+    // about 1,900. An arcjet is charged for friction only as it differs from that. (Charging the
+    // whole of it and fitting a larger share was tried: the two arcjets above then sat 8% apart.)
+    frictionFittedAt: 1900,
     // The average gas temperature at which the electrodes erode away.
     coreTempLimit: 6000,
     // The wall sees a cooler layer of gas than the arc's core.

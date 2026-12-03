@@ -344,10 +344,16 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
   const hasNozzle = EXHAUSTS[cfg.exhaust].hasNozzle;
   // Friction on the wall of a very small nozzle, on top of the usual efficiency: nothing for any
   // engine that burns, about 4% for a resistojet. The gas's stickiness is taken at the throat,
-  // where it is two parts in (gamma + 1) of the chamber's temperature. An arcjet is not charged:
-  // its heating share was fitted to measured thrust, friction and all (parts.ts).
-  const reynolds = throatReynolds(massFlow / n, cfg.throatDia, gasViscosity(gasSource.exhaust, gas.molarMass, (2 * gas.tc) / (g + 1)));
-  const friction = hasNozzle && !source.frictionInShare ? nozzleFriction(reynolds) : 1;
+  // where it is two parts in (gamma + 1) of the chamber's temperature, and for the layer of gas
+  // the wall sees, which in an arcjet is far cooler than the arc's core.
+  const wallLayerT = ((source.wallHeatFactor ?? 1) * 2 * gas.tc) / (g + 1);
+  const reynolds = throatReynolds(massFlow / n, cfg.throatDia, gasViscosity(gasSource.exhaust, gas.molarMass, wallLayerT));
+  // An arcjet's heating share was fitted to measured thrust, friction and all. So it is charged
+  // only for how its friction differs from that of the arcjets its share was fitted to: more if
+  // it is smaller or throttled down, a little less if it is bigger. (Its nozzle efficiency can
+  // then read a few percent over the usual figure; the share holds the difference.)
+  const fittedAt = PROPELLANTS[cfg.propellant].frictionFittedAt ?? source.frictionFittedAt;
+  const friction = hasNozzle ? nozzleFriction(reynolds) / (fittedAt ? nozzleFriction(fittedAt) : 1) : 1;
   nozzleEff *= friction;
   // A solved gas's vacuum thrust is scaled to the solver's own Isp (exactly 1, and so no change at
   // all, for a tabled gas): the exit momentum and exit pressure terms, not the ambient pressure.

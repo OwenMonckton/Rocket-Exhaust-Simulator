@@ -426,6 +426,9 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     // does not know of a hydrogen arc, which heats a thin core far hotter than the gas round it,
     // and hydrogen costs more to tear into atoms, per kilogram, than anything else.
     heatingShare: 0.5,
+    // The seventeen thrusters ran at throat Reynolds numbers from 1,300 to 13,000. Friction is
+    // charged as it differs from this figure, which leaves the seventeen right on average.
+    frictionFittedAt: 4000,
   },
   // What a beam thruster can ionise and throw out.
   xenon: beamPropellant('xenon', 'Xenon',

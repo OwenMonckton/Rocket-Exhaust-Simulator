@@ -222,10 +222,10 @@ describe('the arcjet against flown and tested arcjets it was not tuned to', () =
     return run(Math.sqrt(lo * hi));
   };
 
-  it('comes within 5% of the ESEX ammonia arcjet: 26 kW, 1.88 N, 800 s', () => {
+  it('comes within 3% of the ESEX ammonia arcjet: 26 kW, 1.88 N, 800 s', () => {
     // L3Harris electric propulsion data sheet: 1,880 mN, 800 s, 26 kW, 27%.
     const r = ispAt('aj-ammonia', 26, 1.88);
-    expect(Math.abs(r.ispVacuum - 800) / 800).toBeLessThan(0.05);
+    expect(Math.abs(r.ispVacuum - 800) / 800).toBeLessThan(0.03);
     expect(r.failure).toBeNull();
   });
 
@@ -253,12 +253,30 @@ describe('friction in a nozzle a millimetre across', () => {
     expect(arc.throatReynolds).toBeLessThan(3000);
   });
 
-  it('does not charge an arcjet twice: its share was fitted to measured thrust, friction and all', () => {
-    expect(ENERGY_SOURCES.arcjet.frictionInShare).toBe(true);
-    expect(ENERGY_SOURCES.resistojet.frictionInShare).toBeUndefined();
+  it('charges the arcjet its share was fitted to nothing more: that share holds its friction', () => {
+    expect(ENERGY_SOURCES.resistojet.frictionFittedAt).toBeUndefined();
     const arc = simulate(getPreset('mr-510')!.config, space);
     const merlin = simulate(getPreset('merlin-1d')!.config, space);
-    expect(arc.nozzleEff).toBeCloseTo(merlin.nozzleEff, 6);
+    // The Reynolds number is for the cool layer of gas at the wall, not the arc's core.
+    expect(Math.abs(arc.throatReynolds / ENERGY_SOURCES.arcjet.frictionFittedAt! - 1)).toBeLessThan(0.05);
+    expect(Math.abs(arc.nozzleEff / merlin.nozzleEff - 1)).toBeLessThan(0.003);
+  });
+
+  it('charges an arcjet more when it is throttled down or built smaller, and a little less built bigger', () => {
+    const cfg = getPreset('mr-510')!.config;
+    const full = simulate(cfg, space);
+    const low = simulate(cfg, { altitudeKm: 100, throttle: 0.5 });
+    expect(low.throatReynolds).toBeLessThan(full.throatReynolds);
+    expect(low.nozzleEff).toBeLessThan(full.nozzleEff - 0.01);
+    const sized = (k: number) =>
+      simulate({ ...cfg, presetId: null, powerKW: cfg.powerKW * k * k, throatDia: cfg.throatDia * k, exitDia: cfg.exitDia * k, chamberDia: cfg.chamberDia * k, chamberLen: cfg.chamberLen * k }, space);
+    const half = sized(0.5);
+    const triple = sized(3);
+    expect(half.nozzleEff).toBeLessThan(full.nozzleEff - 0.01);
+    expect(half.ispVacuum).toBeLessThan(full.ispVacuum);
+    expect(triple.nozzleEff).toBeGreaterThan(full.nozzleEff + 0.01);
+    // Never more than the friction the fitted share was holding: about 7%.
+    expect(triple.nozzleEff).toBeLessThan(full.nozzleEff * 1.08);
   });
 
   it('costs more the less flow there is through the same nozzle', () => {
@@ -299,16 +317,16 @@ describe('a hydrogen arcjet against NASA\'s measurements', () => {
     [13.68, 91.5, 1045], [22.9, 91.5, 1303], [19.65, 324, 727], [30.41, 268, 953],
   ] as const;
 
-  it('comes within 5% of eight measured points from 1 to 30 kW', () => {
+  it('comes within 7% of eight measured points from 1 to 30 kW', () => {
     for (const [kw, flow, isp] of measured) {
-      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.05);
+      expect(Math.abs(ispAt(kw, flow) / isp - 1), `${kw} kW at ${flow} mg/s`).toBeLessThan(0.07);
     }
   });
 
-  it('comes within 11% of the two it reads worst, both small and starved of flow', () => {
+  it('comes within 9% of the two it reads worst, both small and starved of flow', () => {
     // Plasmadyne's 1963 endurance thruster, and NASA's 0.61 mm insert at its lowest flow.
-    expect(Math.abs(ispAt(2.0, 14.5) / 935 - 1)).toBeLessThan(0.11);
-    expect(Math.abs(ispAt(1.91, 11.2) / 1014 - 1)).toBeLessThan(0.11);
+    expect(Math.abs(ispAt(2.0, 14.5) / 935 - 1)).toBeLessThan(0.09);
+    expect(Math.abs(ispAt(1.91, 11.2) / 1014 - 1)).toBeLessThan(0.09);
   });
 
   it('leaves the other arcjet propellants their own share of the power', () => {

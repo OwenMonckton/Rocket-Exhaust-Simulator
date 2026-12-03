@@ -2519,8 +2519,8 @@ than the 2 to 3% the model charges any nozzle. Owen asked for the resistojet's t
   share was fitted to the measured thrust of real arcjets, so it already holds their friction.
   Charging friction apart and fitting the share again put the MR-510 and ESEX arcjets 8% apart
   (they are 2.5% apart now), pushed ESEX past the electrode limit, and left the 17 hydrogen
-  points no better. So an arcjet made smaller or throttled down still pays nothing extra for
-  friction; that gap is open.
+  points no better. That left an arcjet made smaller or throttled down paying nothing extra
+  for friction; the next section closes that gap another way.
 - **Not modelled**: a tiny throat also passes 5 to 15% less gas than its size says (this moves
   thrust and flow together, not Isp); the wall's temperature; nitrogen losing a little less
   than hydrogen; bells, which were not in the measurements (cones only).
@@ -2532,4 +2532,32 @@ Sources: [Whalen, NASA TM-100130](https://ntrs.nasa.gov/citations/19870015993),
 [Spisz, Brinich and Jack, TN D-3056](https://ntrs.nasa.gov/citations/19650027295),
 [CR-174763](https://ntrs.nasa.gov/citations/19840025391),
 [TM-100113](https://ntrs.nasa.gov/citations/19870014388).
+
+## Friction in an arcjet's nozzle (same day)
+
+The section above left arcjets uncharged: an arcjet made smaller or throttled down paid
+nothing extra for friction. Owen asked for that gap to be fixed.
+
+- **Why the plain fix failed.** An arcjet's heating share was fitted to measured thrust, so it
+  already holds the friction of the engines it was fitted to. Charging all the friction and
+  fitting a larger share made the gas hotter in the model and the fit worse.
+- **The fix** (`frictionFittedAt` in `src/physics/parts.ts` and `propellants.ts`, applied in
+  `simulate()`): an arcjet is charged only for how its friction differs from that of the
+  engines its share was fitted to. The share stays as it was. For hydrazine and ammonia the
+  reference is the MR-510's own throat Reynolds number, about 1,900; for hydrogen it is 4,000,
+  the figure that leaves the seventeen measured points right on average.
+- **The gas at the wall.** The Reynolds number is now worked out for the layer of gas the wall
+  sees, which in an arcjet is taken as 40% of the arc's temperature (the figure the heating
+  limit already used). Cooler gas is less sticky, so the Reynolds numbers are about twice what
+  the arc's own temperature would give. No other engine is affected.
+- **What changed.** The MR-510 example is unchanged (586 s, 258 mN). Throttled to half, its
+  nozzle now costs 3% more (556 s); built half the size, 3% more (566 s); built three times the
+  size, 3% less (606 s). The ESEX ammonia arcjet, sized to its 1.88 N, reads 809 s against its
+  800 (1% high; it read 2.5% low). The seventeen hydrogen points are all within 8% (the worst
+  was 11%); typical error 4.3% (was 4.8%).
+- **What got worse.** The hardest-run hydrogen points, which already read low, read lower: 7 to
+  8% low where they were 3 to 7% low. The small starved ones that read 10 to 11% high now read
+  5 to 7% high. The error is spread more evenly, not removed.
+- **Not checked**: there are no measurements here of one arcjet at several sizes, so the size
+  effect rests on the cold-flow curve alone. The 40% wall figure is the model's own guess.
 

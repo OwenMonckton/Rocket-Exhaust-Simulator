@@ -85,6 +85,8 @@ export interface Propellant {
    * share of the electrical power that ends up in the gas as heat the nozzle can turn into speed.
    */
   heatingShare?: number;
+  /** With a `heatingShare` of its own: the throat Reynolds number of the engines it was fitted to (parts.ts) */
+  frictionFittedAt?: number;
 }
 
 export interface EngineConfig {
