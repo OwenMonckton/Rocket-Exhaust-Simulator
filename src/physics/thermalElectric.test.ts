@@ -208,33 +208,53 @@ describe('the MR-510 arcjet example', () => {
 
 describe('the arcjet against flown and tested arcjets it was not tuned to', () => {
   const base = getPreset('mr-510')!.config;
-  /** Vacuum Isp of an arcjet of `kw` on `propellant`, its throat sized to give `thrustN`. */
-  const ispAt = (propellant: 'aj-ammonia' | 'aj-hydrogen', kw: number, thrustN: number) => {
-    const run = (d: number) =>
-      simulate({ ...base, presetId: null, propellant, powerKW: kw, throatDia: d, exitDia: 10 * d, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01 }, space);
-    let lo = 0.0003;
-    let hi = 0.02;
+  /**
+   * An arcjet of `kw` on `propellant` with `mgPerS` through it, on a tested thruster's own throat
+   * and nozzle exit (mm) and cone half angle. The chamber pressure is whatever passes that flow.
+   */
+  const thruster = (propellant: 'aj-ammonia' | 'aj-hydrogen', kw: number, mgPerS: number, throat: number, exit: number, cone: number) => {
+    const d = throat / 1000;
+    const run = (pc: number) =>
+      simulate({
+        ...base, presetId: null, propellant, powerKW: kw, chamberPressureBar: pc,
+        exhaust: 'cone', coneAngleDeg: cone, throatDia: d, exitDia: exit / 1000, chamberDia: 2.236 * d, chamberLen: 5 * d, wall: 0.01,
+      }, space);
+    let lo = 0.05;
+    let hi = 40;
     for (let i = 0; i < 40; i++) {
       const mid = Math.sqrt(lo * hi);
-      if (run(mid).thrust < thrustN) lo = mid;
+      if (run(mid).massFlow < mgPerS * 1e-6) lo = mid;
       else hi = mid;
     }
     return run(Math.sqrt(lo * hi));
   };
 
-  it('comes within 3% of the ESEX ammonia arcjet: 26 kW, 1.88 N, 800 s', () => {
-    // L3Harris electric propulsion data sheet: 1,880 mN, 800 s, 26 kW, 27%.
-    const r = ispAt('aj-ammonia', 26, 1.88);
-    expect(Math.abs(r.ispVacuum - 800) / 800).toBeLessThan(0.03);
+  it('comes within 4% of the ESEX ammonia arcjet: 26 kW, 1.88 N, 800 s', () => {
+    // L3Harris electric propulsion data sheet: 1,880 mN, 800 s, 26 kW, 27%; so 240 mg/s.
+    // The nozzle is as an Air Force paper gives it for its 26 kW ammonia arcjet (2.54 mm throat,
+    // 25.4 mm exit, 19 degrees). Not confirmed to be the flight thruster's.
+    const r = thruster('aj-ammonia', 26, 239.6, 2.54, 25.4, 19);
+    expect(Math.abs(r.ispVacuum - 800) / 800).toBeLessThan(0.04);
+    expect(Math.abs(r.thrust - 1.88) / 1.88).toBeLessThan(0.04);
     expect(r.failure).toBeNull();
   });
 
-  it('comes within 10% of a 30 kW hydrogen arcjet: 1,000 s at 41% of its power as thrust', () => {
-    // The Avco endurance thruster, as NASA's reviews of hydrogen arcjets give it.
-    const thrust = (2 * 0.41 * 30000) / (1000 * 9.80665);
-    const r = ispAt('aj-hydrogen', 30, thrust);
-    expect(Math.abs(r.ispVacuum - 1000) / 1000).toBeLessThan(0.1);
+  it('comes within 4% of a 30 kW hydrogen arcjet cooled as the model\'s is: Avco\'s R-1, 940 s', () => {
+    // NASA TM-105340, Tables I and II: 3.81 mm constrictor, 12.2 mm exit (area ratio 10), 7 degrees,
+    // 250 mg/s. Avco gave 1,000 s at 42%, with a correction for the test chamber's pressure;
+    // NASA gives the measurement without it as 940 s at 36%.
+    const r = thruster('aj-hydrogen', 30, 250, 3.81, 12.2, 7);
+    expect(Math.abs(r.ispVacuum - 940) / 940).toBeLessThan(0.04);
     expect(r.failure).toBeNull();
+  });
+
+  it('reads Avco\'s endurance thruster about 12% low, which fed its nozzle\'s heat back into the hydrogen', () => {
+    // The R-4 Mod 1 (4.44 mm constrictor, 11.5 mm exit, 7 degrees): 1,010 s at 41%, perhaps with
+    // the same correction. Regenerative cooling is not modelled. This thruster read within 1%
+    // while it was compared on a nozzle of area ratio 100, where its own is 6.7.
+    const m = thruster('aj-hydrogen', 30, 250, 4.44, 11.5, 7).ispVacuum / 1010 - 1;
+    expect(m).toBeLessThan(-0.08);
+    expect(m).toBeGreaterThan(-0.15);
   });
 });
 

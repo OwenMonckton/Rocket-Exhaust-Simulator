@@ -422,8 +422,10 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     // A hydrogen arc gives the gas less of its power than a hydrazine or ammonia one (0.61): with
     // that figure, 17 measured points from 1 to 31 kW read high, by 9% on average whatever
     // the thruster's size. At 0.48, with each thruster run on its own throat, nozzle and
-    // pressure, they average out: typically within 2.5%, sixteen of them within 4.5% and the
-    // last 7% high (NASA TM-104533, TM-105143, TM-105340 and Haag's 1993 tests). A fitted
+    // pressure, the sixteen that are cooled as the model's is average out: typically within
+    // 2.5%, fifteen of them within 4.5% and the last 7% high. The seventeenth fed its nozzle's
+    // heat back into the hydrogen, and reads 12% low; Avco's R-1, which did not, reads 2% low
+    // (NASA TM-104533, TM-105143, TM-105340 and Haag's 1993 tests). A fitted
     // figure: it stands for what this model does not know of a hydrogen arc, which heats a thin
     // core far hotter than the gas round it.
     heatingShare: 0.48,

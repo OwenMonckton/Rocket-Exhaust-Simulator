@@ -129,7 +129,7 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     // atoms without giving that energy back is a separate loss, which the solver now charges
     // itself (NOZZLE_LAG in chem/pair.ts). Tuned to the MR-510: at 0.61 the example gives its
     // published 258 mN at 2 kW with an Isp of 586 s against its published 585 s. Checked, not
-    // tuned, against the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s), which reads 2.5% low.
+    // tuned, against the ESEX ammonia arcjet (26 kW, 1.88 N, 800 s), which reads 3% low.
     // Hydrogen has a share of its own (propellants.ts).
     heatingShare: 0.61,
     // That share was fitted to thrust measured through a nozzle well under a millimetre across,

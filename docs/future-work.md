@@ -2600,7 +2600,7 @@ comparison, not the model.
   percent. Chamber pressures run from 0.6 bar to 4.5, not 4 throughout.
 - **The fix** (`src/physics/thermalElectric.test.ts`): each point is now run on its thruster's
   own throat, nozzle exit and cone angle, at whatever pressure passes the measured flow. Only
-  the Avco thruster, whose sizes the tables give unclearly, is still run the old way.
+  the Avco thruster was still run the old way (the next section puts that right).
 - **What it showed.** With nothing in the model changed, Plasmadyne's point reads right (it
   read 7% high) and Haag's reads 3% low (it read 6% high). All seventeen then read 2% low on
   average, so hydrogen's heating share went from 0.46 to 0.48 to centre them.
@@ -2612,4 +2612,32 @@ comparison, not the model.
 - **Not checked**: Plasmadyne's figures carry no correction for the pressure in its test
   chamber, which NASA says cost it some performance; that is not modelled. The ESEX and Avco
   comparisons still use a made-up thruster.
+
+## The Avco and ESEX comparisons on real thrusters (3 December 2026)
+
+The Avco hydrogen arcjet and the ESEX ammonia arcjet were still compared on a made-up thruster
+(a nozzle of area ratio 100 at 4 bar). Owen asked for both to be fixed. Only the tests changed;
+no figure in the model moved.
+
+- **ESEX.** No dimensions for the flight thruster were found. An Air Force paper gives its
+  26 kW ammonia arcjet as a 2.54 mm throat with a 19-degree cone to a 25.4 mm exit (area ratio
+  100); that is used, and is not confirmed to be the flight thruster. On it, at 26 kW and
+  240 mg/s, the model reads 776 s against the published 800 (3% low) and 1.83 N against 1.88.
+  It read 1% high on the made-up thruster.
+- **Avco.** NASA's review (TM-105340) gives the sizes of the whole R-series. Their nozzles are
+  very short: area ratios of 7 to 10, with 7-degree cones. The thruster that had been used, the
+  R-4 Mod 1 (1,010 s), read within 1% only because it was given a nozzle of area ratio 100. On
+  its own nozzle the model reads 892 s: 12% low.
+- **Why the R-4 reads low.** It was regeneratively cooled: the heat its nozzle soaked up went
+  back into the incoming hydrogen. The model does not do that. Avco's figures may also carry a
+  correction for the test chamber's pressure; NASA shows it added 6% to the R-1's Isp.
+- **The comparison now used.** Avco's R-1, which was not regeneratively cooled, with the figure
+  NASA gives without the correction: 940 s at 36%. The model reads 922 s (2% low). The R-4 Mod 1
+  is kept as a test of what the model is known to miss, at 8 to 15% low.
+- **What this leaves open.** Regenerative cooling is worth roughly 10% to a hydrogen arcjet and
+  is not modelled; neither is the correction for a test chamber's pressure. The MR-510 example
+  itself has not been checked against its real nozzle's sizes.
+
+Sources: [NASA TM-105340](https://ntrs.nasa.gov/citations/19920005901),
+[Plasma and Cathode Emission from a High Power Hydrogen Arcjet Thruster](https://www.researchgate.net/publication/235111372_Plasma_and_Cathode_Emission_from_a_High_Power_Hydrogen_Arcjet_Thruster).
 
