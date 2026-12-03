@@ -26,6 +26,8 @@ export interface ReadoutInfo {
   simulatedNote: string;
   /** The world the engine is on, which names the surface figure. Left out, Earth. */
   world?: WorldId;
+  /** One line on whether the exhaust burns in this world's air; empty on Earth */
+  airNote?: string;
   /** How far the engine has run up: 0 unlit, 1 at full power. Left out, the engine is taken as running. */
   fire?: number;
   /** True while a failure is showing and these are the engine's last live readings, held */
@@ -36,7 +38,7 @@ export interface ReadoutInfo {
 export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
   // A beam thruster has one limit: the current through its grids, or the heat of its channel.
   if (energy === 'ion') return ['structural'];
-  if (energy === 'hall') return ['heating'];
+  if (energy === 'hall' || energy === 'vasimr') return ['heating'];
   return ENERGY_SOURCES[energy].kind ? ['structural', 'heating'] : ['structural', 'heating', 'instability'];
 }
 
@@ -50,19 +52,21 @@ export function rowsHidden(energy: EnergyId): string[] {
  * its power and what becomes thrust, its voltage and beam current, the speed of its atoms, and
  * what its beam is made of and the colour that gives it.
  */
-export function beamReadout(r: SimResult, propellant: PropellantId, fire: number): Record<'run' | 'power' | 'volts' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
+export function beamReadout(r: SimResult, propellant: PropellantId, fire: number, energy: EnergyId = 'ion'): Record<'run' | 'power' | 'volts' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
   const e = r.electric;
   const name = PROPELLANTS[propellant]?.name ?? 'Xenon';
   const beam = BEAM_PROPELLANTS[isBeamPropellant(propellant) ? propellant : 'xenon'];
   return {
     run: fire <= 0 ? (r.failure === 'noVacuum' ? 'Will not light in air' : 'Forecast: the thruster is off') : fire < 1 ? 'Running up' : 'Running',
     power: e ? `${fmtWatts(e.power)} / ${fmtIntoThrust(e.thrustEfficiency)}` : '',
-    volts: e ? `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} V / ${(e.beamCurrent ?? 0).toFixed(2)} A` : '',
+    volts: !e ? '' : energy === 'vasimr'
+      ? `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} eV for each ion`
+      : `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} V / ${fmtAmps(e.beamCurrent ?? 0)}`,
     temp: `${(r.exitVelocity / 1000).toFixed(1)} km/s`,
     tempLabel: 'Exhaust speed',
     tempSub: '',
     flowSub: '',
-    exhaust: `${name} ions`,
+    exhaust: energy === 'mpd' || energy === 'vasimr' ? `${name} plasma` : `${name} ions`,
     colour: `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
   };
 }
@@ -140,7 +144,13 @@ export function fmtIntoThrust(share: number): string {
 
 function fmtWatts(w: number): string {
   if (w < 1000) return `${w.toFixed(0)} W`;
+  if (w >= 1e6) return `${(w / 1e6).toFixed(2)} MW`;
   return w < 10000 ? `${(w / 1000).toFixed(2)} kW` : `${(w / 1000).toFixed(1)} kW`;
+}
+
+/** A current: to a hundredth of an amp for a beam of ions, in whole amps for an arc's thousands. */
+function fmtAmps(a: number): string {
+  return a < 100 ? `${a.toFixed(2)} A` : `${Math.round(a).toLocaleString('en-US')} A`;
 }
 
 /** How far a figure is from the stock engine's. Nothing, where the stock figure is nothing: a beam thruster in air. */
@@ -265,10 +275,10 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     say();
   };
 
-  function paint({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world }: ReadoutInfo): void {
+  function paint({ result: r, exhaust: exhaustId, energy = 'combustion', propellant, stock, stockName, simulated: sim, simulatedNote, fire = 1, frozen = false, world, airNote = '' }: ReadoutInfo): void {
     set('pairLabel', pairLabel(worldOf({ world })));
     const shown = gaugesFor(energy);
-    const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire) : null;
+    const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire, energy) : null;
     const hidden = rowsHidden(energy);
     for (const name of hideable) get(name).hidden = hidden.includes(name);
     voltsRow.hidden = !beam;
@@ -281,8 +291,9 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const exhaust = exhaustLine(r.exhaust);
     set('exhaust', exhaust);
     // What in that make-up is colouring the plume. Empty, like the make-up, for a hand-picked look.
-    set('colour', colourNote(r.exhaust));
-    exhaustRow.hidden = exhaust === '';
+    // Then, on another world, whether it burns in the air there.
+    set('colour', [colourNote(r.exhaust), airNote].filter(Boolean).join(' '));
+    exhaustRow.hidden = exhaust === '' && airNote === '';
     if (beam) {
       // A beam has no make-up to list: it is its propellant, charged.
       set('exhaust', beam.exhaust);

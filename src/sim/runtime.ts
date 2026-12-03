@@ -1,3 +1,4 @@
+import { burnNote } from '../physics/airBurn';
 import { createRumble } from '../audio/rumble';
 import { altitudeRange, simulate } from '../physics/engine';
 import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
@@ -27,6 +28,8 @@ export interface FrameInfo {
   propellant: PropellantId;
   /** The world it is on; absent on Earth */
   world?: WorldId;
+  /** One line on whether the exhaust burns in that world's air; empty on Earth */
+  airNote: string;
   stock: SimResult | null;
   stockName: string | null;
   firing: boolean;
@@ -524,6 +527,7 @@ export function createRuntime(
         energy: state.config.energy,
         propellant: state.config.propellant,
         world: state.flight.world,
+        airNote: burnNote(state.config, result, state.flight),
         stock: preset && modified ? simulate(preset.config, state.flight) : null,
         stockName: preset?.name ?? null,
         firing,

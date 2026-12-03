@@ -1,3 +1,4 @@
+import { burnInAir } from '../physics/airBurn';
 import { worldOf } from '../physics/worlds';
 import { SEA_LEVEL_PRESSURE } from '../physics/atmosphere';
 import { areaRatio, machFromAreaRatio, machFromPressureRatio, pressureRatio } from '../physics/nozzle';
@@ -305,6 +306,10 @@ export function edSimInputs(
   };
 }
 
+/** The flare of an exhaust burning in air that is the fuel, a blue flame, and of one that leaves soot. */
+const AIR_FUEL_FLARE: RGB = [0.55, 0.7, 1.0];
+const SOOTY_FLARE: RGB = [1.0, 0.6, 0.2];
+
 /** Turn the physics result into what the plume should look like. `fire` is the 0–1 ignition ramp. */
 export function plumeParams(cfg: EngineConfig, r: SimResult, flight: FlightState, fire: number): PlumeParams {
   const gasSource = resolveGas(cfg, r.pc / 1e5, r.expansionRatio);
@@ -348,6 +353,8 @@ export function plumeParams(cfg: EngineConfig, r: SimResult, flight: FlightState
 
   const throttle = ENERGY_SOURCES[cfg.energy].throttleable ? flight.throttle : 1;
   const altM = flight.altitudeKm * 1000;
+  // Not worked out where there is no air to burn in.
+  const burn = r.pa > 0 ? burnInAir(cfg, r, flight) : null;
 
   return {
     pressureRatio,
@@ -370,9 +377,10 @@ export function plumeParams(cfg: EngineConfig, r: SimResult, flight: FlightState
     opacity,
     soot,
     smoke: look.smoke * air,
-    // Unburnt fuel flares where it meets the air only if the air has oxygen in it.
-    afterburn: world.hasOxygen ? look.afterburnStrength * (derived ? 1 : clamp(0.35 + 0.9 * rich, 0, 1.2)) * Math.sqrt(paFrac) : 0,
-    afterburnColor: look.afterburn,
+    // On Earth unburnt fuel flares where it meets the air. On another world whatever in the
+    // exhaust burns in that world's air does: spare oxygen in Titan's methane.
+    afterburn: (burn ? burn.strength : look.afterburnStrength * (derived ? 1 : clamp(0.35 + 0.9 * rich, 0, 1.2))) * Math.sqrt(paFrac),
+    afterburnColor: burn ? (burn.sooty ? SOOTY_FLARE : AIR_FUEL_FLARE) : look.afterburn,
     particles: look.particles * (derived || rich > 0 ? 1 : 1 + 0.6 * rich),
     separated: jetLeftWall(r.state),
     // The world's own sky, fading to the black of space over the heights its air does.

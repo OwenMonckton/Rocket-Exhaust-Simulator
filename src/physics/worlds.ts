@@ -21,6 +21,11 @@ export interface World {
   gravity: number;
   /** True where the air has oxygen for unburnt fuel to flare in */
   hasOxygen: boolean;
+  /**
+   * What the air is made of, as shares by volume under the chemistry's own names. What an exhaust
+   * may burn in. Argon is left out (the chemistry does not have it) and counted as nitrogen.
+   */
+  air: { name: string; share: number }[];
   /** Outside pressure, Pa, at an altitude in metres */
   pressure(altitudeM: number): number;
   /** Temperature of the air, K, at an altitude in metres */
@@ -140,6 +145,7 @@ export const WORLDS: Record<WorldId, World> = {
     vacuumKm: VACUUM_ALTITUDE_M / 1000,
     airR: 287.05,
     hasOxygen: true,
+    air: [{ name: 'N2', share: 0.79 }, { name: 'O2', share: 0.21 }],
     // The US Standard Atmosphere 1976, as the simulator has always had it.
     pressure: ambientPressure,
     // The gas simulation has always held Earth's air at this one temperature, at every height.
@@ -164,6 +170,8 @@ export const WORLDS: Record<WorldId, World> = {
     vacuumKm: 110,
     airR: 188.9,
     hasOxygen: false,
+    // 96.5% carbon dioxide, the rest nitrogen.
+    air: [{ name: 'CO2', share: 0.965 }, { name: 'N2', share: 0.035 }],
     ...VENUS,
     marks: [
       { at: 0, label: 'Surface' },
@@ -185,6 +193,8 @@ export const WORLDS: Record<WorldId, World> = {
     vacuumKm: 80,
     airR: 188.9,
     hasOxygen: false,
+    // 95% carbon dioxide; the rest is nitrogen and argon in about equal parts.
+    air: [{ name: 'CO2', share: 0.95 }, { name: 'N2', share: 0.05 }],
     ...MARS,
     marks: [
       { at: 0, label: 'Surface' },
@@ -206,6 +216,8 @@ export const WORLDS: Record<WorldId, World> = {
     vacuumKm: 450,
     airR: 299.1,
     hasOxygen: false,
+    // About 5% methane near the surface, as the Huygens probe measured; less higher up, which is not followed.
+    air: [{ name: 'N2', share: 0.95 }, { name: 'CH4', share: 0.05 }],
     ...TITAN,
     marks: [
       { at: 0, label: 'Surface' },

@@ -54,6 +54,7 @@ describe('the other worlds’ pictures', () => {
   });
 
   it('lets unburnt fuel flare only in air with oxygen in it', () => {
+    // What does burn in the other worlds' air is in physics/airBurn.test.ts.
     const rich = { ...merlin, mixtureRatio: 1.9 };
     expect(params(on(undefined, 0), rich).afterburn).toBeGreaterThan(0);
     expect(params(on('titan', 0), rich).afterburn).toBe(0);
