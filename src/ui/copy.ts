@@ -37,6 +37,10 @@ export const TIPS = {
   altitudeKm: 'How high the engine is. The air thins out as you climb, and each world\u2019s runs out at a different height.',
   world: 'The world the engine is on. Each has its own air: how hard it presses at the surface, and how high it reaches. Changing world keeps the engine and puts it on the surface.',
   throttle: 'Run the engine below full power by lowering chamber pressure.',
+  throttleBeam: 'Run the thruster below full power by drawing less electrical power.',
+  powerBeam: 'The electrical power the thruster draws. More power throws out more propellant at the same speed, for more thrust, and brings it nearer its limit.',
+  powerMpd: 'The electrical power the thruster draws. On the same voltage, more power means more current, and the push goes with the current squared. It also means more waste heat in the electrodes.',
+  powerVasimr: 'The electrical power the thruster draws. More power makes and heats more plasma, for more thrust at the same exhaust speed, and more waste heat to shed.',
   ascent: 'Fire the engine and climb from the ground to space over about 30 seconds.',
   descent: 'Fire the engine and come down from space to the ground over about 30 seconds.',
   overlay: 'Colour the gas inside the engine by how fast or how hot it is.',
@@ -155,11 +159,11 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   flameout: {
     title: 'Flame-out',
-    text: 'The mixture is too cold to keep burning: there is so much more of one propellant than the other that the flame went out. The engine is unharmed. Move the mixture ratio back toward the middle of its range. Relighting with nothing changed goes back to the last setup that ran.',
+    text: 'The mixture is too cold to keep burning: there is so much more of one propellant than the other that the flame went out. The engine is unharmed. Move the mixture ratio back toward the middle of its range. Making ready with nothing changed goes back to the last setup that ran.',
   },
   inert: {
     title: 'Nothing to burn it with',
-    text: 'This fuel cannot burn without an oxidiser, and it does not break down by itself, so the engine never lit. The engine is unharmed. Pick an oxidiser. Relighting with nothing changed goes back to the last setup that ran.',
+    text: 'This fuel cannot burn without an oxidiser, and it does not break down by itself, so the engine never lit. The engine is unharmed. Pick an oxidiser. Making ready with nothing changed goes back to the last setup that ran.',
   },
   detonation: {
     title: 'Detonation',
@@ -167,7 +171,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   underpowered: {
     title: 'Not enough power to boil the propellant',
-    text: 'The electrical power could not turn this much propellant into gas, so the engine never started. The engine is unharmed. Raise the power, or pass less propellant by lowering the chamber pressure or narrowing the throat. Restarting with nothing changed goes back to the last setup that ran.',
+    text: 'The electrical power could not turn this much propellant into gas, so the engine never started. The engine is unharmed. Raise the power, or pass less propellant by lowering the chamber pressure or narrowing the throat. Making ready with nothing changed goes back to the last setup that ran.',
   },
   noVacuum: {
     title: 'Needs a vacuum',
@@ -182,8 +186,8 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     text: 'The power that does not become thrust ends up heating the channel walls, and this was more than they can shed: the thruster tripped off. It is unharmed. Lower the power or widen the thruster.',
   },
   onset: {
-    title: 'Too much current for the flow',
-    text: 'The current through this thruster has to be carried by its propellant, and at this exhaust speed there were too few atoms passing to carry it. The arc starved, went unsteady and began to eat the electrodes, so the thruster tripped off. It is unharmed. Lower the voltage, raise the power, or use a lighter propellant.',
+    title: 'Onset: the arc starved',
+    text: 'The current through this thruster has to be carried by its propellant, and at this exhaust speed there were too few atoms passing to carry it. That point is called onset. Past it the arc starved, went unsteady and began to eat the electrodes, so the thruster tripped off. It is unharmed. Lower the voltage, raise the power, or use a lighter propellant.',
   },
   plasmaOverheat: {
     title: 'Overheated',
@@ -195,9 +199,19 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   unsolved: {
     title: 'No answer',
-    text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Relighting with nothing changed goes back to the last setup that ran.',
+    text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
   },
 };
+
+/**
+ * Which of a settled engine's figures are real. Held shut by the air outside, none: no gas flows.
+ * An MPD thruster past onset has a real push, from its current, but the exhaust speed and
+ * efficiency worked out for it are ones no arc could reach, so only the thrust is.
+ */
+export function realFigures(result: SimResult): 'all' | 'thrust' | 'none' {
+  if (result.failure === 'backpressure') return 'none';
+  return result.failure === 'onset' ? 'thrust' : 'all';
+}
 
 /** False when the figures cannot be trusted at all: no solve settled, so none are shown. */
 export function showsFigures(result: SimResult): boolean {
@@ -215,7 +229,7 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   noVacuum: 'This thruster only runs in a vacuum: take it up until the altitude reads vacuum.',
   gridOverload: 'Past its limit: the grids cannot pass this much current.',
   channelOverheat: 'Past its limit: the channel cannot shed this much heat.',
-  onset: 'Past its limit: too much current for this flow of propellant to carry.',
+  onset: 'Past onset: too few atoms passing to carry the current.',
   plasmaOverheat: 'Past its limit: the thruster cannot shed this much heat.',
 };
 
@@ -444,6 +458,18 @@ export function failureCopy(failure: Exclude<Failure, null>, energy: EnergyId): 
       text: 'The fission reaction ran hotter than the layer of water protecting the nozzle could take. Turn down the reaction temperature, lower the chamber pressure or widen the throat.',
     };
   }
+  if (failure === 'noVacuum' && energy === 'mpd') {
+    return {
+      title: FAILURE_COPY.noVacuum.title,
+      text: 'This thruster drives a huge current through a thin gas, and the current\u2019s own magnetism throws the gas out. That only works in a vacuum: in air there is far too much gas in the way, and the arc would only heat it. The thruster is unharmed. Take it up until the altitude reads vacuum and switch it on again.',
+    };
+  }
+  if (failure === 'noVacuum' && energy === 'vasimr') {
+    return {
+      title: FAILURE_COPY.noVacuum.title,
+      text: 'This thruster makes a thin plasma with radio waves and holds it off its walls with magnets. That only works in a vacuum: in air there is far too much gas for the radio waves to heat or the magnets to hold. The thruster is unharmed. Take it up until the altitude reads vacuum and switch it on again.',
+    };
+  }
   if (failure === 'meltdown' && energy === 'resistojet') {
     return {
       title: 'Heater burnt out',
@@ -465,13 +491,13 @@ export function failureCopy(failure: Exclude<Failure, null>, energy: EnergyId): 
   if (failure === 'unsolved' && ENERGY_SOURCES[energy].kind === 'thermal') {
     return {
       title: FAILURE_COPY.unsolved.title,
-      text: 'The chemistry of this propellant would not settle at this power, so there is no way to say how the engine runs, and no figures are shown. Try a different power or chamber pressure. Restarting with nothing changed goes back to the last setup that ran.',
+      text: 'The chemistry of this propellant would not settle at this power, so there is no way to say how the engine runs, and no figures are shown. Try a different power or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
     };
   }
   if (failure === 'unsolved' && ENERGY_SOURCES[energy].mixKind === 'temperature') {
     return {
       title: FAILURE_COPY.unsolved.title,
-      text: 'The chemistry of this fluid would not settle at this temperature, so there is no way to say how the engine runs, and no figures are shown. Try a different temperature or chamber pressure. Restarting with nothing changed goes back to the last setup that ran.',
+      text: 'The chemistry of this fluid would not settle at this temperature, so there is no way to say how the engine runs, and no figures are shown. Try a different temperature or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
     };
   }
   return FAILURE_COPY[failure];
@@ -492,7 +518,7 @@ export function limitCopy(key: keyof typeof LIMIT_COPY, energy: EnergyId): { lab
     return { label: 'Channel heat', tip: 'How close the channel walls are to the most waste heat they can shed. The power that does not become thrust ends up here. It rises with power and falls with a wider thruster.' };
   }
   if (key === 'structural' && energy === 'mpd') {
-    return { label: 'Onset', tip: 'How close the exhaust is to the fastest this propellant can carry the current for. Past it the arc starves and eats the electrodes. It rises with the voltage and falls with more power; a lighter propellant allows a faster exhaust.' };
+    return { label: 'Onset', tip: 'How close the exhaust is to the fastest this propellant can carry the current for, a point called onset. Past it the arc starves and eats the electrodes. It rises with the voltage and falls with more power; a lighter propellant allows a faster exhaust.' };
   }
   if (key === 'heating' && energy === 'mpd') {
     return { label: 'Electrode heat', tip: 'How close the electrodes are to the most waste heat they can shed. The power that does not become thrust ends up here. It rises with power and falls with a wider thruster.' };
@@ -510,11 +536,9 @@ export function limitCopy(key: keyof typeof LIMIT_COPY, energy: EnergyId): { lab
 }
 
 /**
- * What the button under a failure says. An engine torn open is rebuilt; one that went out or never
- * started is lit, started or switched on again, whichever suits what it is.
+ * What the button under a failure says. An engine torn open is rebuilt. One that went out or never
+ * started is made ready: the button lights nothing, it clears the notice and re-arms the engine.
  */
-export function restartLabel(energy: EnergyId, failure: Exclude<Failure, null>): string {
-  if (destroys(failure)) return 'Rebuild engine';
-  if (energy === 'combustion') return 'Relight engine';
-  return ENERGY_SOURCES[energy].kind === 'beam' ? 'Switch on again' : 'Restart engine';
+export function restartLabel(_energy: EnergyId, failure: Exclude<Failure, null>): string {
+  return destroys(failure) ? 'Rebuild engine' : 'Make ready again';
 }

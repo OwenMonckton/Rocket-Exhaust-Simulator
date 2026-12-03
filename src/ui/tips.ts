@@ -36,8 +36,10 @@ export function createTips(tip: HTMLElement): void {
     const gap = 8;
     const left = Math.min(window.innerWidth - t.width - gap, Math.max(gap, r.left));
     const below = r.bottom + gap + t.height <= window.innerHeight;
+    // A control in the console row has its tip above the whole row, clear of the row's readings.
+    const top = (node.closest('#console') ?? node).getBoundingClientRect().top;
     tip.style.left = `${left}px`;
-    tip.style.top = `${below ? r.bottom + gap : Math.max(gap, r.top - gap - t.height)}px`;
+    tip.style.top = `${below ? r.bottom + gap : Math.max(gap, top - gap - t.height)}px`;
   };
 
   const ask = (target: EventTarget | null, delay: number) => {

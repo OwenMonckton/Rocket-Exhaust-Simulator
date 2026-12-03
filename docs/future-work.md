@@ -2770,5 +2770,56 @@ other ran the mechanical detector. Nothing was changed. The full report is saved
 - **Not checked.** The reviewer's window was hidden, so the page ran at 1 to 22 frames a second:
   animation, the ignition flash and how fast the simulated plume grows were not judged. Nor were
   sound, reduced motion, real touch, a real screen reader or 200% zoom.
-- **Nothing is fixed yet.**
+- **All five were fixed the same day**: see "The third critique's five findings, fixed".
+
+## The third critique's five findings, fixed (3 December 2026)
+
+Owen asked for all five. Each has tests in `src/ui/critique3.test.ts`, and each was checked in the
+running app at 1440x900, 1280x720 and phone size.
+
+1. **The plasma thrusters have their own wording.**
+   - The MPD's slider is "Arc voltage" and its reading "Arc voltage / current"; VASIMR's reading
+     is "Ion energy". The sliders of any beam thruster sit under "Size and power".
+   - The power and throttle tips no longer speak of a heater or chamber pressure where there is
+     neither. MPD and VASIMR each say why they need a vacuum in their own terms.
+   - The MPD's limit is called onset everywhere: the gauge, the note ("Past onset: too few atoms
+     passing to carry the current.") and the failure ("Onset: the arc starved").
+   - Argon is no longer called "the fastest exhaust here" in a list that has hydrogen.
+2. **No impossible figure is shown as a real one** (`realFigures` in `src/ui/copy.ts`).
+   - A gauge more than ten times past its limit reads "over 999%"; a figure more than ten times
+     stock reads "over 10 times stock".
+   - An MPD past onset keeps its thrust, which comes from its current, but its efficiency and
+     exhaust speed are dashes, with "Past onset: no arc could reach the speed worked out".
+   - An engine the air holds shut (a Merlin on Venus) shows dashes for thrust, efficiency, flow
+     and temperature, not "0.0 mN".
+   - A very small flow reads in micrograms a second, not "0.0 mg/s".
+3. **Making an engine ready again says what it did.**
+   - The button reads "Make ready again" (still "Rebuild engine" for one torn open): it lights
+     nothing, so it no longer says Relight, Restart or Switch on.
+   - The log names what was put back: "Put back to the last setup that ran: chamber pressure 97
+     bar." Where nothing could be put back it says "Nothing was changed: it will not run here as
+     it is."
+   - It goes back to where a setting last rested for 0.4 seconds, not to a value a slider only
+     passed through on its way (`createRestorePoint` in `src/sim/rebuild.ts`).
+   - The keyboard's focus goes to Fire afterwards, and the notice no longer takes it out of a
+     slider or menu in use.
+4. **The console row holds still.**
+   - Where "100 km, vacuum" will not fit beside the label and the world menu, the altitude
+     reading always has its own line, so the row is the same height from the ground to space
+     (169px at 1440 wide, where it was 144 then 169).
+   - On a screen under 800px high the log gives up 66px, which brings the Nozzle reading into
+     view at 1280x720. A short altitude scale keeps three marks so their names do not touch.
+   - A long engine name is kept whole and the description gives way. "Nozzle exit diameter" is
+     now "Exit diameter", which fits on one line with its ratio.
+   - Tips for the console's controls open above the whole row, clear of its readings.
+5. **Titan's air-burn sentence is in plain view.** It has its own line, "Exhaust in this air",
+   under the Nozzle reading, and the test log writes it at full power. It now begins "The
+   exhaust's leftover oxygen" in place of "Its".
+
+- **Also.** The power reading matches the slider ("200 kW", not "200.0 kW").
+- **Left from the critique.** The thrust trace keeping the last engine's scale; mixed number
+  formats in the picker; Energy source as a flat list of ten; "FIRE" and "HOT-FIRE" on electric
+  thrusters; small tap targets on a phone; no typing a number into a slider; the six type sizes
+  not written down in DESIGN.md; PRODUCT.md still saying twelve examples.
+- **Not checked.** A real screen reader, real touch, and 200% zoom. The app was not re-scored.
 

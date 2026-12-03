@@ -174,9 +174,9 @@ describe('what a beam thruster reads out', () => {
     expect(failureCopy('noVacuum', 'ion').title).toBe('Needs a vacuum');
     expect(failureCopy('gridOverload', 'ion').title).toBe('Grids overloaded');
     expect(failureCopy('channelOverheat', 'hall').title).toBe('Channel overheated');
-    expect(restartLabel('ion', 'noVacuum')).toBe('Switch on again');
-    expect(restartLabel('arcjet', 'underpowered')).toBe('Restart engine');
-    expect(restartLabel('combustion', 'flameout')).toBe('Relight engine');
+    expect(restartLabel('ion', 'noVacuum')).toBe('Make ready again');
+    expect(restartLabel('arcjet', 'underpowered')).toBe('Make ready again');
+    expect(restartLabel('combustion', 'flameout')).toBe('Make ready again');
     expect(restartLabel('combustion', 'burst')).toBe('Rebuild engine');
     expect(restartLabel('reactor', 'meltdown')).toBe('Rebuild engine');
   });

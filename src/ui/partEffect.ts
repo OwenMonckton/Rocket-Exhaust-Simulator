@@ -4,7 +4,7 @@ import { ENERGY_SOURCES, EXHAUSTS } from '../physics/parts';
 import { FUELS } from '../physics/chem/ingredients';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, FlightState, SimResult } from '../physics/types';
-import { COOLING_TIPS, STATE_COPY, showsFigures } from './copy';
+import { COOLING_TIPS, STATE_COPY, realFigures, showsFigures } from './copy';
 
 interface PartState {
   config: EngineConfig;
@@ -41,6 +41,8 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
     case 'fuel':
       return `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;
     case 'propellant':
+      // Past onset the speed worked out is one no arc could reach.
+      if (realFigures(r) !== 'all') return '';
       return kind === 'beam'
         ? `${s.config.energy === 'mpd' || s.config.energy === 'vasimr' ? 'Plasma' : 'Atoms'} leaving at ${(r.exitVelocity / 1000).toFixed(1)} km/s`
         : `Exhaust leaving at ${(r.exitVelocity / 1000).toFixed(2)} km/s`;

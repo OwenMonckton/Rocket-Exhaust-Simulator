@@ -7,7 +7,7 @@ import type { SimulatedFigures } from '../render/simFigures';
 import { colourNote } from '../physics/plumeLook';
 import { FROZEN_RUN_LINE, pairLabel } from './runState';
 import { worldOf, type World } from '../physics/worlds';
-import { LIMIT_COPY, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, showsFigures } from './copy';
+import { LIMIT_COPY, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, realFigures, showsFigures } from './copy';
 
 export interface ReadoutInfo {
   result: SimResult;
@@ -71,8 +71,22 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
   };
 }
 
+/** The name and tip of the row that reads out a beam thruster's voltage: an arc's and a VASIMR's are not a grid's. */
+export function voltsRowCopy(energy: EnergyId): { label: string; tip: string } {
+  if (energy === 'mpd') return { label: 'Arc voltage / current', tip: 'The voltage across the arc, and the current it drives through the propellant.' };
+  if (energy === 'vasimr') return { label: 'Ion energy', tip: 'The energy the radio waves give each ion on its way out, in electron-volts.' };
+  return { label: 'Voltage / beam current', tip: 'The voltage that throws the charged atoms out, and the current they carry away as a beam.' };
+}
+
+/** A limit gauge's figure. Ten times past a limit and more is not a measurement of anything, so it is not given as one. */
+export function fmtGauge(share: number): string {
+  const pct = Math.round(share * 100);
+  return pct > 999 ? 'over 999%' : `${pct}%`;
+}
+
 /** Thrust in the unit that suits its size: a number, a space and the unit. */
 export function fmtThrust(n: number): string {
+  if (n === 0) return '0 N';
   if (n < 0.1) return `${(n * 1000).toFixed(1)} mN`;
   if (n < 1) return `${(n * 1000).toFixed(0)} mN`;
   if (n < 10) return `${n.toFixed(2)} N`;
@@ -99,6 +113,7 @@ function simulatedLine(text: string, simulated: number, formula: number): string
 }
 
 export function fmtFlow(kgs: number): string {
+  if (kgs > 0 && kgs < 1e-7) return `${(kgs * 1e9).toFixed(1)} \u00b5g/s`;
   if (kgs < 1e-3) return `${(kgs * 1e6).toFixed(1)} mg/s`;
   if (kgs < 1) return `${(kgs * 1000).toFixed(2)} g/s`;
   return kgs >= 100 ? `${kgs.toFixed(0)} kg/s` : `${kgs.toFixed(1)} kg/s`;
@@ -110,9 +125,10 @@ export function fmtFlow(kgs: number): string {
  * figure would be real.
  */
 export function glanceFor(r: SimResult, fire: number): { thrust: string; isp: string } {
-  if (!showsFigures(r)) return { thrust: '\u2014', isp: '\u2014' };
+  const real = showsFigures(r) ? realFigures(r) : 'none';
+  if (real === 'none') return { thrust: '\u2014', isp: '\u2014' };
   const thrust = fire > 0 && fire < 1 ? r.thrust * fire : r.thrust;
-  return { thrust: fmtThrust(thrust), isp: `${r.isp.toFixed(0)} s` };
+  return { thrust: fmtThrust(thrust), isp: real === 'all' ? `${r.isp.toFixed(0)} s` : '\u2014' };
 }
 
 /**
@@ -145,6 +161,8 @@ export function fmtIntoThrust(share: number): string {
 function fmtWatts(w: number): string {
   if (w < 1000) return `${w.toFixed(0)} W`;
   if (w >= 1e6) return `${(w / 1e6).toFixed(2)} MW`;
+  // The same figures the power slider shows: whole kilowatts from a hundred up.
+  if (w >= 1e5) return `${Math.round(w / 1000)} kW`;
   return w < 10000 ? `${(w / 1000).toFixed(2)} kW` : `${(w / 1000).toFixed(1)} kW`;
 }
 
@@ -158,6 +176,8 @@ export function delta(now: number, stock: number): string {
   if (!(stock > 0)) return '';
   const pct = ((now - stock) / stock) * 100;
   if (Math.abs(pct) < 0.05) return 'same as stock';
+  // Past ten times stock a percentage says nothing more.
+  if (pct > 900) return 'over 10 times stock';
   return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}% vs stock`;
 }
 
@@ -181,6 +201,9 @@ const html = `
     <span class="k">Nozzle</span>
     <span class="state" data-r="state" aria-live="polite"></span><span class="d" data-r="stateText"></span>
   </div>
+  <div class="stat air" data-r="airRow" title="Whether anything in the exhaust burns when it meets the air of this world, worked out from the chemistry of the two mixed. It changes the flare round the plume, not the thrust.">
+    <span class="k">Exhaust in this air</span><span class="d" data-r="air"></span>
+  </div>
   <details class="more">
     <summary>Engineer's numbers</summary>
     <div class="stat" data-r="pressRow" title="Exhaust pressure at the nozzle exit compared with the surrounding air.">
@@ -192,8 +215,8 @@ const html = `
     <div class="stat" data-r="powerRow" title="The electrical power the engine is drawing, and the share of it that ends up as thrust. The rest leaves as heat. With hydrazine on little power it can be more than all of it, because hydrazine gives off heat of its own as it breaks down.">
       <span class="k">Power / into thrust</span><span class="v small" data-r="power"></span>
     </div>
-    <div class="stat" data-r="voltsRow" title="The voltage that throws the charged atoms out, and the current they carry away as a beam.">
-      <span class="k">Voltage / beam current</span><span class="v small" data-r="volts"></span>
+    <div class="stat" data-r="voltsRow">
+      <span class="k" data-r="voltsLabel">Voltage / beam current</span><span class="v small" data-r="volts"></span>
     </div>
     <div class="stat" data-r="tempRow" title="Flame temperature inside the chamber, and how fast the exhaust leaves the nozzle.">
       <span class="k" data-r="tempLabel">Flame temp / exhaust speed</span><span class="v small" data-r="temp"></span><span class="d" data-r="tempSub"></span>
@@ -242,6 +265,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
   };
 
   const exhaustRow = get('exhaustRow');
+  const airRow = get('airRow');
   const powerRow = get('powerRow');
   const dash = '—';
   const gasFigures = ['thrust', 'thrustSub', 'isp', 'ispSub', 'ispBoth', 'ispBothSub', 'flow', 'flowSub', 'temp', 'tempSub', 'press', 'state', 'stateText'];
@@ -282,6 +306,14 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const hidden = rowsHidden(energy);
     for (const name of hideable) get(name).hidden = hidden.includes(name);
     voltsRow.hidden = !beam;
+    if (beam) {
+      const volts = voltsRowCopy(energy);
+      set('voltsLabel', volts.label);
+      if (voltsRow.title !== volts.tip) voltsRow.title = volts.tip;
+    }
+    // On another world, whether the exhaust burns in the air there: beside the nozzle, in plain view.
+    set('air', airNote);
+    airRow.hidden = airNote === '';
     const tempTip = beam ? 'How fast the charged atoms leave the thruster.' : r.electric ? 'Temperature the gas is heated to, and how fast the exhaust leaves the nozzle.' : TEMP_TIP;
     if (tempRow.title !== tempTip) tempRow.title = tempTip;
     powerRow.hidden = !r.electric;
@@ -291,9 +323,8 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const exhaust = exhaustLine(r.exhaust);
     set('exhaust', exhaust);
     // What in that make-up is colouring the plume. Empty, like the make-up, for a hand-picked look.
-    // Then, on another world, whether it burns in the air there.
-    set('colour', [colourNote(r.exhaust), airNote].filter(Boolean).join(' '));
-    exhaustRow.hidden = exhaust === '' && airNote === '';
+    set('colour', colourNote(r.exhaust));
+    exhaustRow.hidden = exhaust === '';
     if (beam) {
       // A beam has no make-up to list: it is its propellant, charged.
       set('exhaust', beam.exhaust);
@@ -353,6 +384,20 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     }
     set('volts', beam ? beam.volts : '');
     if (frozen) set('run', FROZEN_RUN_LINE);
+    // A figure the physics cannot stand behind is not shown as one (see realFigures).
+    const real = realFigures(r);
+    if (real !== 'all') {
+      set('isp', dash);
+      set('ispSub', real === 'thrust' ? 'Past onset: no arc could reach the speed worked out' : '');
+      set('temp', dash);
+      set('tempSub', '');
+    }
+    if (real === 'none') {
+      for (const name of ['thrust', 'flow', 'press']) set(name, dash);
+      // Here it does not run; in vacuum it would.
+      set('ispBoth', `${dash} / ${r.ispVacuum.toFixed(0)} s`);
+      for (const name of ['thrustUnit', 'thrustSub', 'flowSub', 'ispBothSub', 'thrustSim', 'ispSim', 'flowSim']) set(name, '');
+    }
 
     for (const key of Object.keys(meterEls) as (keyof Limits)[]) {
       const v = r.limits[key];
@@ -364,7 +409,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
         m.box.setAttribute('aria-label', label);
       }
       m.fill.style.width = `${Math.min(100, v * 100)}%`;
-      m.value.textContent = `${Math.round(v * 100)}%`;
+      m.value.textContent = fmtGauge(v);
       m.box.setAttribute('aria-valuenow', String(Math.round(Math.min(1, v) * 100)));
       m.box.dataset.level = v >= 1 ? 'red' : v >= REDLINE ? 'amber' : 'ok';
     }

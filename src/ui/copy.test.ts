@@ -38,7 +38,7 @@ describe('failure copy for the chemistry failures', () => {
     }
   });
   it('says restarting, not relighting, for a reactor, whose button reads Restart engine', () => {
-    expect(failureCopy('unsolved', 'reactor').text).toMatch(/Restarting with nothing changed/);
+    expect(failureCopy('unsolved', 'reactor').text).toMatch(/Making ready with nothing changed/);
     expect(failureCopy('unsolved', 'reactor').text).not.toMatch(/Relighting/);
   });
   it('uses the final titles', () => {

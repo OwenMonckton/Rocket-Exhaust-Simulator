@@ -151,7 +151,24 @@ export function formatPower(kW: number): string {
 /** What the voltage slider is called on each beam thruster: an arc's volts and a VASIMR's ion energy are not a grid's. */
 export function voltageCopy(energy: EnergyId): { label: string; tip: string } {
   if (energy === 'vasimr') return { label: 'Ion energy', tip: TIPS.ionEnergy };
-  return { label: 'Voltage', tip: energy === 'mpd' ? TIPS.arcVoltage : TIPS.voltage };
+  return energy === 'mpd' ? { label: 'Arc voltage', tip: TIPS.arcVoltage } : { label: 'Voltage', tip: TIPS.voltage };
+}
+
+/** The power slider's tip: only a resistojet or an arcjet has a heater or an arc to overheat. */
+export function powerTip(energy: EnergyId): string {
+  if (energy === 'mpd') return TIPS.powerMpd;
+  if (energy === 'vasimr') return TIPS.powerVasimr;
+  return isBeam(energy) ? TIPS.powerBeam : TIPS.powerKW;
+}
+
+/** The throttle's tip: a beam thruster has no chamber pressure to lower. */
+export function throttleTip(energy: EnergyId): string {
+  return isBeam(energy) ? TIPS.throttleBeam : TIPS.throttle;
+}
+
+/** The heading over the sliders that size the engine: a beam thruster has no pressure to set. */
+export function tuneTitle(energy: EnergyId): string {
+  return isBeam(energy) ? 'Size and power' : 'Size and pressure';
 }
 
 /** The voltage slider's step, V: an arc runs at tens of volts, so it is set to the volt. */
@@ -242,7 +259,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
       : 0.01;
   };
 
-  const groups: { title: string; place: 'parts' | 'tune' | 'flight'; selects?: SelectSpec[]; sliders: SliderSpec[] }[] = [
+  const groups: { title: string; titleFor?: (s: AppState) => string; place: 'parts' | 'tune' | 'flight'; selects?: SelectSpec[]; sliders: SliderSpec[] }[] = [
     {
       title: 'Parts',
       place: 'parts',
@@ -312,6 +329,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
     },
     {
       title: 'Size and pressure',
+      titleFor: (s) => tuneTitle(s.config.energy),
       place: 'tune',
       sliders: [
         {
@@ -338,7 +356,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         dim('chamberDia', 'Chamber diameter'),
         dim('chamberLen', 'Chamber length'),
         dim('throatDia', 'Throat diameter'),
-        dim('exitDia', 'Nozzle exit diameter'),
+        dim('exitDia', 'Exit diameter'),
         {
           id: 'nozzleLenPct',
           label: 'Nozzle length',
@@ -410,6 +428,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           get: (s) => s.config.powerKW,
           set: (v) => store.set({ config: { powerKW: Number(v.toPrecision(3)) } }),
           format: (v) => formatPower(v),
+          describe: (s) => ({ label: 'Power', tip: powerTip(s.config.energy) }),
           hidden: (s) => !powerShown(s),
         },
         {
@@ -486,6 +505,7 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           format: (v, s) =>
             ENERGY_SOURCES[s.config.energy].throttleable ? `${Math.round(v * 100)} %` : 'solids cannot throttle',
           disabled: (s) => !ENERGY_SOURCES[s.config.energy].throttleable,
+          describe: (s) => ({ label: 'Throttle', tip: throttleTip(s.config.energy) }),
         },
       ],
     },
@@ -511,7 +531,15 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
 
   for (const group of groups) {
     const box = el('section', `group ${group.place}`);
-    box.append(el('h2', undefined, group.title));
+    const heading = el('h2', undefined, group.title);
+    box.append(heading);
+    const titleFor = group.titleFor;
+    if (titleFor) {
+      syncers.push((s) => {
+        const title = titleFor(s);
+        if (heading.textContent !== title) heading.textContent = title;
+      });
+    }
     for (const spec of group.selects ?? []) {
       const row = el('label', 'row');
       row.title = spec.tip;

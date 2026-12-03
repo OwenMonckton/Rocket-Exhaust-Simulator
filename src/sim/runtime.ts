@@ -13,8 +13,8 @@ import { GRAIN_END, engineProfile, grainBore, radiusAt, viewTransform, type View
 import { createPlumeRenderer, type EngineGas } from '../render/plume';
 import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
-import { isModified, type AppState, type Store } from '../state/store';
-import { engineAfterRebuild, latchesNow } from './rebuild';
+import { isModified, type Store } from '../state/store';
+import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
 import { gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { starterEngine } from '../physics/reshape';
 
@@ -147,10 +147,10 @@ export function createRuntime(
   let lastAskedS = -Infinity;
   let simulated: SimulatedFigures | null = null;
   let zoom = 1;
-  let lastGood: AppState = store.get();
-  // Remember the most recent engine that would survive firing, for the Rebuild button.
+  // The most recent engine that would survive firing and was left standing, for the Rebuild button.
+  const lastGood = createRestorePoint(store.get());
   store.subscribe((s) => {
-    if (!failure && !simulate(s.config, s.flight).failure) lastGood = s;
+    if (!failure) lastGood.changed(s, !simulate(s.config, s.flight).failure, performance.now());
   });
   let view: View | null = null;
   let last = performance.now();
@@ -159,6 +159,7 @@ export function createRuntime(
   const frame = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
+    if (!failure) lastGood.tick(performance.now());
     const timeS = now / 1000;
 
     if (sweep !== 0 && firing) {
@@ -602,8 +603,8 @@ export function createRuntime(
       fire = 0;
       firing = false;
       const current = store.get();
-      const next = engineAfterRebuild(current, lastGood);
-      if (next === current) lastGood = current; // kept: nothing changes, so the subscriber will not see it
+      const next = engineAfterRebuild(current, lastGood.get());
+      if (next === current) lastGood.set(current); // kept: nothing changes, so the subscriber will not see it
       else store.replace(next);
     },
     clearFailure() {

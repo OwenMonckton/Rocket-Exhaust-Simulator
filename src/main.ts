@@ -1,3 +1,4 @@
+import { simulate } from './physics/engine';
 import { isBeam } from './physics/parts';
 import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
@@ -9,6 +10,7 @@ import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
 import { STATE_COPY, TIPS, failureCopy, restartLabel } from './ui/copy';
 import { NEW_ENGINE, createPicker } from './ui/picker';
+import { putBackLine } from './ui/putBack';
 import { createReadouts, fmtThrust, glanceFor } from './ui/readouts';
 import { climbLines, nextLive, readingsFor, restoreLine, spaceFires, worldLine, type LiveFrame } from './ui/runState';
 import { worldOf } from './physics/worlds';
@@ -170,6 +172,8 @@ const record = (info: FrameInfo) => {
   if (info.firing && info.fire >= 1 && !seen.full) {
     seen.full = true;
     log.add(`Full power: ${fmtThrust(info.result.thrust)}.`, 'fire');
+    // On another world, what the exhaust does in the air there, once: it is part of what is seen.
+    if (info.airNote && !info.airNote.startsWith('Nothing')) log.add(info.airNote);
   }
   if (info.firing && seen.full && info.result.state !== seen.state && !isBeam(store.get().config.energy)) {
     seen.state = info.result.state;
@@ -248,10 +252,12 @@ const runtime = createRuntime(store, stage, $<HTMLCanvasElement>('gl'), $<HTMLCa
     // Nothing is lit in a reactor: it is started again, not relit.
     rebuildBtn.textContent = restartLabel(store.get().config.energy, info.failure);
   }
-  // As the notice opens, the way out of it takes the keyboard's focus.
+  // As the notice opens, the way out of it takes the keyboard's focus: but not out of a slider or
+  // a menu in use, where the next key pressed would be meant for that and would dismiss the notice.
   const opening = failureBox.hidden && info.failure !== null;
   failureBox.hidden = info.failure === null;
-  if (opening) rebuildBtn.focus({ preventScroll: true });
+  const busy = ['INPUT', 'SELECT'].includes(document.activeElement?.tagName ?? '');
+  if (opening && !busy) rebuildBtn.focus({ preventScroll: true });
 });
 $('nogl').hidden = runtime.hasPlume;
 
@@ -267,7 +273,18 @@ for (const s of sweeps) {
     if (s.direction === 1 && km > 0 && km < 0.999 * worldOf(store.get().flight).maxAltitudeKm && !seen.firing) log.add(climbStartLine(km));
   });
 }
-rebuildBtn.addEventListener('click', () => runtime.rebuild());
+rebuildBtn.addEventListener('click', () => {
+  const before = store.get();
+  runtime.rebuild();
+  const after = store.get();
+  // The log says what was put back, so nothing changes behind the user's back.
+  const line = putBackLine(before, after);
+  if (line) log.add(line);
+  else if (simulate(after.config, after.flight).failure) log.add('Nothing was changed: it will not run here as it is.', 'warn');
+  // The notice is gone, and Fire is the next thing to press.
+  fireBtn.disabled = false;
+  fireBtn.focus({ preventScroll: true });
+});
 
 // The Display menu closes when you click away from it.
 const displayMenu = $<HTMLDetailsElement>('display-menu');

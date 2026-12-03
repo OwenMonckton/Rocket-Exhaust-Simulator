@@ -89,7 +89,7 @@ describe('the flare an engine is drawn with on another world', () => {
     expect(burnInAir(merlin, simulate(merlin, titan), titan)!.strength).toBe(0);
     // Its make-up was found, or there would be no line at all. Even leaned out as far as its
     // table goes, 3.4 to 1, it has no oxygen to spare.
-    expect(burnNote(merlin, simulate(merlin, titan), titan)).toBe('Nothing in it burns in Titan\u2019s air.');
+    expect(burnNote(merlin, simulate(merlin, titan), titan)).toBe('Nothing in the exhaust burns in Titan\u2019s air.');
     const leaned = sanitize({ ...merlin, mixtureRatio: 4.5 });
     expect(leaned.mixtureRatio).toBe(3.4);
     expect(params(leaned, titan).afterburn).toBe(0);
@@ -105,15 +105,15 @@ describe('the line that says so', () => {
   const titan = on('titan', 0);
   it('names what burns, in whose air', () => {
     const lean = engine('h2', 'lox', 12);
-    expect(burnNote(lean, simulate(lean, titan), titan)).toBe('Its leftover oxygen burns in the methane of Titan’s air.');
+    expect(burnNote(lean, simulate(lean, titan), titan)).toBe('The exhaust’s leftover oxygen burns in the methane of Titan’s air.');
     const fluorine = engine('h2', 'lf2', 30);
-    expect(burnNote(fluorine, simulate(fluorine, titan), titan)).toBe('Its leftover fluorine burns in the methane of Titan’s air, leaving soot.');
-    expect(burnNote(fluorine, simulate(fluorine, on('mars')), on('mars'))).toBe('Its leftover fluorine burns even in the carbon dioxide of Mars’s air.');
+    expect(burnNote(fluorine, simulate(fluorine, titan), titan)).toBe('The exhaust’s leftover fluorine burns in the methane of Titan’s air, leaving soot.');
+    expect(burnNote(fluorine, simulate(fluorine, on('mars')), on('mars'))).toBe('The exhaust’s leftover fluorine burns even in the carbon dioxide of Mars’s air.');
   });
 
   it('says when nothing does, and says nothing on Earth or in a vacuum', () => {
     const rich = engine('h2', 'lox', 4);
-    expect(burnNote(rich, simulate(rich, titan), titan)).toBe('Nothing in it burns in Titan’s air.');
+    expect(burnNote(rich, simulate(rich, titan), titan)).toBe('Nothing in the exhaust burns in Titan’s air.');
     expect(burnNote(rich, simulate(rich, on(undefined)), on(undefined))).toBe('');
     expect(burnNote(rich, simulate(rich, on('titan', 450)), on('titan', 450))).toBe('');
   });

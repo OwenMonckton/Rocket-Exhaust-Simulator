@@ -19,6 +19,50 @@ export function latchesNow(failure: Failure, fire: number): boolean {
   return NEVER_STARTS.includes(failure) ? fire > 0 : fire > LIT_FAILURE_RAMP;
 }
 
+/** How long a setup must stand, ms, before it counts as one the user chose rather than passed through. */
+const SETTLE_MS = 400;
+
+/**
+ * Keeps the setup to go back to after a failure: the last one that would run and that the user
+ * left standing for a moment. A slider dragged past a limit passes through many setups that would
+ * run on its way; none of those is where the user was.
+ */
+export function createRestorePoint(initial: AppState): {
+  /** The store changed to `s`, which would or would not survive firing, at `nowMs`. */
+  changed(s: AppState, survives: boolean, nowMs: number): void;
+  /** Time has passed with nothing changed. */
+  tick(nowMs: number): void;
+  /** Take `s` as the setup to go back to, now. */
+  set(s: AppState): void;
+  get(): AppState;
+} {
+  let good = initial;
+  let pending: { s: AppState; at: number } | null = null;
+  const settle = (nowMs: number) => {
+    if (pending && nowMs - pending.at >= SETTLE_MS) {
+      good = pending.s;
+      pending = null;
+    }
+  };
+  return {
+    changed(s, survives, nowMs) {
+      settle(nowMs);
+      pending = null;
+      if (!survives) return;
+      // A different engine, or the same one somewhere else, was chosen whole: nothing to wait for.
+      const whole = s.config.presetId !== good.config.presetId || s.config.energy !== good.config.energy || s.flight.world !== good.flight.world;
+      if (whole) good = s;
+      else pending = { s, at: nowMs };
+    },
+    tick: settle,
+    set(s) {
+      good = s;
+      pending = null;
+    },
+    get: () => good,
+  };
+}
+
 /**
  * The engine to stand after Relight or Rebuild: the one now set up, if it would run (the user may
  * have done what the failure box said while it was showing), or else the last one that ran on

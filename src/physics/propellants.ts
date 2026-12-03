@@ -445,7 +445,7 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
   krypton: beamPropellant('krypton', 'Krypton',
     'Lighter and far cheaper than xenon. It leaves faster, with less thrust for the power.', 'krypton gas'),
   argon: beamPropellant('argon', 'Argon',
-    'Cheap and plentiful, and much lighter: the fastest exhaust here, the least thrust, and the hardest to ionise.', 'argon gas'),
+    'Cheap and plentiful, and much lighter than xenon: a fast exhaust, little thrust, and hard to ionise.', 'argon gas'),
   iodine: beamPropellant('iodine', 'Iodine',
     'Almost as heavy as xenon and stored as a solid, so it needs no pressure tank. It corrodes what it touches.', 'solid iodine, warmed to a vapour'),
   // What only the plasma thrusters use.

@@ -25,10 +25,10 @@ describe('the plasma thrusters in the panel', () => {
   });
 
   it('explain their failures, and are switched on again after one', () => {
-    expect(failureCopy('onset', 'mpd').title).toBe('Too much current for the flow');
+    expect(failureCopy('onset', 'mpd').title).toBe('Onset: the arc starved');
     expect(failureCopy('onset', 'mpd').text).toMatch(/unharmed/);
     expect(failureCopy('plasmaOverheat', 'vasimr').title).toBe('Overheated');
-    expect(restartLabel('mpd', 'onset')).toBe('Switch on again');
+    expect(restartLabel('mpd', 'onset')).toBe('Make ready again');
     const r = simulate(thruster('mpd', { voltage: 600, exitDia: 1 }), space);
     expect(limitNote(r)).toMatch(/current/);
   });
@@ -63,7 +63,7 @@ describe('the plasma thrusters’ controls', () => {
 
   it('name the voltage for what it is on each', () => {
     expect(voltageCopy('ion').label).toBe('Voltage');
-    expect(voltageCopy('mpd').label).toBe('Voltage');
+    expect(voltageCopy('mpd').label).toBe('Arc voltage');
     expect(voltageCopy('mpd').tip).toMatch(/arc/);
     expect(voltageCopy('vasimr').label).toBe('Ion energy');
     expect(voltageStep('mpd')).toBe(1);

@@ -152,8 +152,8 @@ export function burnNote(cfg: EngineConfig, r: SimResult, flight: FlightState): 
   }
   if (exhaust.length === 0) return '';
   const whose = `${world.name}\u2019s air`;
-  if (!(burn.strength > 0)) return `Nothing in it burns in ${whose}.`;
+  if (!(burn.strength > 0)) return `Nothing in the exhaust burns in ${whose}.`;
   const methane = world.air.some((a) => a.name === 'CH4');
-  if (methane) return `Its ${leftover(exhaust)} burns in the methane of ${whose}${burn.sooty ? ', leaving soot' : ''}.`;
-  return `Its ${leftover(exhaust)} burns even in the carbon dioxide of ${whose}.`;
+  if (methane) return `The exhaust\u2019s ${leftover(exhaust)} burns in the methane of ${whose}${burn.sooty ? ', leaving soot' : ''}.`;
+  return `The exhaust\u2019s ${leftover(exhaust)} burns even in the carbon dioxide of ${whose}.`;
 }
