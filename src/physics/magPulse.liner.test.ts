@@ -18,8 +18,8 @@ const IN_J = 0.5 * 0.365 * 4000 ** 2;
 const atGain = (gain: number, currentMA = 20) => sanitize({ ...fdr.config, pulseYieldKt: (gain * IN_J) / KT_J, coilCurrentMA: currentMA });
 
 describe('the lithium hoops', () => {
-  it('are the magnetic pulse engine’s third pellet', () => {
-    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner']);
+  it('are one of the magnetic pulse engine’s pellets', () => {
+    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner', 'pellet-zpinch']);
   });
   it('take the energy of 4 km/s to crush: 2.92 MJ for the study’s 0.365 kg', () => {
     expect(igniterEnergy('pellet-liner', 0.365)).toBeCloseTo(2.92e6, -3);
@@ -57,7 +57,7 @@ describe('the lithium hoops', () => {
 
 describe('the Fusion Driven Rocket example', () => {
   it('is the study’s expected case: gain 40, 0.365 kg, 300 kW of panels, a coil 1 m in radius', () => {
-    expect(PRESETS).toHaveLength(26);
+    expect(PRESETS).toHaveLength(27);
     expect(fdr.config).toMatchObject({ energy: 'magpulse', propellant: 'pellet-liner', pulseMassKg: 0.365, pulseRate: 0.103, exitDia: 2, coilCurrentMA: 5 });
     expect((fdr.config.pulseYieldKt * KT_J) / 1e6).toBeCloseTo(117, 6);
     expect(fdr.published.ispVac).toBe(2435);

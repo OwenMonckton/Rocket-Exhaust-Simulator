@@ -3120,3 +3120,32 @@ energies under 1 GJ now read in megajoules.
 
 **Not done:** the picture is the magnetic pulse engine's own, a pellet fired down a tube into the
 hoops of coil. It does not show lithium hoops closing on a plasma.
+
+### Number 6 built: the Z-pinch fusion engine (7 December 2026)
+
+Owen chose it next. It is a fourth pellet for the magnetic pulse engine, **Z-pinch fuel
+(deuterium, tritium, lithium)**, and a fifth magnetic pulse example, **Z-pinch fusion engine**,
+which makes twenty-seven. Source: Miernik, Statham, Adams, Polsgrove and others, NASA Marshall,
+"Z-Pinch Magneto-Inertial Fusion Propulsion Engine Design Concept" (2011), read directly
+(NTRS 20120016553). Tests are in `src/physics/magPulse.zpinch.test.ts`.
+
+**From the paper:** each pulse is 0.02 kg of plasma with 1 GJ of energy, pushes the ship by
+3,812 N s, ten a second: 38 kN at 19,436 s. 100 mg of that is deuterium and tritium. A gain of
+3: 333 MJ to pinch each pulse, 416 MJ in the capacitors, recharged from the nozzle's coils. The
+nozzle is eight coils on a parabola.
+
+**It is no check of the model.** The share of a pulse's energy in the jet, 0.3633, is fitted to
+the paper's own push, as Mini-Mag Orion's is.
+
+**Assumed, with no source:** the nozzle is 10 m across and its coils carry 4 MA (field at 63%).
+The igniter gauge for this pellet is the 416 MJ against the energy the jet leaves behind
+(637 MJ, so 65%): that the coils can give all of that back is an assumption, and under about
+0.65 GJ a pulse it will not light.
+
+The card's "afterburning" mode is the mass slider: more lithium thrown with each pulse gives
+more thrust and less efficiency, as the paper's own trade does. The model keeps the energy the
+same as the mass changes, which the paper does not say.
+
+**Not done:** the picture is the magnetic pulse engine's own. A slow chemistry speed test
+(`pair.test.ts`, 671 ms against 600 ms) failed once in the full run and passed alone: the
+machine was busy.

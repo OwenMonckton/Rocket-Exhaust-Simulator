@@ -15,7 +15,7 @@ describe('the Orion examples', () => {
   it('are listed with the nuclear engines', () => {
     const nuclear = pickerGroups().find((g) => g.title === 'Nuclear')!.presets.map((p) => p.id);
     expect(nuclear.slice(2, 4)).toEqual(['orion-10m', 'orion-20m']);
-    expect(PRESETS).toHaveLength(26);
+    expect(PRESETS).toHaveLength(27);
   });
 
   it('give the study’s thrust', () => {

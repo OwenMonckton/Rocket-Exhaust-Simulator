@@ -3306,3 +3306,36 @@ exports[`example engine shapes > shape of xrs-2200 1`] = `
   "throatX": 0.4604431066,
 }
 `;
+
+exports[`example engine shapes > shape of z-pinch 1`] = `
+{
+  "exitX": 10.7,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 5.4,
+  "length": 10.7,
+  "maxRadius": 5,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      1.6,
+    ],
+    [
+      3.5,
+      1.6,
+    ],
+    [
+      4.9,
+      2.6,
+    ],
+    [
+      10.7,
+      5,
+    ],
+  ],
+  "throatX": 10.7,
+}
+`;

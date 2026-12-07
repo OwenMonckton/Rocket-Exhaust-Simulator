@@ -909,3 +909,38 @@ exports[`example engines > figures for xrs-2200 1`] = `
   },
 }
 `;
+
+exports[`example engines > figures for z-pinch 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.01766657858,
+    "instability": 0.6533689336,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 19436.22972,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6303079797,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.01766657858,
+    "instability": 0.6533689336,
+    "isp": 19436.22972,
+    "ispSeaLevel": 0,
+    "ispVacuum": 19436.22972,
+    "massFlow": 0.2,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6303079797,
+    "tc": 0,
+    "thrust": 38120.86043,
+  },
+}
+`;

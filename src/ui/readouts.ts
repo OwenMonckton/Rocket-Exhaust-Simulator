@@ -136,7 +136,7 @@ export function magPulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMass
     tempSub: '',
     igniter: `${fmtBig(m.igniterJ, 'J')} a pulse, ${fmtBig(m.igniterW, 'W')} on average`,
     flowSub: m.periodS >= 1 ? `one ${mass} pulse every ${three(m.periodS)} s` : `${three(1 / m.periodS)} pellets of ${mass} a second`,
-    exhaust: cfg.propellant === 'pellet-liner' ? 'Plasma of lithium' : cfg.propellant === 'pellet-fusion' ? 'Plasma of helium and hydrogen' : 'Plasma of plastic and curium',
+    exhaust: cfg.propellant === 'pellet-liner' ? 'Plasma of lithium' : cfg.propellant === 'pellet-zpinch' ? 'Plasma of lithium and helium' : cfg.propellant === 'pellet-fusion' ? 'Plasma of helium and hydrogen' : 'Plasma of plastic and curium',
     colour: 'Colour: plasma glowing a pale blue-white.',
   };
 }

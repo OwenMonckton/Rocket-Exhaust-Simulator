@@ -480,6 +480,12 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     energy: 'magpulse',
     oxidiser: 'magnet coils to crush them',
   },
+  'pellet-zpinch': {
+    ...beamPropellant('pellet-zpinch', 'Z-pinch fuel (deuterium, tritium, lithium)',
+      'A tenth of a gram of deuterium and tritium inside a sheath of lithium. A huge current run through it squeezes it with its own magnetic field until it fuses. The lithium soaks up neutrons and is most of the jet: throw more of it for more thrust and less efficiency. NASA Marshall’s Z-pinch engine’s.', 'deuterium and tritium in a lithium sheath'),
+    energy: 'magpulse',
+    oxidiser: 'a huge current to pinch it',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

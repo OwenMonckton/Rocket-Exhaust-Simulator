@@ -26,7 +26,7 @@ describe('what kind of engine it is', () => {
     expect(isBodiless('magpulse')).toBe(true);
     expect(isPulse('magpulse')).toBe(false);
     expect(isMagPulse('pulse')).toBe(false);
-    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner']);
+    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner', 'pellet-zpinch']);
   });
 
   it('starts as Mini-Mag Orion', () => {
@@ -145,7 +145,7 @@ describe('every setting at its ends', () => {
   const keys = ['pulseYieldKt', 'pulseMassKg', 'pulseRate', 'exitDia', 'coilCurrentMA'] as const;
   it('gives finite figures on every world, for every pellet', () => {
     for (const world of ['earth', 'venus', 'mars', 'titan'] as WorldId[]) {
-      for (const propellant of ['pellet-fission', 'pellet-fusion', 'pellet-liner'] as const) {
+      for (const propellant of ['pellet-fission', 'pellet-fusion', 'pellet-liner', 'pellet-zpinch'] as const) {
         for (const key of keys) {
           for (const end of ['min', 'max'] as const) {
             for (const altitudeKm of [0, 1000]) {

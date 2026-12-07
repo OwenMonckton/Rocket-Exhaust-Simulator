@@ -313,6 +313,17 @@ const SPECS: Spec[] = [
     magPulse: { energyGJ: 0.117, massKg: 0.365, rate: 0.103, nozzleDiaM: 2, currentMA: 5 },
     published: { thrustKN: 0.894, atVacuum: true, ispVac: 2435 },
   },
+  // The Z-pinch engine: Miernik and others, NASA Marshall, 2011 (NTRS 20120016553): 0.02 kg of
+  // plasma with 1 GJ a pulse, 3,812 N s of push each, 10 Hz: 38 kN and 19,436 s. The share of
+  // energy in the jet is fitted to that push. The 10 m nozzle and 4 MA are assumptions.
+  {
+    id: 'z-pinch',
+    name: 'Z-pinch fusion engine',
+    blurb: 'NASA Marshall’s 2011 design for a Mars ship: ten times a second, a huge current pinches a speck of deuterium and tritium inside a sheath of lithium until it fuses, and a magnetic nozzle of eight coils throws the 20 g of plasma out. The share of each pulse’s 1 GJ that reaches the jet is fitted to the paper’s own thrust, so this is no check of the model. The paper gives no nozzle size or coil current: the 10 m and 4 MA are assumptions.',
+    ...BEAM_SPEC, propellant: 'pellet-zpinch',
+    magPulse: { energyGJ: 1, massKg: 0.02, rate: 10, nozzleDiaM: 10, currentMA: 4 },
+    published: { thrustKN: 38.12, atVacuum: true, ispVac: 19436 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
