@@ -3288,10 +3288,11 @@ once scaled: the 20 m is the 10 m's blast at twice the size.
 | Cells not a number | 0 | 0 | |
 | Largest step against the gas (1 is the limit) | 0.618 | 0.618 | |
 
-The early arrival comes from how a blast is started, not from the solver: the slug begins as a
-ball 0.08 of the standoff across whose front edge moves at 4/3 of the debris speed
-(`SLUG_TOP_SPEED` in `src/render/blastInputs.ts`), so its first gas lands at about 0.65 of the
-formula's time. Half the push has landed 7% early. Left as measured.
+The early arrival most likely comes from how a blast is started, not from the solver; no tool
+separates the two. The slug begins as a ball 0.08 of the standoff across whose front edge moves
+at 4/3 of the debris speed (`SLUG_TOP_SPEED` in `src/render/blastInputs.ts`), which by itself
+would land the first gas at about 0.69 of the formula's time, against the 0.65 measured. Half
+the push has landed 7% early. Left as measured.
 
 The push is 9% under the formula's, where the plan expected it over. Why was not looked into.
 A likely cause, not checked: the formula stops dead every bit of debris that strikes the plate,
@@ -3339,14 +3340,17 @@ it; the real engine has a ship there.
 
 **What a frame affords** (`blastCost`, milliseconds a frame, repeated; the readings wander
 because the page was in a hidden pane): 16 steps 0.6; 32 steps 0.04 to 1.9; 64 steps 1.2 to
-4.2; 128 steps 2.9 to 3.5; 256 steps 10.3.
+4.2; 128 steps 2.9 to 3.5; 256 steps 10.3. The readings are too noisy to rank 32 against 64,
+but the choice below does not lean on that: even 256 steps came in under 12 ms.
 
 **Every pulse slider at both ends, on every world, at the surface and at the top of the air**
 (`blastEnds`, 128 cases, 146 s): no cell that is not a number anywhere. All 64 cases at the top
 of the air arrive in 64 to 1,088 steps. 15 cases never arrive within 30,000 steps, all with the
 150 m standoff at a surface: Earth at 0.01 kt (4), Titan at 0.01 kt (4), and Venus (7 of its 8;
-the one that arrives is 20 kt, 2,000 kg, 40 m plate, in 4,480 steps). In those the blast has
-faded to a sound wave before it reaches the plate. A further 13 need more than 1,920 steps
+the one that arrives is 20 kt, 2,000 kg, 40 m plate, in 4,480 steps). "Never arrives" means
+the running total of pressure at the centre of the face never rose 10% above the still air's
+share; a blast that has faded to a weak wave fails that as surely as one that never gets there,
+and the tool does not say which. A further 13 need more than 1,920 steps
 (a quarter second at 128 a frame): Earth at 20 kt and 150 m (4,224 to 10,560), Mars at 150 m
 with a 20 kg charge (4,096 to 4,608), Titan at 20 kt and 150 m (5,120 to 20,096). These are the
 cases that fall back to the drawn picture.
@@ -3361,7 +3365,7 @@ program and its tools went in.
 |---|---|---|
 | `MAX_BLAST_STEPS` | 128 | 128 steps cost about 3.5 ms a frame, under the 12 ms allowed; 128 is the plan's ceiling. |
 | `SIM_ARRIVAL_S` | 0.25 | Both stock engines in a vacuum need 708 steps for one arrival (2,123 for three); a quarter second at 128 a frame is 1,920. |
-| `RUN_ARRIVALS` | 3 | 98% of the final push is reached by 2.5 arrivals in a vacuum (98.8%; 95.8% at 2). Kept at 3 because the figure is only shown when the reading at 0.8 of the run is within 2% of the one at its end: at 2.5 those are 95.8% and 98.8%, 3% apart, and every blast would be thrown away; at 3 they are about 98.2% and 99.6%. |
+| `RUN_ARRIVALS` | 3 | In a vacuum, 98% of the final push is reached by 2.5 arrivals (98.8%; 95.8% at 2). Kept at 3 because the figure is only to be shown when the reading at the end of the run is no more than 2% above the one at 0.8 of it: at 2.5 those are 98.8% and 95.8%, 3% apart, and every blast would be thrown away; at 3 they are 99.6% and about 98.2%. **In thick air the 98% rule is not met at any length watched**: the push never settles. At 3 arrivals the 0.15 kt charge at sea level reads 94.2% of its push at six, the 1 kt charge 99.4%. The end reading is below the earlier one there (94.2% against about 96.5%), so the check passes and a figure is shown; in thick air that figure carries a wobble of about 6%. "Final" in air means "at six arrivals", which is as far as was watched. |
 
 At sea level the stock engines need a little more than 128 steps a frame to keep up with the
 clock: 131 for the 10 m and 145 for the 20 m. Their gas runs a few percent behind, and the 20 m's
