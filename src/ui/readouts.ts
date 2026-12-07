@@ -1,5 +1,5 @@
 import { createSpeaker, spokenLine } from './spoken';
-import { BEAM_PROPELLANTS, isBeamPropellant } from '../physics/electric';
+import { BEAM_PROPELLANTS, FRAGMENT_ESCAPE_SHARE, isBeamPropellant } from '../physics/electric';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } from '../physics/types';
@@ -40,7 +40,7 @@ export interface ReadoutInfo {
 export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
   // A beam thruster has one limit: the current through its grids, or the heat of its channel.
   if (energy === 'ion') return ['structural'];
-  if (energy === 'hall' || energy === 'vasimr') return ['heating'];
+  if (energy === 'hall' || energy === 'vasimr' || energy === 'fragment') return ['heating'];
   // A pulse engine's three are its plate's stress, its plate's heating and its absorbers' travel.
   // A magnetic pulse engine's are its field, its nozzle's heat and its igniter.
   if (energy === 'pulse' || energy === 'magpulse') return ['structural', 'heating', 'instability'];
@@ -68,15 +68,17 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
   return {
     run: fire <= 0 ? (r.failure === 'noVacuum' ? 'Will not light in air' : 'Forecast: the thruster is off') : fire < 1 ? 'Running up' : 'Running',
     power: e ? `${fmtWatts(e.power)} / ${fmtIntoThrust(e.thrustEfficiency)}` : '',
-    volts: !e ? '' : energy === 'vasimr'
+    volts: !e ? '' : energy === 'fragment'
+      ? `${(FRAGMENT_ESCAPE_SHARE * 100).toFixed(1)}% get out, at ${((r.exitVelocity / 299792458) * 100).toFixed(1)}% of the speed of light`
+      : energy === 'vasimr'
       ? `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} eV for each ion`
       : `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} V / ${fmtAmps(e.beamCurrent ?? 0)}`,
-    temp: `${(r.exitVelocity / 1000).toFixed(1)} km/s`,
+    temp: energy === 'fragment' ? `${Math.round(r.exitVelocity / 1000).toLocaleString('en-US')} km/s` : `${(r.exitVelocity / 1000).toFixed(1)} km/s`,
     tempLabel: 'Exhaust speed',
     tempSub: '',
     flowSub: '',
-    exhaust: energy === 'mpd' || energy === 'vasimr' ? `${name} plasma` : `${name} ions`,
-    colour: `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
+    exhaust: energy === 'fragment' ? 'Fission fragments' : energy === 'mpd' || energy === 'vasimr' ? `${name} plasma` : `${name} ions`,
+    colour: energy === 'fragment' ? 'Colour: the fragments are too thin to see. The glow is the white-hot dust.' : `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
   };
 }
 
@@ -144,6 +146,7 @@ export function magPulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMass
 /** The name and tip of the row that reads out a beam thruster's voltage: an arc's and a VASIMR's are not a grid's. */
 export function voltsRowCopy(energy: EnergyId): { label: string; tip: string } {
   if (energy === 'mpd') return { label: 'Arc voltage / current', tip: 'The voltage across the arc, and the current it drives through the propellant.' };
+  if (energy === 'fragment') return { label: 'Fragments escaping', tip: 'The share of the reactor’s power that leaves in the fragments that get out of the back, and how fast they go. The rest of the fragments hit the dust or the walls and end up as heat.' };
   if (energy === 'vasimr') return { label: 'Ion energy', tip: 'The energy the radio waves give each ion on its way out, in electron-volts.' };
   return { label: 'Voltage / beam current', tip: 'The voltage that throws the charged atoms out, and the current they carry away as a beam.' };
 }
@@ -236,6 +239,7 @@ export function fmtIntoThrust(share: number): string {
 
 function fmtWatts(w: number): string {
   if (w < 1000) return `${w.toFixed(0)} W`;
+  if (w >= 1e8) return `${Math.round(w / 1e6).toLocaleString('en-US')} MW`;
   if (w >= 1e6) return `${(w / 1e6).toFixed(2)} MW`;
   // The same figures the power slider shows: whole kilowatts from a hundred up.
   if (w >= 1e5) return `${Math.round(w / 1000)} kW`;

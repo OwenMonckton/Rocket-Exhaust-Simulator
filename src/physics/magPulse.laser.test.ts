@@ -37,7 +37,7 @@ describe('the laser-lit capsule', () => {
 
 describe('the VISTA example', () => {
   it('carries the report’s figures', () => {
-    expect(PRESETS).toHaveLength(28);
+    expect(PRESETS).toHaveLength(29);
     expect(vista.config).toMatchObject({ energy: 'magpulse', propellant: 'pellet-laser', pulseMassKg: 0.05, pulseRate: 30, exitDia: 26, coilCurrentMA: 16.8 });
     expect((vista.config.pulseYieldKt * KT_J) / 1e9).toBeCloseTo(7.5, 9);
   });

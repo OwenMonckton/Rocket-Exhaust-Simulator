@@ -7,14 +7,16 @@ import { css, drawScaleBar } from './drawUtil';
 import { engineProfile, type View } from './geometry';
 
 /** How far each side of straight back a thruster's beam spreads, degrees: grids aim it, a Hall channel does not. */
-const HALF_ANGLE: Record<BeamType, number> = { ion: 12, hall: 35, mpd: 40, vasimr: 24 };
+const HALF_ANGLE: Record<BeamType, number> = { ion: 12, hall: 35, mpd: 40, vasimr: 24, fragment: 8 };
 /** How far the beam is drawn, in thruster diameters, before it has faded from sight. */
 const BEAM_DIAMETERS = 12;
 /** Power per square metre of the thruster's face at which the beam is as bright as it is drawn. */
 const BRIGHT_W_PER_M2 = 1e5;
 
 /** A thruster's body as a share of its diameter, as the layout has it (geometry.ts). */
-export const BEAM_BODY_LENGTH: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, vasimr: 1.6 };
+export const BEAM_BODY_LENGTH: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, vasimr: 1.6, fragment: 0.5 };
+/** The bore the fragments leave a fission fragment rocket by, as a share of its radius: 2 m of the study's 5.7. */
+export const FRAGMENT_BORE = 0.35;
 /** A Hall thruster's channel runs from this share of its radius out to its edge. */
 export const HALL_CHANNEL_INNER = 0.6;
 
@@ -84,7 +86,7 @@ export function drawBeamThruster(
     const theta = (halfAngleDeg * Math.PI) / 180;
     // A Hall thruster's beam leaves a ring near its rim; the grids' beam leaves the whole face.
     // A VASIMR's plasma is a narrow column held well inside its magnets.
-    const start = r * (type === 'hall' ? 0.95 : type === 'vasimr' ? 0.4 : 0.92);
+    const start = r * (type === 'hall' ? 0.95 : type === 'vasimr' ? 0.4 : type === 'fragment' ? FRAGMENT_BORE : 0.92);
     const spread = Math.tan(theta) * reach;
     // Where the beam's two edges would meet if they ran back through the thruster.
     const apexX = x1 - start / Math.tan(theta);
@@ -183,6 +185,42 @@ export function drawBeamThruster(
       ctx.fillStyle = css([1, 0.85, 0.6], 0.8 * alpha);
       ctx.fillRect(x0 + back + 0.5 * (len - back), cy - rod, 0.1 * (len - back), 2 * rod);
     }
+  } else if (type === 'fragment') {
+    // A squat drum of moderator round a bore. The dust cloud hangs in the bore, glowing white-hot
+    // when the reactor runs, and a magnet coil at each end of the bore steers the fragments out.
+    const bore = FRAGMENT_BORE * r;
+    const back = 0.14 * len;
+    ctx.fillStyle = METAL;
+    ctx.fillRect(x0, cy - r, len, 2 * r);
+    ctx.strokeRect(x0, cy - r, len, 2 * r);
+    ctx.fillStyle = '#10151a';
+    ctx.fillRect(x0 + back, cy - bore, len - back, 2 * bore);
+    // The dust: a dim grey haze cold, white-hot lit.
+    const cx = x0 + back + 0.45 * (len - back);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0 + back, cy - bore, len - back, 2 * bore);
+    ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.scale((0.5 * (len - back)) / bore, 1);
+    const cloud = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.92 * bore);
+    cloud.addColorStop(0, alpha > 0 ? css([1, 0.97, 0.88], 0.95 * alpha) : 'rgba(150,160,170,0.35)');
+    cloud.addColorStop(0.6, alpha > 0 ? css(colour, 0.6 * alpha) : 'rgba(150,160,170,0.2)');
+    cloud.addColorStop(1, css(colour, 0));
+    ctx.fillStyle = cloud;
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.92 * bore, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.restore();
+    // The coils, cut through above and below the bore.
+    const coil = Math.min(0.3 * r, 0.22 * len);
+    ctx.fillStyle = '#a0683a';
+    for (const cxl of [x0 + back, x1 - coil]) {
+      for (const top of [cy - bore - coil, cy + bore]) {
+        ctx.fillRect(cxl, top, coil, coil);
+        ctx.strokeRect(cxl, top, coil, coil);
+      }
+    }
   } else if (type === 'vasimr') {
     // A ceramic tube down the middle, through a row of magnet coils. The first aerial turns the
     // gas to plasma, the second heats it, and the magnets' field opens out at the end as a nozzle.
@@ -246,7 +284,7 @@ export function drawBeamThruster(
   // --- The neutraliser: a small cathode beside the thruster that feeds electrons into the beam,
   // so the spacecraft does not charge up.
   // The plasma thrusters need none: what they throw out is already neutral.
-  if (type === 'mpd' || type === 'vasimr') {
+  if (type === 'mpd' || type === 'vasimr' || type === 'fragment') {
     drawScaleBar(ctx, view.ppm, heightPx);
     return;
   }

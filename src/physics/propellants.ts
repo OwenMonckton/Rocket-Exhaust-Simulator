@@ -492,6 +492,12 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     energy: 'magpulse',
     oxidiser: 'a laser to light it',
   },
+  // What a fission fragment rocket runs on, and throws out: its fuel is its propellant.
+  'fission-dust': {
+    ...beamPropellant('fission-dust', 'Uranium dust',
+      'Grains of uranium dioxide less than a thousandth of a millimetre across, held in a cloud by electric charge. Each is small enough that the two halves of a split atom fly out of it, and can glow white-hot without melting, which is how the reactor sheds its heat. The split atoms are the exhaust: about eight milligrams a second.', 'a cloud of uranium dioxide dust'),
+    oxidiser: 'its own fission to throw it out',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

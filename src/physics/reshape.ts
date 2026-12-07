@@ -108,6 +108,8 @@ const BEAM_STARTER: Partial<Record<EnergyId, Pick<EngineConfig, 'powerKW' | 'vol
   // Princeton's benchmark thruster at 20,000 A, and the VX-200.
   mpd: { powerKW: 3000, voltage: 150, exitDia: 0.19 },
   vasimr: { powerKW: 200, voltage: 550, exitDia: 0.4 },
+  // The engine of NASA's 2012 study. It has no voltage; the figure is never used.
+  fragment: { powerKW: 1000000, voltage: 1100, exitDia: 5.7 },
 };
 
 /** What each heated-gas electric source starts at: its power, kW. */

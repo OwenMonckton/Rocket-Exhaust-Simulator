@@ -105,6 +105,41 @@ exports[`example engines > figures for f-1 1`] = `
 }
 `;
 
+exports[`example engines > figures for ffre 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.800961197,
+    "instability": 0,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 527193.2821,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.800961197,
+    "instability": 0,
+    "isp": 527193.2821,
+    "ispSeaLevel": 0,
+    "ispVacuum": 527193.2821,
+    "massFlow": 0.000008305616767,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 42.94003868,
+  },
+}
+`;
+
 exports[`example engines > figures for fusion-driven-rocket 1`] = `
 {
   "seaLevel": {

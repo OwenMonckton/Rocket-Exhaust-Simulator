@@ -141,6 +141,8 @@ const BEAM: Partial<Record<EnergyId, Partial<Record<keyof typeof RANGES, Range>>
   // a VASIMR's "voltage" is the energy its heating gives each ion, in volts.
   mpd: { exitDia: BEAM_DIA, voltage: { min: 20, max: 600, fallback: 150 }, powerKW: { min: 10, max: 20000, fallback: 3000 } },
   vasimr: { exitDia: BEAM_DIA, voltage: { min: 50, max: 3000, fallback: 550 }, powerKW: { min: 10, max: 2000, fallback: 200 } },
+  // A fission fragment rocket is a reactor metres across, and its power is the reactor's own.
+  fragment: { exitDia: { min: 1, max: 20, fallback: 5.7 }, powerKW: { min: 10000, max: 3000000, fallback: 1000000 } },
 };
 
 /** The span of every setting for an engine built round `energy`. */

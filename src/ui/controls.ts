@@ -123,7 +123,7 @@ export const mixtureShown = (s: AppState) => !isElectric(s.config.energy);
 /** True for an engine that can be regeneratively cooled to some purpose: one with an arc. */
 export const coolingShown = (s: AppState) => ENERGY_SOURCES[s.config.energy].regenRecovers !== undefined;
 /** True for a beam thruster, which throws its atoms out with a voltage. */
-export const voltageShown = (s: AppState) => isBeam(s.config.energy);
+export const voltageShown = (s: AppState) => isBeam(s.config.energy) && s.config.energy !== 'fragment';
 
 /** The controls a beam thruster has no use for: it has no chamber, throat or nozzle, and one size, its diameter. */
 const BEAM_HIDES = new Set(['exhaust', 'scale', 'chambers', 'chamberDia', 'chamberLen', 'throatDia', 'extFixedDia', 'nozzleLenPct', 'coneAngleDeg', 'innerExitDia', 'plugShare', 'chamberPressureBar', 'mixtureRatio']);
@@ -207,6 +207,7 @@ export function formatAltitude(km: number, flight: Pick<FlightState, 'world'> = 
 /** Electrical power, in watts below a kilowatt. */
 export function formatPower(kW: number): string {
   if (kW < 1) return `${Math.round(kW * 1000)} W`;
+  if (kW >= 100000) return `${Math.round(kW / 1000).toLocaleString('en-US')} MW`;
   if (kW >= 1000) return `${(kW / 1000).toFixed(2)} MW`;
   if (kW >= 100) return `${Math.round(kW)} kW`;
   return kW < 10 ? `${kW.toFixed(2)} kW` : `${kW.toFixed(1)} kW`;
@@ -222,6 +223,7 @@ export function voltageCopy(energy: EnergyId): { label: string; tip: string } {
 export function powerTip(energy: EnergyId): string {
   if (energy === 'mpd') return TIPS.powerMpd;
   if (energy === 'vasimr') return TIPS.powerVasimr;
+  if (energy === 'fragment') return TIPS.powerFragment;
   return isBeam(energy) ? TIPS.powerBeam : TIPS.powerKW;
 }
 
@@ -229,12 +231,15 @@ export function powerTip(energy: EnergyId): string {
 export function throttleTip(energy: EnergyId): string {
   if (isPulse(energy)) return TIPS.throttlePulse;
   if (isMagPulse(energy)) return TIPS.throttleMagPulse;
+  if (energy === 'fragment') return TIPS.throttleFragment;
   return isBeam(energy) ? TIPS.throttleBeam : TIPS.throttle;
 }
 
 /** The family an energy source is listed under, as the engine picker groups its examples. */
 export function energyGroup(id: EnergyId): string {
   if (id === 'combustion' || id === 'solid') return 'Chemical';
+  // A fission fragment rocket is laid out like a beam thruster, but its power is a reactor's.
+  if (id === 'fragment') return 'Nuclear';
   return isElectric(id) ? 'Electric' : 'Nuclear';
 }
 
@@ -335,6 +340,8 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
         ? { label: 'Plate diameter', tip: TIPS.plateDia }
         : key === 'exitDia' && isMagPulse(s.config.energy)
         ? { label: 'Nozzle diameter', tip: TIPS.nozzleDia }
+        : key === 'exitDia' && s.config.energy === 'fragment'
+        ? { label: 'Reactor diameter', tip: TIPS.fragmentDia }
         : key === 'exitDia' && isBeam(s.config.energy)
         ? { label: 'Thruster diameter', tip: TIPS.beamDia }
         : s.config.exhaust === 'aerospike' ? AEROSPIKE_DIMS[key] : { label, tip: TIPS[key] },

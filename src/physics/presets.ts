@@ -336,6 +336,15 @@ const SPECS: Spec[] = [
     magPulse: { energyGJ: 7.5, massKg: 0.05, rate: 30, nozzleDiaM: 26, currentMA: 16.8 },
     published: { thrustKN: 231, atVacuum: true, ispVac: 15710 },
   },
+  // Fission fragment rocket: Werka, NASA NIAC Phase I final report, 2012 (NTRS 20160010095).
+  // 1,000 MW of fission, 43 N, 527,000 s, 0.008 g/s, 111 MW in the jet; 5.7 m across.
+  {
+    id: 'ffre',
+    name: 'Fission fragment rocket',
+    blurb: 'NASA’s 2012 study of a reactor that throws out the split atoms themselves, at 1.7% of the speed of light. A thousand megawatts of fission give 43 newtons, about the weight of a bag of shopping, for eight milligrams of uranium a second. Never built.',
+    ...BEAM_SPEC, propellant: 'fission-dust', powerKW: 1000000, beam: { type: 'fragment', voltage: 1100, diameterM: 5.7 },
+    published: { thrustKN: 0.043, atVacuum: true, ispVac: 527000 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;

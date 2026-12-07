@@ -18,7 +18,8 @@ const kilowatts = (w: number) =>
   : w < 10000 ? `${(w / 1000).toFixed(2)} kW`
   : w < 1e5 ? `${(w / 1000).toFixed(1)} kW`
   : w < 1e6 ? `${Math.round(w / 1000)} kW`
-  : `${(w / 1e6).toFixed(2)} MW`;
+  : w < 1e8 ? `${(w / 1e6).toFixed(2)} MW`
+  : `${Math.round(w / 1e6).toLocaleString('en-US')} MW`;
 
 /**
  * What the part picked as `id` is doing to this engine now, in a few words from the physics:
@@ -33,6 +34,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
     case 'energy':
       if (r.magPulse) return `${formatPulseEnergy(s.config.pulseYieldKt)}, ${formatPulseRate(1 / r.magPulse.periodS)}`;
       if (r.pulse) return `${formatYield(s.config.pulseYieldKt)} every ${r.pulse.periodS.toFixed(2)} s`;
+      if (s.config.energy === 'fragment') return `${kilowatts(r.electric!.power)} of fission`;
       if (s.config.energy === 'vasimr') return `${kilowatts(r.electric!.power)}, ${Math.round(s.config.voltage).toLocaleString('en-US')} eV for each ion`;
       if (kind === 'beam') return `${kilowatts(r.electric!.power)} at ${Math.round(s.config.voltage).toLocaleString('en-US')} V`;
       if (kind === 'thermal') return `${kilowatts(r.electric!.power)} heating the gas to ${kelvin(r.tc)}`;
@@ -48,6 +50,7 @@ export function partEffect(id: string, s: PartState, r: SimResult): string {
       if (realFigures(r) !== 'all') return '';
       if (r.failure === 'pelletOverdrawn') return 'No such pellet';
       if (r.magPulse) return `Jet leaving at ${Number((r.exitVelocity / 1000).toPrecision(3)).toLocaleString('en-US')} km/s`;
+      if (s.config.energy === 'fragment') return `Fragments leaving at ${Math.round(r.exitVelocity / 1000).toLocaleString('en-US')} km/s`;
       if (r.pulse) return `Debris leaving at ${Math.round(r.exitVelocity / 1000).toLocaleString('en-US')} km/s`;
       return kind === 'beam'
         ? `${s.config.energy === 'mpd' || s.config.energy === 'vasimr' ? 'Plasma' : 'Atoms'} leaving at ${(r.exitVelocity / 1000).toFixed(1)} km/s`

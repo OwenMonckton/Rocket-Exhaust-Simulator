@@ -39,6 +39,8 @@ export function silhouettePath(config: EngineConfig): string {
       const coils = [0.08, 0.42, 0.76].map((t) => box(x + t * len, y - r, 0.16 * len, 0.55 * r) + box(x + t * len, y + 0.45 * r, 0.16 * len, 0.55 * r)).join('');
       return box(x, y - 0.3 * r, len, 0.6 * r) + coils;
     }
+    // A fission fragment rocket: a drum with a bore through it.
+    if (profile.beam === 'fragment') return box(x, y - r, 0.15 * len, 2 * r) + box(x + 0.15 * len, y - r, 0.85 * len, 0.62 * r) + box(x + 0.15 * len, y + 0.38 * r, 0.85 * len, 0.62 * r);
     if (profile.beam === 'ion') return box(x, y - r, len, 2 * r) + box(x + len + 3, y - r, 2, 2 * r) + box(x + len + 8, y - r, 2, 2 * r);
     return box(x, y - r, len * 0.5, 2 * r) + box(x + len * 0.5, y - r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y + 0.88 * r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y - 0.55 * r, len * 0.5, 1.1 * r);
   }
@@ -87,8 +89,8 @@ export function silhouettePath(config: EngineConfig): string {
 const GROUPS: { title: string; holds: (p: Preset) => boolean }[] = [
   { title: 'Liquid-fuelled', holds: (p) => p.config.energy === 'combustion' },
   { title: 'Solid', holds: (p) => p.config.energy === 'solid' },
-  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' || isPulse(p.config.energy) || isMagPulse(p.config.energy) },
-  { title: 'Electric', holds: (p) => isElectric(p.config.energy) },
+  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' || isPulse(p.config.energy) || isMagPulse(p.config.energy) || p.config.energy === 'fragment' },
+  { title: 'Electric', holds: (p) => isElectric(p.config.energy) && p.config.energy !== 'fragment' },
 ];
 
 /** Every example, in its group, in the order the examples are listed within each. */

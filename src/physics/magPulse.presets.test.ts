@@ -50,8 +50,8 @@ describe('the magnetic pulse examples', () => {
 
   it('are listed last among the nuclear engines, making twenty-five in all', () => {
     const nuclear = pickerGroups().find((g) => g.title === 'Nuclear')!.presets.map((p) => p.id);
-    expect(nuclear).toEqual(['nerva', 'nswr', 'orion-10m', 'orion-20m', 'mini-mag-orion', 'daedalus', 'daedalus-2', 'fusion-driven-rocket', 'z-pinch', 'vista']);
-    expect(PRESETS).toHaveLength(28);
+    expect(nuclear).toEqual(['nerva', 'nswr', 'orion-10m', 'orion-20m', 'mini-mag-orion', 'daedalus', 'daedalus-2', 'fusion-driven-rocket', 'z-pinch', 'vista', 'ffre']);
+    expect(PRESETS).toHaveLength(29);
   });
 
   it('carry the designs’ figures', () => {

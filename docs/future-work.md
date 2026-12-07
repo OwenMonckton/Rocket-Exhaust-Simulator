@@ -3183,3 +3183,36 @@ one coil and a cone of ship ahead of it, and no laser beams are drawn.
 for a click", now runs just over its 600 ms limit on Owen's machine when the whole suite runs
 (610 to 671 ms in three runs) and passes alone. It is chemistry, untouched by this work, and
 the deploy's own run allows it 1,800 ms. Left as it is.
+
+### Number 1 built: the fission fragment rocket (7 December 2026)
+
+Added as a new energy source, "Fission fragment reactor", with one fuel, uranium dust, and one
+example, "Fission fragment rocket", listed with the nuclear engines. That makes twenty-nine
+examples. Source: Werka, "Final Report: Concept Assessment of a Fission Fragment Rocket Engine
+(FFRE) Propelled Spacecraft", NASA NIAC Phase I, 2012 (NTRS 20160010095), read directly. Tests
+are in `src/physics/fragment.test.ts` and `src/ui/fragment.test.ts`.
+
+**Published, and used as they are:** 1,000 MW of fission; fragments leaving at 5,170 km/s
+(1.7% of the speed of light); 111 MW of that power leaving in the fragments that get out; 699 MW
+radiated by the dust as heat; an engine 5.7 m across. From those two figures alone the model
+gives 42.9 N, 527,193 s and 8.3 mg/s, against the study's 43 N, 527,000 s and 0.008 g/s. Nothing
+is fitted.
+
+**How it is modelled:** it is built on the beam thrusters' code, because it is laid out like one
+(no chamber, throat or nozzle, one diameter, a power, vacuum only). The exhaust speed is fixed
+at the study's figure whatever the settings: thrust is twice the escaping power over that speed.
+So power changes thrust and nothing changes the efficiency. The study says designs could reach
+3 to 5% of light speed; the simulator has no setting for that.
+
+**Assumed:** the one gauge, dust heat, is the 699 MW the dust must radiate against the most a
+cloud that size can, taken as proportional to the engine's face. The study says its engine is
+limited by the dust's heat but not how near the limit it runs; the gauge is set so that engine
+reads 80%. Past 100% the reactor is said to shut down unharmed.
+
+**Not modelled:** the neutrons and gamma rays (about 190 MW), the radiators, the moderator's
+cooling, or how much dust the cloud holds. The picture is a plain drum with a bore, a dust cloud
+and two coils, drawn with the beam thrusters' code, not a drawing of the study's engine.
+
+**For number 2, the afterburning version:** the same study group's figures give 4,448 N at
+32,000 s from the same 1,000 MW, which is about 700 MW in the jet. A fixed 11% escaping cannot
+give that, so the afterburner needs its own share and an added gas flow.

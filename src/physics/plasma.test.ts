@@ -11,7 +11,7 @@ const thruster = (type: 'mpd' | 'vasimr', patch: Partial<EngineConfig> = {}) => 
 
 describe('the two plasma thrusters as parts', () => {
   it('are beam thrusters, listed after the Hall thruster', () => {
-    expect(ENERGY_IDS.filter(isBeam)).toEqual(['ion', 'hall', 'mpd', 'vasimr']);
+    expect(ENERGY_IDS.filter(isBeam)).toEqual(['ion', 'hall', 'mpd', 'vasimr', 'fragment']);
     for (const t of ['mpd', 'vasimr'] as const) {
       expect(isBeam(t)).toBe(true);
       expect(ENERGY_SOURCES[t].tip).toMatch(/vacuum/);
