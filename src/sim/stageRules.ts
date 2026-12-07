@@ -6,6 +6,15 @@ import type { EngineConfig, EnergyId, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
 
 /**
+ * True where the stage flashes and shakes as the engine lights. Not a beam thruster, which is
+ * switched on, nor a pulsed engine, whose first flash is its first charge or pellet going off in
+ * its own picture: a flash before that would be of nothing.
+ */
+export function lightsWithFlash(energy: EnergyId): boolean {
+  return !isBeam(energy) && !isPulse(energy) && !isMagPulse(energy);
+}
+
+/**
  * True for a beam thruster: there is no hot gas, so the plume layer draws only the sky behind it,
  * and the thruster and its beam are drawn over that.
  */

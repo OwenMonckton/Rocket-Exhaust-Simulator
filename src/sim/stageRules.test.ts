@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
 import { withExhaust } from '../physics/reshape';
-import { gasIdentity } from './stageRules';
+import { gasIdentity, lightsWithFlash } from './stageRules';
 
 describe('when the simulated gas has to start afresh', () => {
   const nerva = getPreset('nerva')!.config;
@@ -22,5 +22,13 @@ describe('when the simulated gas has to start afresh', () => {
 
   it('is the same engine while only its sizes and settings are tuned', () => {
     expect(gasIdentity({ ...nerva, throatDia: nerva.throatDia * 1.1, exitDia: nerva.exitDia * 0.9, chamberPressureBar: nerva.chamberPressureBar * 0.8 })).toBe(gasIdentity(nerva));
+  });
+});
+
+describe('the flash and the shake as an engine lights', () => {
+  it('are for engines that light a flame, not ones that are switched on or set off pulse by pulse', () => {
+    for (const energy of ['combustion', 'solid', 'reactor', 'saltwater', 'resistojet', 'arcjet'] as const) expect(lightsWithFlash(energy), energy).toBe(true);
+    // A pulsed engine's first flash is its first charge or pellet, drawn in its own picture.
+    for (const energy of ['pulse', 'magpulse', 'ion', 'hall', 'mpd', 'vasimr'] as const) expect(lightsWithFlash(energy), energy).toBe(false);
   });
 });

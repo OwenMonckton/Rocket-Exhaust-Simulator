@@ -4,7 +4,7 @@ import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
+import { lightsWithFlash, noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -155,7 +155,7 @@ const record = (info: FrameInfo) => {
   const altitude = store.get().flight.altitudeKm;
   if (info.firing && !seen.firing) {
     log.ignite();
-    // A beam thruster is switched on: nothing is lit, and nothing flashes or shakes.
+    // A beam thruster is switched on: nothing is lit.
     const beam = isBeam(store.get().config.energy);
     log.add(beam ? 'Switched on.' : isPulse(store.get().config.energy) ? 'First charge away.' : isMagPulse(store.get().config.energy) ? 'First pellet away.' : 'Ignition.', 'fire');
     // The trace begins with the run, named for what is running and where.
@@ -165,7 +165,7 @@ const record = (info: FrameInfo) => {
     // The flash and the shake of the stand as it lights.
     stage.classList.remove('ignite');
     void stage.offsetWidth;
-    if (!beam) stage.classList.add('ignite');
+    if (lightsWithFlash(store.get().config.energy)) stage.classList.add('ignite');
     if (muted && !seen.soundAsked) {
       seen.soundAsked = true;
       showToast('Sound is off. Use the Sound button to hear the engine.');
