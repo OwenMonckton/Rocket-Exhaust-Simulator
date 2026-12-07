@@ -3062,3 +3062,28 @@ cage), the hoops. Each coil is now a whole ring seen at a slight angle, its far 
 the plasma and its near side bright in front, standing on rails that follow the bell's curve
 (`hoopHalfWidth` in `src/render/magPulseView.ts`). The layout, the timing and the figures are
 unchanged, and the shapes are still a drawing's: no source gives them.
+
+## Eleven far-future engines to add, one at a time (7 December 2026)
+
+Owen sent eleven part cards from a Kerbal Space Program mod and asked for every one of those
+engines, one by one. The cards are a game's: its names, pictures and figures are not copied here.
+Each engine is to be the real proposal the card is drawn from, with that proposal's published
+figures, as every other example is. The designs and figures named below are from memory and
+**unchecked**; each is to be looked up when its turn comes.
+
+| # | The engine | The real proposal to rest it on | How it might fit |
+|---|---|---|---|
+| 1 | Fission fragment rocket | Chapline's 1988 rotating-fibre design; the dusty plasma fragment rocket (Clark and Sheldon 2005, Werka's NASA study 2012) | New source: the exhaust is the fission fragments themselves, at a few percent of light speed. Tiny thrust. |
+| 2 | Afterburning fission fragment rocket | Werka's 2012 study, which adds hydrogen to the fragment beam | The same engine with a propellant added: more thrust, less efficiency. Build after 1. |
+| 3 | Antimatter-catalysed fission pulse | Penn State's ICAN-II (1990s): antiprotons set off small fission and fusion pellets | Pulsed, with pellets: perhaps a pellet for the pulse engines. |
+| 4 | Antimatter beam torch | Frisbee's beamed-core antimatter rocket (JPL, 2003): antiprotons and hydrogen, the pions steered by a magnetic nozzle | New source. Exhaust near a third of light speed. |
+| 5 | Antimatter-initiated microfusion | Penn State's AIMStar (1990s) | Pulsed fusion lit by antiprotons: perhaps a pellet for the magnetic pulse engine. |
+| 6 | Z-pinch fusion | NASA Marshall's Z-pinch study (Miernik and others, 2013) | Pulsed, with a magnetic nozzle: close to the magnetic pulse engine. Has a mode with added propellant. |
+| 7 | Laser inertial fusion | Livermore's VISTA (Orth, 2003) | Pulsed pellets in a magnetic nozzle, as Daedalus is, lit by lasers. |
+| 8 | Launch tokamak with an aerospike | None known. No published design lifts off on a tokamak | Needs a source found first, or to be left out and said so. |
+| 9 | Mirror cell fusion | The gasdynamic mirror engine (Kammash; Emrich at NASA Marshall) | Steady fusion plasma leaking out one end of a long magnetic bottle. New source. |
+| 10 | Magneto-inertial fusion | Slough's Fusion Driven Rocket (MSNW, NASA study 2012): metal hoops crushed onto a plasma | Pulsed, in a magnetic nozzle: the closest of all to the magnetic pulse engine. |
+| 11 | Spherical tokamak fusion | NASA Glenn's Discovery II (Williams and others, 2001) | Steady fusion with hydrogen added to the exhaust. New source, shared with 9. |
+
+The order is Claude's to choose. Number 10 is first, because it rests most nearly on what is
+already built.
