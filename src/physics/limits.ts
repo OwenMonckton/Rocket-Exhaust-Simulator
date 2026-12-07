@@ -41,7 +41,7 @@ export function failureFor(cfg: EngineConfig, pcBar: number, tc: number, outside
 }
 
 /** The failures that leave the engine whole: it goes out, never starts, or trips off. */
-const HARMLESS: Failure[] = ['flameout', 'inert', 'unsolved', 'underpowered', 'noVacuum', 'gridOverload', 'channelOverheat', 'onset', 'plasmaOverheat', 'backpressure', 'igniterStarved'];
+const HARMLESS: Failure[] = ['flameout', 'inert', 'unsolved', 'underpowered', 'noVacuum', 'gridOverload', 'channelOverheat', 'onset', 'plasmaOverheat', 'backpressure', 'igniterStarved', 'pelletOverdrawn'];
 
 /** True when the failure tears the engine open; false when the flame simply goes out or the engine never starts. */
 export function destroys(f: Failure): boolean {

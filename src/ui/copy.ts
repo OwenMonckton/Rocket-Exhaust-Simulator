@@ -17,7 +17,7 @@ export const TIPS = {
   plateDia: 'Width of the pusher plate. A wider plate catches more of the debris, until it catches all of it; wider still, it spreads the blow and the heat over more steel. It also weighs more.',
   plateThickness: 'Thickness of the steel pusher plate, and what it weighs. A thicker plate stands a harder blow, and being heavier is kicked more slowly, which is easier on the shock absorbers.',
   absorberTravelM: 'How far the plate can swing toward the ship before it strikes it. The plate swings further with a harder kick, a lighter plate, or longer between charges.',
-  pulseEnergy: 'The energy each pellet releases, in gigajoules. More energy kicks harder: four times the energy is twice the kick. It also asks more of the magnetic field and heats the nozzle more.',
+  pulseEnergy: 'The energy each pellet releases, in gigajoules. More energy kicks harder: four times the energy is twice the kick. It also asks more of the magnetic field and heats the nozzle more. A pulse cannot release more than its mass holds: a gram of fusion fuel gives 353 GJ at most.',
   pelletMass: 'Everything each pulse throws out: the pellet and whatever is packed round it to become the jet. More mass kicks harder but leaves more slowly, so each kilogram does less. Mini-Mag Orion’s 11.2 kg is nearly all plastic; its curium is a few tens of grams.',
   magPulseRate: 'How many pellets go off a second at full throttle. More is more thrust and more heat in the nozzle.',
   nozzleDia: 'Width of the magnetic nozzle. A wider one stores more energy in its field for the same current, so it can turn a bigger pulse, and it has more surface to glow its heat away.',
@@ -236,6 +236,10 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     title: 'Not enough power to light the pellets',
     text: 'Lighting each pellet takes energy the engine has to pick back up from its own jet, and these pellets give back too little: it never got going. The engine is unharmed. Put more energy in each pulse, or throw less mass with a fusion pellet, which takes less to light.',
   },
+  pelletOverdrawn: {
+    title: 'More energy than the pellet holds',
+    text: 'Each pulse is set to release more energy than the mass it throws could give if every atom of it burnt, so there is no such pellet and it never got going. The engine is unharmed. Throw more mass with each pulse, or ask less energy of it.',
+  },
   unsolved: {
     title: 'No answer',
     text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
@@ -276,6 +280,7 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   fieldBroken: 'Past its limit: the field cannot turn this much plasma.',
   nozzleMelted: 'Past its limit: the nozzle cannot shed this much heat.',
   igniterStarved: 'Each pellet gives back less than it takes to light it.',
+  pelletOverdrawn: 'A pulse this light cannot hold this much energy.',
 };
 
 /** The line under the limit bars about the engine's failure, or '' when it has none. */
@@ -573,7 +578,7 @@ const PULSE_LIMIT_COPY = {
 const MAGPULSE_LIMIT_COPY = {
   structural: { label: 'Field', tip: 'How close the plasma of each pulse is to pushing through the magnetic field. It rises with the energy of each pulse, and falls with more coil current and a wider nozzle. How much a field can turn is an assumption, set so Mini-Mag Orion runs at 60% of it.' },
   heating: { label: 'Nozzle heating', tip: 'How close the nozzle is to soaking up heat faster than it can glow it away at 1,600 K. It rises with the energy of each pulse and with pulses more often, and falls with a wider nozzle. The share of each pulse it soaks up is an assumption, set so Daedalus’s runs at 1,500 K.' },
-  instability: { label: 'Igniter power', tip: 'The energy it takes to light each pellet, against what the engine can pick back up from its own jet. It falls with more energy in each pulse. That an engine can pick up a twentieth of its jet’s energy is an assumption.' },
+  instability: { label: 'Igniter power', tip: 'The energy it takes to light each pellet, against what the engine can pick back up from its own jet. It falls with more energy in each pulse, and a heavier fusion pellet takes more to light. That an engine can pick up a twentieth of its jet’s energy is an assumption.' },
 };
 
 /** A limit gauge's name and tip, with wording specific to an energy source where the general wording would mislead. */

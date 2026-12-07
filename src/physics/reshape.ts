@@ -4,6 +4,8 @@ import { EXHAUSTS } from './exhausts';
 
 import { mixRange, resolveGas } from './gasSource';
 import { SIGMA_ALLOW_BAR } from './limits';
+import { PELLET_DESIGN, pellet } from './magPulse';
+import { KT_J } from './pulse';
 import { ENERGY_SOURCES, isBeam, isElectric, isMagPulse, isPulse, propellantsFor, isBodiless } from './parts';
 import { isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExhaustId, PropellantId } from './types';
@@ -233,6 +235,11 @@ function eased(cfg: EngineConfig, heatBefore: number): EngineConfig {
  */
 export function withPropellant(cfg: EngineConfig, propellant: PropellantId): EngineConfig {
   if (cfg.propellant === propellant) return cfg;
+  if (isMagPulse(cfg.energy)) {
+    // The two pellets are a thousand times apart in size: one's engine would be wrecked by the other's pellet, so it becomes that pellet's own design.
+    const d = PELLET_DESIGN[pellet(propellant)];
+    return sanitize({ ...cfg, propellant, pulseYieldKt: (d.energyGJ * 1e9) / KT_J, pulseMassKg: d.massKg, pulseRate: d.rate, exitDia: d.nozzleDiaM, coilCurrentMA: d.currentMA });
+  }
   const mixtureRatio = isPropellantId(propellant)
     ? mixRange({ ...sanitize({ ...cfg, propellant }), propellant }).ofDefault
     : cfg.mixtureRatio;

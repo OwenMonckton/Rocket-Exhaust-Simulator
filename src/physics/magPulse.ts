@@ -50,10 +50,23 @@ const NOZZLE_EMISSIVITY = 0.8;
 /** The most of its jet's energy an engine can pick back up to light the next pellet. An assumption. */
 export const PICKUP_SHARE = 0.05;
 
+/**
+ * The most energy a kilogram thrown can release, J/kg: every atom of it burnt. For a fusion
+ * pellet, deuterium and helium-3; for a fission pulse, as if all its mass were curium, at
+ * 200 MeV a fission. Past this the figures would be of a pellet that cannot exist.
+ */
+export const PELLET_HOLDS: Record<PelletId, number> = { 'pellet-fission': 7.9e13, 'pellet-fusion': 3.53e14 };
+
+/** Each pellet's own design, which a change of pellet moves the engine to: Mini-Mag Orion and Daedalus. */
+export const PELLET_DESIGN: Record<PelletId, { energyGJ: number; massKg: number; rate: number; nozzleDiaM: number; currentMA: number }> = {
+  'pellet-fission': { energyGJ: 280, massKg: 11.2, rate: 1, nozzleDiaM: 10, currentMA: 50 },
+  'pellet-fusion': { energyGJ: 175, massKg: 0.00284, rate: 250, nozzleDiaM: 100, currentMA: 27 },
+};
+
 const FISSION_PINCH_J = 72e6;
 const FUSION_BEAM = { J: 2.7e9, massKg: 0.00284, power: 0.83 };
 
-const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' ? 'pellet-fusion' : 'pellet-fission');
+export const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' ? 'pellet-fusion' : 'pellet-fission');
 
 /**
  * The energy it takes to set one pellet off, J. A fission pellet is squeezed by the same pinch
@@ -67,7 +80,7 @@ export function igniterEnergy(propellant: PropellantId, massKg: number): number 
 
 /**
  * The energy stored in the nozzle's field, J: all the coils taken as one loop at the nozzle's
- * radius carrying their whole current, and the field it makes filling a ball of that radius.
+ * radius carrying their whole current, and the field it makes filling half a ball of that radius.
  */
 export function fieldEnergy(currentMA: number, diaM: number): number {
   return (MU0 * Math.PI * (currentMA * 1e6) ** 2 * (diaM / 2)) / 12;
@@ -112,11 +125,12 @@ export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimRes
   };
   const inVacuum = pa < BEAM_VACUUM_PA;
   const failure: Failure = !inVacuum ? 'noVacuum'
+    : energyJ > PELLET_HOLDS[pellet(cfg.propellant)] * mass ? 'pelletOverdrawn'
     : limits.structural >= 1 ? 'fieldBroken'
     : limits.instability >= 1 ? 'igniterStarved'
     : limits.heating >= 1 ? 'nozzleMelted' : null;
-  // In air, or with pellets it cannot light, it does not run at all.
-  const lit = inVacuum && failure !== 'igniterStarved';
+  // In air, or with pellets that cannot exist or that it cannot light, it does not run at all.
+  const lit = inVacuum && failure !== 'igniterStarved' && failure !== 'pelletOverdrawn';
   const isp = jetSpeed / G0;
 
   return {

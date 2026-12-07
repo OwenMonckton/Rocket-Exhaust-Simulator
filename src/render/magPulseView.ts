@@ -76,8 +76,13 @@ export function magSlowdown(cfg: EngineConfig, result: SimResult): number {
 /** The line under the picture: how far the blast is slowed, and how many pulses each one shown stands for. */
 export function magCaption(cfg: EngineConfig, result: SimResult): string {
   const slowed = `Blast slowed ${Number(magSlowdown(cfg, result).toPrecision(2)).toLocaleString('en-US')} times`;
-  const skipped = pulsesSkipped(result.magPulse?.periodS ?? 1);
-  return skipped > 1 ? `${slowed}, one pulse in ${skipped.toLocaleString('en-US')} shown` : slowed;
+  const period = result.magPulse?.periodS ?? 1;
+  const ratio = shownPeriod(period) / period;
+  if (ratio < 1.005) return slowed;
+  const whole = Math.round(ratio);
+  // Where the pulses shown are not one in a whole number of the real ones, the two rates say it truly.
+  if (Math.abs(ratio - whole) > 0.005 * ratio) return `${slowed}, ${1 / SHOWN_MIN_S} pulses a second shown of ${Number((1 / period).toPrecision(3)).toLocaleString('en-US')}`;
+  return `${slowed}, one pulse in ${whole.toLocaleString('en-US')} shown`;
 }
 
 /** True where a failure leaves wreckage to draw: in air, or with pellets it cannot light, the engine simply does not run. */

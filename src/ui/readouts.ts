@@ -131,7 +131,7 @@ export function magPulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMass
     pulse: fmtImpulse(m.kick),
     pulseLabel: 'Each pulse',
     pulseTip: 'The push one pulse gives the engine through its magnetic field. The thrust above is these pushes averaged out.',
-    temp: `${three(m.jetSpeed / 1000)} km/s / ${Math.round(m.jetShare * 100)}%`,
+    temp: r.failure === 'pelletOverdrawn' ? 'no such pellet' : `${three(m.jetSpeed / 1000)} km/s / ${Math.round(m.jetShare * 100)}%`,
     tempLabel: 'Jet speed / share of energy in the jet',
     tempSub: '',
     igniter: `${fmtBig(m.igniterJ, 'J')} a pulse, ${fmtBig(m.igniterW, 'W')} on average`,

@@ -2950,3 +2950,88 @@ with an exponent; a long standoff put the charge off the stage; three lines said
 always sheds heat better, which is only true once it is wider than the cone of debris; and with
 reduced motion asked for, the fireball still pulsed. The view now fits the ship, the plate and the
 standoff, so at a long standoff the engine is drawn small.
+
+## A magnetic pulse engine: Mini-Mag Orion and Daedalus (7 December 2026)
+
+Owen asked for the magnetic nozzle version of the nuclear pulse engine, chose both designs, and
+chose a new energy source for it. It is **Magnetic pulse**, in the Nuclear group, with two
+examples, **Mini-Mag Orion** and **Daedalus**, which makes twenty-four. Small pellets go off one
+after another inside a ring of magnet coils; the field stops each ball of plasma and turns it out
+as a jet. Its figures come from formulas of its own (`src/physics/magPulse.ts`) and its picture is
+drawn (`src/render/magPulseView.ts`). The design is
+`docs/superpowers/specs/2026-12-07-magnetic-pulse-design.md`; tests are in
+`src/physics/magPulse*.test.ts`, `src/render/magPulseView.test.ts` and `src/ui/magPulse.test.ts`.
+
+### What the figures rest on
+
+| | Mini-Mag Orion | Daedalus, first stage |
+|---|---|---|
+| Source | Ewig and Andrews, AIAA 2003-4525, Table 1, read from the paper | Atomic Rockets, Wikipedia and a 2023 thesis: all second-hand, the 1978 report could not be opened |
+| Thrust | 1,100 kN | 7,540 kN |
+| Efficiency | 10,000 s | 1,080,000 s (10,600 km/s) |
+| Each pulse | 280 GJ, one a second | 175 GJ, 250 a second, a 2.84 g pellet |
+| To light each | 72 MJ | 2.7 GJ |
+| Here | 1,100 kN, 10,017 s | 7,531 kN, 1,081,657 s |
+
+The model: a fixed share of each pulse's energy ends up in the jet, and the kick is
+sqrt(2 × share × energy × mass). The share is the one fitted number for each pellet: 0.193 for
+fission (the paper's jet power over its yield) and 0.913 for fusion (Daedalus's thrust and
+exhaust speed). Mini-Mag Orion's 11.2 kg a pulse is not in the paper: it is what its thrust and
+efficiency imply. **So neither example is an independent check of the model.**
+
+**Assumptions, none of them from a source:**
+
+- How much plasma a field can turn: 21.9 times the energy stored in it, set so Mini-Mag Orion
+  runs at 60% of its limit. All the coils are taken as one loop at the nozzle's rim.
+- The nozzle soaks up 0.0165% of each pulse as heat and may glow at 1,600 K, set so Daedalus sits
+  at 1,500 K (77%). The same share is used for Mini-Mag Orion, which then reads 49%.
+- An engine can pick back up a twentieth of its jet's energy to light the next pellet.
+- Mini-Mag Orion's nozzle is 10 m across; Daedalus's coils carry 27 MA (its field reads 61%).
+- A fission pellet takes the same 72 MJ to light whatever its size; a fusion pellet's igniter
+  grows with its mass to the power 0.83, a line through Daedalus's two stages.
+
+### Rulings made while building
+
+- **It runs only in a vacuum**, as an ion thruster does: picking it takes the altitude to the top.
+  In air it does not light and is not harmed.
+- **Three ways to stop**: the field gives way or the nozzle melts (both wreck it), or the pellets
+  give back less than it takes to light them (harmless).
+- **Changing the pellet moves the engine to that pellet's own design.** The two are a thousand
+  times apart in size, so one's engine with the other's pellet is wrecked at once.
+- **Share links are now v10**, with the coil current added. Older links open as before.
+- **The picture is given more of the stage** than other engines, since the nozzle is most of what
+  there is to see. Its proportions are invented. The blast is slowed (3,500 times for Mini-Mag
+  Orion, 38,000 for Daedalus, which also shows one pulse in 125) and a caption says so.
+- The picture's first tests were written alongside its code, not before it. Later ones were
+  watched failing first.
+
+### The independent review
+
+A second reviewer went through the whole change, ran every slider corner on every world (2,560
+cases) and the drawing against a checking canvas (6 million calls): nothing infinite, negative
+or thrown, and every older share link opens as before. It found no wrong figures. Fixed from
+it, each with a test in `src/physics/magPulse.review.test.ts`:
+
+- Energy and mass were free of each other, so a 100 mg pellet could be set to release 4,180 GJ
+  and the engine reported a jet at 92% of the speed of light. A pulse may now release no more
+  than its mass holds with every atom burnt (353 GJ a gram for fusion, 79 GJ a gram for
+  fission); past that it does not run, harmlessly, and says why.
+- Picking the fusion pellet on the starter engine wrecked it by the swap alone (see above).
+- Between pulse rates the picture can show exactly, the caption now gives both rates
+  ("2 pulses a second shown of 2.5") instead of a rounded "one in N".
+- The line under Energy source ignored the throttle; a tooltip left out that a heavier fusion
+  pellet takes more to light; a comment said "a ball" where the sum is half a ball.
+
+### Not checked, or known to be rough
+
+- The fission limit above is generous: it treats all 11.2 kg as curium, where the real pellet's
+  curium is tens of grams. It stops impossible pellets, not implausible ones.
+- The words say Mini-Mag Orion's pulse is "nearly all plastic". The paper has plastic-film power
+  lines thrown out with each pulse; the exact make-up was not confirmed.
+- Why it will not run in air, and where the rest of each pulse's energy goes (radiation and
+  particles the field cannot turn), are stated plainly but have no source here.
+- The Daedalus figures were not checked against the 1978 report itself.
+- Tests of old share links are cut from a new link, not kept as fixed old ones.
+- The first flash is not timed to the moment the engine lights; at the slowest rate it can come
+  many seconds later. The plate engine does the same.
+- Daedalus's second stage, radiation, and the pellets' feed and tanks are not modelled.

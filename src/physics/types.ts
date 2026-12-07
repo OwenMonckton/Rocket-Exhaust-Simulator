@@ -234,6 +234,7 @@ export type Failure =
   | 'nozzleMelted'
   /** A magnetic pulse engine whose pellets give back less energy than lighting them takes */
   | 'igniterStarved'
+  | 'pelletOverdrawn'
   /** The outside air presses back too hard for the chamber to push its gas out through the throat */
   | 'backpressure';
 
