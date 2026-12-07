@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { sanitize, simulate } from '../physics/engine';
 import { getPreset } from '../physics/presets';
 import { engineProfile, viewTransform } from './geometry';
-import { SWELL_S, captionLines, fieldBulge, magCaption, magPhase, plasmaRadius, pulsesSkipped, shownPeriod, stillPhase, wrecked } from './magPulseView';
+import { SWELL_S, captionLines, fieldBulge, hoopHalfWidth, magCaption, magPhase, plasmaRadius, pulsesSkipped, shownPeriod, stillPhase, wrecked } from './magPulseView';
 
 const mini = getPreset('mini-mag-orion')!.config;
 const daedalus = getPreset('daedalus')!.config;
@@ -92,6 +92,17 @@ describe('the layout', () => {
       expect(m.coils[3].r).toBeCloseTo(dia / 2, 9);
       expect(m.focusX).toBeGreaterThan(m.coils[0].x);
       expect(m.focusX).toBeLessThan(m.coils[3].x);
+    }
+  });
+  it('shows each coil as a hoop seen at an angle, clear of its neighbours and of the ship', () => {
+    expect(hoopHalfWidth(10)).toBeGreaterThan(1);
+    expect(hoopHalfWidth(10)).toBeLessThan(2.5);
+    for (const dia of [2, 10, 100, 200]) {
+      const m = engineProfile(sanitize({ ...mini, exitDia: dia })).magPulse!;
+      expect(m.coils[0].x - hoopHalfWidth(m.coils[0].r)).toBeGreaterThan(m.shipLen);
+      for (let i = 1; i < m.coils.length; i++) {
+        expect(hoopHalfWidth(m.coils[i - 1].r) + hoopHalfWidth(m.coils[i].r), `${dia} m, hoop ${i}`).toBeLessThan(m.coils[i].x - m.coils[i - 1].x);
+      }
     }
   });
   it('keeps the whole nozzle on the stage at any size, on a desktop and a phone', () => {

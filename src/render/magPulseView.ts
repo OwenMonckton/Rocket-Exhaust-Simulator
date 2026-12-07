@@ -99,9 +99,19 @@ export function captionLines(caption: string, widthPx: number): string[] {
   return widthPx < NARROW_PX && at > 0 ? [caption.slice(0, at + 1), caption.slice(at + 2)] : [caption];
 }
 
+/** How wide a hoop of coil looks for its radius: each is seen at a slight angle, not edge on. */
+const HOOP_TILT = 0.16;
+
+/** Half the width on the page of a hoop of radius `r`, seen at that angle. */
+export function hoopHalfWidth(r: number): number {
+  return HOOP_TILT * r;
+}
+
 const METAL = '#5b6670';
 const EDGE = 'rgba(255,255,255,0.55)';
-const COIL = '#c98a4b';
+const COIL = '#e0a263';
+/** The far side of a hoop, behind the plasma. */
+const COIL_FAR = '#7d5630';
 /** Plasma: white hot, cooling through a pale blue-white. */
 const PLASMA: RGB = [0.7, 0.82, 1];
 const FIELD: RGB = [0.45, 0.8, 1];
@@ -202,6 +212,17 @@ export function drawMagPulseEngine(
     }
   }
 
+  // --- The far side of each hoop of coil, which the plasma hides.
+  const turn = Math.max(3, 0.03 * cfg.exitDia * ppm);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = turn;
+  ctx.strokeStyle = COIL_FAR;
+  for (const c of layout.coils) {
+    ctx.beginPath();
+    ctx.ellipse(X(c.x), cy, hoopHalfWidth(c.r) * ppm, c.r * ppm, 0, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+  }
+
   // --- The plasma of the pulse shown, swelling until the field stops it.
   if (lit && phase!.jet < 1) {
     const r = plasmaRadius(phase!.swell, stop);
@@ -232,10 +253,14 @@ export function drawMagPulseEngine(
   const shipEnd = X(layout.shipLen);
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = EDGE;
+  // The rails follow the bell's curve, which the hoops stand on.
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(shipEnd, cy + side * 0.8 * shipR);
-    for (const c of layout.coils) ctx.lineTo(X(c.x), cy + side * c.r * ppm);
+    for (let i = 0; i <= 16; i++) {
+      const x = first.x + (i / 16) * (profile.length - first.x);
+      ctx.lineTo(X(x), cy + side * wallAt(x));
+    }
     ctx.stroke();
   }
   ctx.fillStyle = METAL;
@@ -250,25 +275,25 @@ export function drawMagPulseEngine(
   ctx.fillRect(shipEnd, cy - bore, feedEnd - shipEnd, 2 * bore);
   ctx.strokeRect(shipEnd, cy - bore, feedEnd - shipEnd, 2 * bore);
 
-  // --- The coils, seen edge on: each hoop cut where it crosses the page.
-  const turn = Math.max(3, 0.03 * cfg.exitDia * ppm);
+  // --- The near side of each hoop, in front of the plasma, glowing with its current while it runs.
   for (const c of layout.coils) {
-    for (const side of [-1, 1]) {
-      const y = cy + side * c.r * ppm;
-      if (lit) {
-        const halo = ctx.createRadialGradient(X(c.x), y, 0, X(c.x), y, 3 * turn);
-        halo.addColorStop(0, css(FIELD, (0.25 + 0.35 * bulge) * fire));
-        halo.addColorStop(1, css(FIELD, 0));
-        ctx.fillStyle = halo;
-        ctx.fillRect(X(c.x) - 3 * turn, y - 3 * turn, 6 * turn, 6 * turn);
-      }
-      ctx.fillStyle = COIL;
+    const near = () => {
       ctx.beginPath();
-      ctx.arc(X(c.x), y, turn, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(X(c.x), cy, hoopHalfWidth(c.r) * ppm, c.r * ppm, 0, Math.PI / 2, 1.5 * Math.PI);
       ctx.stroke();
+    };
+    if (lit) {
+      ctx.lineWidth = 3 * turn;
+      ctx.strokeStyle = css(FIELD, (0.1 + 0.16 * bulge) * fire);
+      near();
     }
+    ctx.lineWidth = turn;
+    ctx.strokeStyle = COIL;
+    near();
   }
+  ctx.lineCap = 'butt';
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = EDGE;
 
   // --- The next pellet on its way to its place.
   if (lit && phase!.pellet > 0) {

@@ -3053,3 +3053,12 @@ and the igniter 66%. The pellet's 0.288 g is from a thesis snippet; it agrees wi
 thrust, speed and rate. The 40 m is the published engine bell, taken as the nozzle's width.
 
 Not done: the two stages are separate examples. Nothing stages one after the other.
+
+### The nozzle redrawn as hoops, the same day
+
+Owen did not like the look of the magnetic nozzle (four copper dots a side on two straight
+lines) and chose, from four sketches (hoops, a solid bell, one coil with a bright field, a truss
+cage), the hoops. Each coil is now a whole ring seen at a slight angle, its far side dim behind
+the plasma and its near side bright in front, standing on rails that follow the bell's curve
+(`hoopHalfWidth` in `src/render/magPulseView.ts`). The layout, the timing and the figures are
+unchanged, and the shapes are still a drawing's: no source gives them.
