@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { sanitize, simulate } from '../physics/engine';
 import { getPreset } from '../physics/presets';
 import { engineProfile } from './geometry';
-import { ARRIVAL_S, blastArrival, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
+import { ARRIVAL_S, absorberSleeve, blastArrival, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
 import { silhouettePath } from '../ui/picker';
 import { simulationOffered, skyOnly } from '../sim/stageRules';
 
@@ -84,5 +84,15 @@ describe('one cycle', () => {
     expect(thump(0)).toBe(1);
     expect(thump(0.1)).toBeLessThan(0.5);
     expect(thump(0.5)).toBeLessThan(0.02);
+  });
+});
+
+describe('the shock absorbers', () => {
+  it('telescope: the cylinder on the ship never reaches past the rod it holds, however far the plate swings', () => {
+    // Ship's end at 5 m, plate at rest 20.5 m back from the front, as on the 10 m engine.
+    expect(absorberSleeve(5, 20.5, 19.8)).toBeCloseTo(5 + 0.55 * 15.5, 9);
+    // Swung 12 m toward the ship, the rod ends at 7.8 m: the cylinder has closed up to there.
+    expect(absorberSleeve(5, 20.5, 7.8)).toBe(7.8);
+    expect(absorberSleeve(5, 20.5, 5.2)).toBe(5.2);
   });
 });

@@ -99,6 +99,15 @@ export function plateOffset(t: number, kick: number, periodS: number): number {
   return (kick * periodS * u * (1 - u)) / 2;
 }
 
+/**
+ * Where the cylinder fixed to the ship ends, along the engine. At rest it covers a little over
+ * half the gap to the plate. It telescopes: as the plate swings in and the rod's far end comes
+ * closer than that, the cylinder closes up with it, so it never reaches through the plate.
+ */
+export function absorberSleeve(shipEnd: number, restPlate: number, rodEnd: number): number {
+  return Math.min(shipEnd + 0.55 * (restPlate - shipEnd), rodEnd);
+}
+
 /** How loud the thump of a pulse still is, 0 to 1, `t` seconds after it struck. */
 export function thump(t: number): number {
   return Math.exp(-Math.max(0, t) / 0.11);
@@ -256,11 +265,20 @@ export function drawPulseEngine(
       const y = cy + side * at * shipR;
       const sleeve = Math.max(2, 0.05 * shipR);
       // The cylinder is fixed to the ship; the rod slides into it as the plate comes forward.
-      ctx.fillStyle = METAL_DARK;
-      ctx.fillRect(shipEnd, y - sleeve, 0.55 * (X(layout.plateX) - shipEnd), 2 * sleeve);
-      ctx.strokeRect(shipEnd, y - sleeve, 0.55 * (X(layout.plateX) - shipEnd), 2 * sleeve);
+      const sleeveEnd = absorberSleeve(shipEnd, X(layout.plateX), rodEnd);
       ctx.fillStyle = '#c9ced4';
-      ctx.fillRect(shipEnd + 0.1 * (rodEnd - shipEnd), y - sleeve / 2, 0.9 * (rodEnd - shipEnd), sleeve);
+      ctx.fillRect(sleeveEnd, y - sleeve / 2, Math.max(0, rodEnd - sleeveEnd), sleeve);
+      ctx.fillStyle = METAL_DARK;
+      ctx.fillRect(shipEnd, y - sleeve, sleeveEnd - shipEnd, 2 * sleeve);
+      ctx.strokeRect(shipEnd, y - sleeve, sleeveEnd - shipEnd, 2 * sleeve);
+      // The joints of its stages, which close up as it shortens.
+      for (const at of [1 / 3, 2 / 3]) {
+        const jx = shipEnd + at * (sleeveEnd - shipEnd);
+        ctx.beginPath();
+        ctx.moveTo(jx, y - sleeve);
+        ctx.lineTo(jx, y + sleeve);
+        ctx.stroke();
+      }
     }
   }
   // The frame the pistons push on, and the tyres between it and the plate.
