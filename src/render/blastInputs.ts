@@ -86,8 +86,6 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
     pressure = (density * VACUUM_SOUND ** 2) / gamma;
   }
   const ambientEnergy = pressure / (gamma - 1);
-  const heat = hasAir ? (start.airDensity * FIREBALL_HEAT_J_KG) / units.pressure : 0;
-  const fireball = start.fireballRadiusM / units.lengthM;
   // The slug and the rest of the charge start in a ball this big round the charge.
   const reach = Math.max(6 * cell, 0.08 * standoff);
   const tanCone = Math.tan(CONE_HALF);
@@ -99,6 +97,26 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
   // The straight line from the charge to a cell behind the face crosses the face's plane at this
   // radius; inside the plate's rim it went through steel.
   const shadowed = (x: number, r: number) => x < 0 && (r * standoff) / (standoff - x) < plateRadius;
+
+  // The X-rays heat the air evenly, kilogram for kilogram, out to the fireball's radius, but never
+  // in a ball smaller than the charge's own: a fireball only a few cells across would be all edge.
+  // Where the whole ball fits in the grid, the heat per volume is set from the ball's volume as the
+  // grid measures it, so the grid holds exactly the X-rays' heat less what the plate shadows or
+  // fills; the shadow is not made up elsewhere. Where the ball runs past the grid's edge, the heat
+  // per volume is the plain rule and what falls outside is simply not in the grid. The two agree
+  // where they meet, since a ball that big is the fireball itself.
+  const fireball = Math.max(start.fireballRadiusM / units.lengthM, reach);
+  let heat = 0;
+  if (hasAir) {
+    heat = (start.airDensity * FIREBALL_HEAT_J_KG) / units.pressure;
+    const fits = standoff - fireball >= -upstream && standoff + fireball <= grid.span - upstream && fireball <= SIM_NY * cell;
+    if (fits) {
+      let ballVolume = 0;
+      for (let j = 0; j < SIM_NY && rAt(j) <= fireball; j++)
+        for (let i = 0; i < SIM_NX; i++) if (Math.hypot(xAt(i) - standoff, rAt(j)) <= fireball) ballVolume += ring(j);
+      if (ballVolume > 0) heat = start.xrayHeatJ / (units.massKg * units.speed ** 2) / ballVolume;
+    }
+  }
 
   // The slug and the rest are laid out first as shapes, then given their exact mass, momentum and
   // energy from sums over the very cells they landed on. The ball is only a few cells across on a

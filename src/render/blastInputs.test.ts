@@ -95,9 +95,34 @@ describe('a blast on the grid', () => {
     expect(bare.state[i * 4 + 3]).toBeGreaterThan(ambientEnergy * 10);
   });
 
+  /** Energy above the ambient gas in the grid, J, over what the charge leaves in motion and heat. */
+  function energyShare(st: ReturnType<typeof blastStart>, cells: BlastCells, grid: BlastGrid): number {
+    const un = blastUnits(st);
+    const above = (total(3, cells, grid) - (cells.ambient.pressure / (st.gamma - 1)) * volumeOf(grid)) * un.massKg * un.speed ** 2;
+    return above / (st.kineticJ + st.xrayHeatJ);
+  }
+  /** Whether the ball the X-rays heat lies wholly inside the grid and clear of the plate. */
+  function ballInside(st: ReturnType<typeof blastStart>, grid: BlastGrid): boolean {
+    const radius = Math.max(st.fireballRadiusM / st.plateRadiusM, 6 * grid.cell, 0.08 * grid.standoff);
+    return grid.standoff - radius > 0 && grid.standoff + radius <= grid.span - grid.upstream && radius <= SIM_NY * grid.cell;
+  }
+
+  it('brings all the heat of a fireball smaller than a few cells', () => {
+    for (const world of ['venus', 'earth'] as WorldId[]) {
+      const cfg = sanitize({ ...ten, pulseYieldKt: 0.01 });
+      const r = simulate(cfg, { altitudeKm: 0, throttle: 1, world });
+      const st = blastStart(cfg, r.pulse!, r.pa);
+      const grid = blastGrid(8, 3, st.standoffM / st.plateRadiusM);
+      expect(st.fireballRadiusM / st.plateRadiusM, world).toBeLessThan(0.08 * grid.standoff);
+      expect(ballInside(st, grid), world).toBe(true);
+      expect(Math.abs(energyShare(st, blastCells(st, blastUnits(st), grid), grid) - 1), world).toBeLessThan(0.03);
+    }
+  });
+
   it('is finite everywhere at both ends of every pulse slider on every world', () => {
     const R = rangesFor('pulse');
     const ends = (k: 'pulseYieldKt' | 'pulseMassKg' | 'pulseStandoffM' | 'exitDia') => [R[k].min, R[k].max];
+    let inside = 0;
     for (const world of ['earth', 'venus', 'mars', 'titan'] as WorldId[]) {
       for (const altitudeKm of [0, altitudeRange(world).max]) {
         for (const pulseYieldKt of ends('pulseYieldKt'))
@@ -108,8 +133,13 @@ describe('a blast on the grid', () => {
                 const r = simulate(cfg, { altitudeKm, throttle: 1, world });
                 const st = blastStart(cfg, r.pulse!, r.pa);
                 const un = blastUnits(st);
-                const cells = blastCells(st, un, blastGrid(8, 3, st.standoffM / st.plateRadiusM));
+                const grid = blastGrid(8, 3, st.standoffM / st.plateRadiusM);
+                const cells = blastCells(st, un, grid);
                 const why = `${world} ${altitudeKm} km ${pulseYieldKt} kt ${pulseMassKg} kg ${pulseStandoffM} m ${exitDia} m`;
+                if (ballInside(st, grid)) {
+                  inside++;
+                  expect(Math.abs(energyShare(st, cells, grid) - 1), why).toBeLessThan(0.03);
+                }
                 let bad = '';
                 for (let n = 0; n < SIM_NX * SIM_NY && !bad; n++) {
                   const [rho, mu, mv, e] = cells.state.subarray(n * 4, n * 4 + 4);
@@ -123,6 +153,7 @@ describe('a blast on the grid', () => {
               }
       }
     }
+    expect(inside).toBeGreaterThan(0);
   });
 
   it('turns a steady pressure on the face into force times time', () => {
