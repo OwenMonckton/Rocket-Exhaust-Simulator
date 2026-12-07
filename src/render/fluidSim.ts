@@ -164,7 +164,96 @@ export interface FluidSim {
   reset(): void;
 }
 
-const VERT = `#version 300 es
+// The heart of the gas solver, shared as text with the blast program (see blastSim.ts) so both
+// work the gas out the same way. Each piece is spliced into a shader whole, at the very place it
+// stood, so the plume programs compile exactly the text they always have. Both expect the shader
+// round them to declare `uGamma`.
+
+// Conversion between the conserved state a cell holds and the primitive one fluxes are worked
+// out from, with the floors that keep a cell from emptying.
+export const GLSL_STATE = `const float RHO_MIN = 1e-6;
+const float P_MIN = 1e-8;
+
+// Conserved (rho, rho*u, rho*v, E) <-> primitive (rho, u, v, p).
+vec4 toPrim(vec4 U) {
+  float rho = max(U.x, RHO_MIN);
+  float u = U.y / rho;
+  float v = U.z / rho;
+  float p = max((uGamma - 1.0) * (U.w - 0.5 * rho * (u * u + v * v)), P_MIN);
+  return vec4(rho, u, v, p);
+}
+
+vec4 toCons(vec4 W) {
+  return vec4(W.x, W.x * W.y, W.x * W.z, W.w / (uGamma - 1.0) + 0.5 * W.x * (W.y * W.y + W.z * W.z));
+}
+`;
+
+// Limited slopes, the Riemann solver, and the flux through a face from the four cells about it.
+export const GLSL_FLUX = `// Van Leer slope limiter: sharper than minmod, still free of overshoots.
+// Worked out one component at a time. Blending between 1 and the sum of the slopes to avoid a
+// division by zero looks neater, but when the slopes are tiny that blend rounds to exactly
+// zero, and the division it was there to protect blows up.
+float limited1(float a, float b) {
+  float ab = a * b;
+  return ab > 1e-30 ? 2.0 * ab / (a + b) : 0.0;
+}
+
+vec4 limited(vec4 a, vec4 b) {
+  return vec4(limited1(a.x, b.x), limited1(a.y, b.y), limited1(a.z, b.z), limited1(a.w, b.w));
+}
+
+vec4 floorState(vec4 w) {
+  w.x = max(w.x, RHO_MIN);
+  w.w = max(w.w, P_MIN);
+  return w;
+}
+
+// Flux along the direction of the state's second component.
+vec4 riemann(vec4 L, vec4 R) {
+  float aL = sqrt(uGamma * L.w / L.x);
+  float aR = sqrt(uGamma * R.w / R.x);
+  float sL = min(L.y - aL, R.y - aR);
+  float sR = max(L.y + aL, R.y + aR);
+  vec4 UL = toCons(L);
+  vec4 UR = toCons(R);
+  vec4 FL = vec4(UL.y, UL.y * L.y + L.w, UL.z * L.y, (UL.w + L.w) * L.y);
+  vec4 FR = vec4(UR.y, UR.y * R.y + R.w, UR.z * R.y, (UR.w + R.w) * R.y);
+  if (sL >= 0.0) return FL;
+  if (sR <= 0.0) return FR;
+  vec4 smeared = (sR * FL - sL * FR + sL * sR * (UR - UL)) / (sR - sL);
+
+  // HLLC: also tracks the contact between the two gases, which keeps the edge
+  // of the jet sharp. That edge is what bounces the shocks back to make diamonds.
+  float mL = L.x * (sL - L.y);
+  float mR = R.x * (sR - R.y);
+  float sM = (R.w - L.w + mL * L.y - mR * R.y) / (mL - mR);
+  vec4 sharp;
+  if (sM >= 0.0) {
+    vec4 Us = (mL / (sL - sM)) * vec4(1.0, sM, L.z, UL.w / L.x + (sM - L.y) * (sM + L.w / mL));
+    sharp = FL + sL * (Us - UL);
+  } else {
+    vec4 Us = (mR / (sR - sM)) * vec4(1.0, sM, R.z, UR.w / R.x + (sM - R.y) * (sM + R.w / mR));
+    sharp = FR + sR * (Us - UR);
+  }
+  // Across a strong shock the sharp flux can go unstable, so fall back to the smeared one there.
+  float jump = abs(R.w - L.w) / min(L.w, R.w);
+  return mix(sharp, smeared, smoothstep(0.5, 2.5, jump));
+}
+
+// Flux through the face between cells b and c, given their outer neighbours a and d.
+// fa..fd are the exhaust fractions of the same cells; exhaustFlux is the exhaust carried across.
+vec4 faceFlux(vec4 a, vec4 b, vec4 c, vec4 d, float fa, float fb, float fc, float fd, out float exhaustFlux) {
+  vec4 L = floorState(b + 0.5 * limited(b - a, c - b));
+  vec4 R = floorState(c - 0.5 * limited(c - b, d - c));
+  vec4 F = riemann(L, R);
+  float fracL = fb + 0.5 * limited1(fb - fa, fc - fb);
+  float fracR = fc - 0.5 * limited1(fc - fb, fd - fc);
+  exhaustFlux = F.x * (F.x > 0.0 ? fracL : fracR);
+  return F;
+}
+`;
+
+export const VERT = `#version 300 es
 layout(location = 0) in vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
 `;
@@ -209,22 +298,7 @@ uniform vec2 uSpikeDir;     // direction the gas arrives in
 layout(location = 0) out vec4 outU;
 layout(location = 1) out vec4 outS;
 
-const float RHO_MIN = 1e-6;
-const float P_MIN = 1e-8;
-
-// Conserved (rho, rho*u, rho*v, E) <-> primitive (rho, u, v, p).
-vec4 toPrim(vec4 U) {
-  float rho = max(U.x, RHO_MIN);
-  float u = U.y / rho;
-  float v = U.z / rho;
-  float p = max((uGamma - 1.0) * (U.w - 0.5 * rho * (u * u + v * v)), P_MIN);
-  return vec4(rho, u, v, p);
-}
-
-vec4 toCons(vec4 W) {
-  return vec4(W.x, W.x * W.y, W.x * W.z, W.w / (uGamma - 1.0) + 0.5 * W.x * (W.y * W.y + W.z * W.z));
-}
-
+${GLSL_STATE}
 vec4 ambient() {
   return vec4(uAmb.x, 0.0, 0.0, uAmb.y);
 }
@@ -403,69 +477,7 @@ vec4 cell(ivec2 c, out float frac) {
   return w;
 }
 
-// Van Leer slope limiter: sharper than minmod, still free of overshoots.
-// Worked out one component at a time. Blending between 1 and the sum of the slopes to avoid a
-// division by zero looks neater, but when the slopes are tiny that blend rounds to exactly
-// zero, and the division it was there to protect blows up.
-float limited1(float a, float b) {
-  float ab = a * b;
-  return ab > 1e-30 ? 2.0 * ab / (a + b) : 0.0;
-}
-
-vec4 limited(vec4 a, vec4 b) {
-  return vec4(limited1(a.x, b.x), limited1(a.y, b.y), limited1(a.z, b.z), limited1(a.w, b.w));
-}
-
-vec4 floorState(vec4 w) {
-  w.x = max(w.x, RHO_MIN);
-  w.w = max(w.w, P_MIN);
-  return w;
-}
-
-// Flux along the direction of the state's second component.
-vec4 riemann(vec4 L, vec4 R) {
-  float aL = sqrt(uGamma * L.w / L.x);
-  float aR = sqrt(uGamma * R.w / R.x);
-  float sL = min(L.y - aL, R.y - aR);
-  float sR = max(L.y + aL, R.y + aR);
-  vec4 UL = toCons(L);
-  vec4 UR = toCons(R);
-  vec4 FL = vec4(UL.y, UL.y * L.y + L.w, UL.z * L.y, (UL.w + L.w) * L.y);
-  vec4 FR = vec4(UR.y, UR.y * R.y + R.w, UR.z * R.y, (UR.w + R.w) * R.y);
-  if (sL >= 0.0) return FL;
-  if (sR <= 0.0) return FR;
-  vec4 smeared = (sR * FL - sL * FR + sL * sR * (UR - UL)) / (sR - sL);
-
-  // HLLC: also tracks the contact between the two gases, which keeps the edge
-  // of the jet sharp. That edge is what bounces the shocks back to make diamonds.
-  float mL = L.x * (sL - L.y);
-  float mR = R.x * (sR - R.y);
-  float sM = (R.w - L.w + mL * L.y - mR * R.y) / (mL - mR);
-  vec4 sharp;
-  if (sM >= 0.0) {
-    vec4 Us = (mL / (sL - sM)) * vec4(1.0, sM, L.z, UL.w / L.x + (sM - L.y) * (sM + L.w / mL));
-    sharp = FL + sL * (Us - UL);
-  } else {
-    vec4 Us = (mR / (sR - sM)) * vec4(1.0, sM, R.z, UR.w / R.x + (sM - R.y) * (sM + R.w / mR));
-    sharp = FR + sR * (Us - UR);
-  }
-  // Across a strong shock the sharp flux can go unstable, so fall back to the smeared one there.
-  float jump = abs(R.w - L.w) / min(L.w, R.w);
-  return mix(sharp, smeared, smoothstep(0.5, 2.5, jump));
-}
-
-// Flux through the face between cells b and c, given their outer neighbours a and d.
-// fa..fd are the exhaust fractions of the same cells; exhaustFlux is the exhaust carried across.
-vec4 faceFlux(vec4 a, vec4 b, vec4 c, vec4 d, float fa, float fb, float fc, float fd, out float exhaustFlux) {
-  vec4 L = floorState(b + 0.5 * limited(b - a, c - b));
-  vec4 R = floorState(c - 0.5 * limited(c - b, d - c));
-  vec4 F = riemann(L, R);
-  float fracL = fb + 0.5 * limited1(fb - fa, fc - fb);
-  float fracR = fc - 0.5 * limited1(fc - fb, fd - fc);
-  exhaustFlux = F.x * (F.x > 0.0 ? fracL : fracR);
-  return F;
-}
-
+${GLSL_FLUX}
 // Inner radius of a nozzle extension at x. It is curved like the bell it is part of.
 float extensionRadius(float x) {
   float t = x - uWall.x;
@@ -636,6 +648,7 @@ void main() {
 // The arithmetic a cell of open gas gets is the same, line for line. See `leanFrom` for which
 // cells it is used on.
 const LEAN_FRAG = FRAG.replace('precision highp float;', '#define LEAN 1\nprecision highp float;');
+export { FRAG as PLUME_FRAG, LEAN_FRAG as PLUME_LEAN_FRAG };
 
 /**
  * The first column the lean shader may take, given the farthest downstream that anything solid or

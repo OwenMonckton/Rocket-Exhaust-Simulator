@@ -1,0 +1,12 @@
+The existing gas solvers' fingerprints before the blast work touched src/render/fluidSim.ts.
+Taken 7 December 2026 on branch orion-blast-sim at commit 7646d49, from src/dev/accuracy.ts.
+Graphics card: NVIDIA GeForce RTX 3060 (ANGLE, Direct3D 11).
+
+acc.fingerprints()   (each run twice; both runs agreed)
+bell             1331683.1681301279 14719944.644019585 bad=0
+aerospike        913172.28665388108 7488638.7272492331 bad=0
+extensionSeated  227147.92475873276 1114929.9324996374 bad=0
+extensionHalf    213964.64013702175 987623.10891294654 bad=0
+
+acc.engineFingerprint('f-1')
+30858.662506896679 84203.274433448983 bad=0
