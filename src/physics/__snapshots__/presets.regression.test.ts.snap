@@ -1,5 +1,40 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`example engines > figures for daedalus 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.7729128127,
+    "instability": 0.3379752777,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1081657,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6083992753,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.7729128127,
+    "instability": 0.3379752777,
+    "isp": 1081657,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1081657,
+    "massFlow": 0.71,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.6083992753,
+    "tc": 0,
+    "thrust": 7531276.452,
+  },
+}
+`;
+
 exports[`example engines > figures for f-1 1`] = `
 {
   "seaLevel": {
@@ -101,6 +136,41 @@ exports[`example engines > figures for merlin-vac 1`] = `
     "structural": 0.598440678,
     "tc": 3549.231713,
     "thrust": 980640.9884,
+  },
+}
+`;
+
+exports[`example engines > figures for mini-mag-orion 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.4946642001,
+    "instability": 0.0266469282,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 10017.12241,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.600043481,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.4946642001,
+    "instability": 0.0266469282,
+    "isp": 10017.12241,
+    "ispSeaLevel": 0,
+    "ispVacuum": 10017.12241,
+    "massFlow": 11.2,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.600043481,
+    "tc": 0,
+    "thrust": 1100225.431,
   },
 }
 `;

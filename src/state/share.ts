@@ -10,7 +10,7 @@ export interface AppState {
   flight: FlightState;
 }
 
-const VERSION = 'v9';
+const VERSION = 'v10';
 
 /** The plug a link made before plugs existed is given. */
 const DEFAULT_PLUG = RANGES.plugShare.fallback;
@@ -19,10 +19,10 @@ const DEFAULT_PLUG = RANGES.plugShare.fallback;
 const DEFAULT_ELECTRIC = [RANGES.powerKW.fallback, RANGES.voltage.fallback];
 
 /** How many entries a link of each version that names its exhaust freely carries. */
-const LENGTHS: Record<string, number> = { v4: 22, v5: 23, v6: 25, v7: 26, v8: 27, v9: 32 };
+const LENGTHS: Record<string, number> = { v4: 22, v5: 23, v6: 25, v7: 26, v8: 27, v9: 32, v10: 33 };
 
 /** The versions whose last entry names the world. */
-const NAMES_WORLD = new Set(['v7', 'v8', 'v9']);
+const NAMES_WORLD = new Set(['v7', 'v8', 'v9', 'v10']);
 
 /** What the propellant names in links made before engines had separate parts are called now. */
 const OLD_PROPELLANTS: Record<string, PropellantId> = { nuclear: 'ntr-hydrogen' };
@@ -71,6 +71,7 @@ export function encodeState(s: AppState): string {
     c.pulseStandoffM,
     c.pulseRate,
     c.absorberTravelM,
+    c.coilCurrentMA,
     // The world it is on comes last, by name, so that it is the one entry after the numbers.
     s.flight.world ?? 'earth',
   ];
@@ -98,7 +99,7 @@ function unpack(
     const [, energy, exhaust, propellant, fuel, oxidiser, ...n] = NAMES_WORLD.has(version) ? a.slice(0, -1) : a;
     if (!isEnergyId(energy) || typeof exhaust !== 'string' || !isPropellantId(propellant) || !allNumbers(n)) return null;
     // v9 adds a pulse engine's five settings after that; older links carry none, and get the usual.
-    const numbers = version === 'v8' || version === 'v9' ? n
+    const numbers = version === 'v8' || version === 'v9' || version === 'v10' ? n
       : version === 'v6' || version === 'v7' ? [...n, 0]
       : version === 'v5' ? [...n, ...DEFAULT_ELECTRIC, 0] : [...n, DEFAULT_PLUG, ...DEFAULT_ELECTRIC, 0];
     return { parts: { energy, exhaust: isExhaustId(exhaust) ? exhaust : 'bell', propellant }, fuel, oxidiser, n: numbers };
@@ -181,6 +182,8 @@ export function decodeState(hash: string): AppState | null {
       pulseStandoffM: n[22],
       pulseRate: n[23],
       absorberTravelM: n[24],
+      // v10 adds a magnetic pulse engine's coil current; older links get the usual.
+      coilCurrentMA: n[25],
     });
     // Only a v7 link names a world. One it names that this build does not know opens on Earth.
     const world = NAMES_WORLD.has(text.slice(0, dot)) ? (a[a.length - 1] as FlightState['world']) : undefined;

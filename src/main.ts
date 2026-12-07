@@ -1,10 +1,10 @@
 import { simulate } from './physics/engine';
-import { isBeam, isBodiless, isPulse } from './physics/parts';
+import { isBeam, isBodiless, isMagPulse, isPulse } from './physics/parts';
 import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumLine } from './sim/stageRules';
+import { noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -157,7 +157,7 @@ const record = (info: FrameInfo) => {
     log.ignite();
     // A beam thruster is switched on: nothing is lit, and nothing flashes or shakes.
     const beam = isBeam(store.get().config.energy);
-    log.add(beam ? 'Switched on.' : isPulse(store.get().config.energy) ? 'First charge away.' : 'Ignition.', 'fire');
+    log.add(beam ? 'Switched on.' : isPulse(store.get().config.energy) ? 'First charge away.' : isMagPulse(store.get().config.energy) ? 'First pellet away.' : 'Ignition.', 'fire');
     // The trace begins with the run, named for what is running and where.
     trace.start(`${articleName()} on ${worldOf(store.get().flight).name}`);
     seen.full = false;
@@ -373,7 +373,7 @@ store.subscribe((s) => {
   if (movedToVacuum(wasBeamAt, { beam, altitude: s.flight.altitudeKm }, world)) {
     // Said once this change has been dealt with: picking an example starts the log afresh, and
     // the line belongs in the new log, not the one about to be cleared.
-    const line = isPulse(s.config.energy) ? spaceEngineLine(world) : vacuumLine(world);
+    const line = isPulse(s.config.energy) ? spaceEngineLine(world) : isMagPulse(s.config.energy) ? vacuumEngineLine(world) : vacuumLine(world);
     queueMicrotask(() => log.add(line));
   }
   wasBeamAt = { beam, altitude: s.flight.altitudeKm };

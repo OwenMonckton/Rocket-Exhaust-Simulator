@@ -1,0 +1,154 @@
+// A magnetic pulse engine: small nuclear pellets set off one after another inside a ring of magnet
+// coils. The plasma of each swells until the magnetic field stops it, and the field turns it back
+// out as a jet. Nothing here is a gas in a nozzle wall, so it has formulas of its own.
+//
+// Two designs set its numbers, and neither is an independent check of them.
+//
+// Mini-Mag Orion: Ewig and Andrews, "Mini-MagOrion: A Pulsed Nuclear Rocket for Crewed Solar
+// System Exploration", AIAA 2003-4525, Table 1: thrust 1,100 kN, 10,000 s, one pulse a second of
+// 280 GJ, jet power 54,000 MW, a 72 MJ pinch to set each off, a nozzle of five coils of 10 MA.
+// It does not give the mass thrown by each pulse: the 11.2 kg here is what its thrust and
+// efficiency imply. Nor does it give the nozzle's diameter or any limit.
+//
+// Daedalus, first stage (British Interplanetary Society, 1978), at second hand: thrust 7,540 kN,
+// exhaust 10,600 km/s, 250 pellets a second of 2.84 g, 0.175 of each burnt (175 GJ), lit by
+// 2.7 GJ of electron beams, in a molybdenum chamber of 50 m radius running at about 1,500 K.
+// Its second stage: 0.288 g pellets lit by 0.4 GJ.
+import { BEAM_VACUUM_PA } from './electric';
+import { KT_J } from './pulse';
+import type { EngineConfig, Failure, FlightState, PropellantId, SimResult } from './types';
+import { worldOf } from './worlds';
+
+const G0 = 9.80665;
+const MU0 = 4e-7 * Math.PI;
+const STEFAN = 5.670374e-8;
+
+export type PelletId = 'pellet-fission' | 'pellet-fusion';
+
+/**
+ * The share of a pulse's energy that ends up in the jet. Fitted, one figure for each pellet: the
+ * paper's own jet power over its yield (54 / 280), and Daedalus's jet energy (159.8 GJ a pulse,
+ * from its thrust and exhaust speed) over its 175 GJ.
+ */
+export const JET_SHARE: Record<PelletId, number> = { 'pellet-fission': 0.193, 'pellet-fusion': 0.913 };
+
+/**
+ * How many times the energy stored in its field a nozzle can turn in one pulse. An assumption:
+ * no source gives a limit. Set so Mini-Mag Orion runs at 60% of it.
+ */
+export const FIELD_HOLDS = 21.9;
+
+/**
+ * The share of a pulse's energy the nozzle soaks up as heat. An assumption, set so Daedalus's
+ * chamber sits at 1,500 K against the limit below; used for both pellets.
+ */
+export const NOZZLE_SOAK = 1.65e-4;
+/** The temperature the nozzle may glow at, K: molybdenum, as Daedalus's chamber. An assumption for any other. */
+export const NOZZLE_LIMIT_K = 1600;
+const NOZZLE_EMISSIVITY = 0.8;
+
+/** The most of its jet's energy an engine can pick back up to light the next pellet. An assumption. */
+export const PICKUP_SHARE = 0.05;
+
+const FISSION_PINCH_J = 72e6;
+const FUSION_BEAM = { J: 2.7e9, massKg: 0.00284, power: 0.83 };
+
+const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' ? 'pellet-fusion' : 'pellet-fission');
+
+/**
+ * The energy it takes to set one pellet off, J. A fission pellet is squeezed by the same pinch
+ * whatever is packed round it. A fusion pellet's beams grow with it: the power runs through
+ * Daedalus's two stages.
+ */
+export function igniterEnergy(propellant: PropellantId, massKg: number): number {
+  if (pellet(propellant) === 'pellet-fission') return FISSION_PINCH_J;
+  return FUSION_BEAM.J * (massKg / FUSION_BEAM.massKg) ** FUSION_BEAM.power;
+}
+
+/**
+ * The energy stored in the nozzle's field, J: all the coils taken as one loop at the nozzle's
+ * radius carrying their whole current, and the field it makes filling a ball of that radius.
+ */
+export function fieldEnergy(currentMA: number, diaM: number): number {
+  return (MU0 * Math.PI * (currentMA * 1e6) ** 2 * (diaM / 2)) / 12;
+}
+
+export interface MagPulseFigures {
+  /** The push of one pulse, N s */
+  kick: number;
+  /** m/s */
+  jetSpeed: number;
+  /** The share of a pulse's energy that ends up in the jet */
+  jetShare: number;
+  /** The energy one pulse releases, J */
+  energyJ: number;
+  /** The energy it takes to light one pellet, J, and that as an average power, W */
+  igniterJ: number;
+  igniterW: number;
+  /** J */
+  fieldEnergyJ: number;
+  /** Seconds between pulses at this throttle */
+  periodS: number;
+}
+
+/** A magnetic pulse engine's figures. `cfg` and `flight` are already sanitised. */
+export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimResult {
+  const pa = worldOf(flight).pressure(flight.altitudeKm * 1000);
+  const energyJ = cfg.pulseYieldKt * KT_J;
+  const mass = cfg.pulseMassKg;
+  const jetShare = JET_SHARE[pellet(cfg.propellant)];
+  const jetJ = jetShare * energyJ;
+  const kick = Math.sqrt(2 * jetJ * mass);
+  const jetSpeed = kick / mass;
+  const rate = cfg.pulseRate * flight.throttle;
+  const igniterJ = igniterEnergy(cfg.propellant, mass);
+  const fieldEnergyJ = fieldEnergy(cfg.coilCurrentMA, cfg.exitDia);
+  // The nozzle as half a ball of its own radius, glowing from both faces.
+  const sheds = 2 * NOZZLE_EMISSIVITY * STEFAN * NOZZLE_LIMIT_K ** 4 * 2 * Math.PI * (cfg.exitDia / 2) ** 2;
+  const limits = {
+    structural: jetJ / (FIELD_HOLDS * fieldEnergyJ),
+    heating: (NOZZLE_SOAK * energyJ * rate) / sheds,
+    instability: igniterJ / (PICKUP_SHARE * jetJ),
+  };
+  const inVacuum = pa < BEAM_VACUUM_PA;
+  const failure: Failure = !inVacuum ? 'noVacuum'
+    : limits.structural >= 1 ? 'fieldBroken'
+    : limits.instability >= 1 ? 'igniterStarved'
+    : limits.heating >= 1 ? 'nozzleMelted' : null;
+  // In air, or with pellets it cannot light, it does not run at all.
+  const lit = inVacuum && failure !== 'igniterStarved';
+  const isp = jetSpeed / G0;
+
+  return {
+    thrust: lit ? kick * rate : 0,
+    isp: lit ? isp : 0,
+    ispSeaLevel: 0,
+    ispVacuum: isp,
+    massFlow: lit ? mass * rate : 0,
+    pc: 0,
+    pe: 0,
+    pa,
+    exitMach: 0,
+    exitVelocity: jetSpeed,
+    expansionRatio: 1,
+    effectiveExitDia: cfg.exitDia,
+    flowExitDia: cfg.exitDia,
+    tc: 0,
+    gamma: 5 / 3,
+    cStarEff: 0,
+    lStar: 0,
+    combustionEff: 1,
+    nozzleEff: jetShare,
+    throatReynolds: 0,
+    state: 'ideal',
+    rough: false,
+    shudder: 0,
+    limits,
+    failure,
+    exhaust: [],
+    notes: [],
+    calculated: false,
+    settled: true,
+    magPulse: { kick, jetSpeed, jetShare, energyJ, igniterJ, igniterW: igniterJ * rate, fieldEnergyJ, periodS: 1 / rate },
+  };
+}

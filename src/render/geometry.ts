@@ -2,7 +2,7 @@ import { areaRatio, machFromAreaRatio } from '../physics/nozzle';
 import { gasFor } from '../physics/engine';
 import { EXHAUSTS, divergingWall, edCapRadii, edCapTilt, ringWallRadius } from '../physics/exhausts';
 import { isBeamType, type BeamType } from '../physics/electric';
-import { isBeam, isPulse } from '../physics/parts';
+import { isBeam, isMagPulse, isPulse } from '../physics/parts';
 import type { EngineConfig } from '../physics/types';
 
 export interface ProfilePoint {
@@ -49,6 +49,57 @@ export interface EngineProfile {
    * laid out by, and the throat and exit are both the face of its pusher plate.
    */
   pulse?: PulseLayout;
+  /**
+   * Set for a magnetic pulse engine. `points` is then the outline it is laid out by, and the
+   * throat and exit are both the mouth of its magnetic nozzle.
+   */
+  magPulse?: MagPulseLayout;
+}
+
+/** Where a magnetic pulse engine's parts stand along its length, m from the front of what is drawn. */
+export interface MagPulseLayout {
+  /** Length and radius of the end of the ship */
+  shipLen: number;
+  shipRadius: number;
+  /** Where on the centre line each pellet goes off */
+  focusX: number;
+  /** The coils, front to back: where each hoop stands and its radius */
+  coils: { x: number; r: number }[];
+}
+
+/**
+ * The outline a magnetic pulse engine is laid out by: the end of the ship, then hoops of coil
+ * that open out aft like a bell, the last as wide as the nozzle. Its proportions are a drawing's,
+ * not a design's: no source gives them.
+ */
+function magPulseProfile(cfg: EngineConfig): EngineProfile {
+  const d = cfg.exitDia;
+  const r = d / 2;
+  const shipLen = 0.35 * d;
+  const shipRadius = 0.16 * d;
+  const first = shipLen + 0.14 * d;
+  const length = shipLen + 0.72 * d;
+  const coils = [0, 1, 2, 3].map((i) => {
+    const t = i / 3;
+    // A bell's curve: opening fast at first, then levelling off.
+    return { x: first + t * (length - first), r: r * (0.52 + 0.48 * Math.sqrt(t)) };
+  });
+  return {
+    points: [{ x: 0, r: shipRadius }, { x: shipLen, r: shipRadius }, { x: first, r: coils[0].r }, { x: length, r }],
+    chamberEndX: shipLen,
+    throatX: length,
+    exitX: length,
+    length,
+    maxRadius: r,
+    offsets: [0],
+    halfHeight: 1.08 * r,
+    frontSpace: 0,
+    extension: null,
+    spike: null,
+    kink: null,
+    plug: null,
+    magPulse: { shipLen, shipRadius, focusX: first + 0.45 * (length - first), coils },
+  };
 }
 
 /** Where a pulse engine's parts stand along its length, m from the front of what is drawn. */
@@ -222,6 +273,7 @@ const DEG = Math.PI / 180;
 export function engineProfile(cfg: EngineConfig): EngineProfile {
   if (isBeam(cfg.energy)) return beamProfile(cfg);
   if (isPulse(cfg.energy)) return pulseProfile(cfg);
+  if (isMagPulse(cfg.energy)) return magPulseProfile(cfg);
   if (cfg.exhaust === 'aerospike') return aerospikeProfile(cfg);
   const rc = cfg.chamberDia / 2;
   // The wall's radius at the throat: wider than a plain throat where a plug fills its middle.

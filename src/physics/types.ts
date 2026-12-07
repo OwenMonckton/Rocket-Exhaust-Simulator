@@ -25,9 +25,11 @@ export type PropellantId =
   | 'iodine'
   | 'plasma-hydrogen'
   | 'lithium'
-  | 'pulse-tungsten';
+  | 'pulse-tungsten'
+  | 'pellet-fission'
+  | 'pellet-fusion';
 
-export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr' | 'pulse';
+export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr' | 'pulse' | 'magpulse';
 export type ExhaustId = 'bell' | 'deployable' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';
 
 export type RGB = [number, number, number];
@@ -173,6 +175,13 @@ export interface EngineConfig {
   pulseStandoffM: number;
   pulseRate: number;
   absorberTravelM: number;
+  /**
+   * A magnetic pulse engine (Mini-Mag Orion, Daedalus): the current in its nozzle's coils, in
+   * millions of amps, all the coils' turns added up. It keeps the energy of each pulse in
+   * `pulseYieldKt`, the mass thrown by each in `pulseMassKg`, how many go off a second in
+   * `pulseRate` and its nozzle's diameter in `exitDia`. Every other engine carries it and ignores it.
+   */
+  coilCurrentMA: number;
 }
 
 /** The worlds an engine can be fired on: those with a surface and air thick enough to matter. */
@@ -219,6 +228,12 @@ export type Failure =
   | 'plateBurnt'
   /** A pulse engine's plate kicked further than its shock absorbers can travel */
   | 'absorberBottomed'
+  /** A magnetic pulse engine whose field is too weak to turn the plasma of a pulse */
+  | 'fieldBroken'
+  /** A magnetic pulse engine whose nozzle soaks up more heat than it can glow away */
+  | 'nozzleMelted'
+  /** A magnetic pulse engine whose pellets give back less energy than lighting them takes */
+  | 'igniterStarved'
   /** The outside air presses back too hard for the chamber to push its gas out through the throat */
   | 'backpressure';
 
@@ -287,4 +302,6 @@ export interface SimResult {
   electric?: ElectricFigures;
   /** A nuclear pulse engine's own figures; absent for every other engine */
   pulse?: import('./pulse').PulseFigures;
+  /** A magnetic pulse engine's own figures; absent for every other engine */
+  magPulse?: import('./magPulse').MagPulseFigures;
 }

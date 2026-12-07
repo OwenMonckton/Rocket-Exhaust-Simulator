@@ -54,15 +54,15 @@ describe('nuclear pulse as an energy source', () => {
 describe('links', () => {
   it('carry a pulse engine whole', () => {
     const s = { config: sanitize({ ...pulse, pulseYieldKt: 0.15, pulseStandoffM: 30, absorberTravelM: 20 }), flight: { altitudeKm: 12, throttle: 0.8 } };
-    expect(encodeState(s).startsWith('v9.')).toBe(true);
+    expect(encodeState(s).startsWith('v10.')).toBe(true);
     expect(decodeState(encodeState(s))).toEqual(s);
   });
 
   it('open as before when made before pulse engines', () => {
     const s = { config: merlin, flight: { altitudeKm: 3, throttle: 1 } };
-    const packed = JSON.parse(atob(encodeState(s).slice(3).replace(/-/g, '+').replace(/_/g, '/')));
+    const packed = JSON.parse(atob(encodeState(s).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     // A v8 link: the same entries without the five pulse settings before the world.
-    const old = [...packed.slice(0, -6), packed[packed.length - 1]];
+    const old = [...packed.slice(0, -7), packed[packed.length - 1]];
     const v8 = `v8.${btoa(JSON.stringify(old)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
     expect(decodeState(v8)).toEqual(s);
   });

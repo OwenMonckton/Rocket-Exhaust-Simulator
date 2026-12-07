@@ -1,5 +1,5 @@
 import { simulate } from '../physics/engine';
-import { isElectric, isPulse } from '../physics/parts';
+import { isElectric, isMagPulse, isPulse } from '../physics/parts';
 import { PRESETS, type Preset } from '../physics/presets';
 import type { WorldId } from '../physics/types';
 import { worldOf } from '../physics/worlds';
@@ -58,6 +58,19 @@ export function silhouettePath(config: EngineConfig): string {
     return box(x, y - shipR, ship, 2 * shipR) + box(x + ship, y - 0.7 * shipR, gap, 1.5) + box(x + ship, y + 0.7 * shipR - 1.5, gap, 1.5)
       + box(x + ship + gap, y - profile.maxRadius * k, plate, 2 * profile.maxRadius * k);
   }
+  if (profile.magPulse) {
+    // A magnetic pulse engine's card: the ship's end, and its coils seen edge on, opening out aft.
+    const k = Math.min((W - 24) / profile.length, (H - 8) / (2 * profile.maxRadius));
+    const x = (W - profile.length * k) / 2;
+    const y = H / 2;
+    const box = (bx: number, by: number, bw: number, bh: number) => {
+      const [l, t, rt, b] = [bx, by, bx + bw, by + bh].map((n) => n.toFixed(1));
+      return `M${l} ${t}L${rt} ${t}L${rt} ${b}L${l} ${b}Z`;
+    };
+    const m = profile.magPulse;
+    const coils = m.coils.map((c) => box(x + c.x * k - 1.5, y - c.r * k, 3, 3) + box(x + c.x * k - 1.5, y + c.r * k - 3, 3, 3)).join('');
+    return box(x, y - m.shipRadius * k, m.shipLen * k, 2 * m.shipRadius * k) + box(x + m.shipLen * k, y - 0.75, (m.focusX - m.shipLen) * k * 0.6, 1.5) + coils;
+  }
   const { points } = profile;
   const x0 = points[0].x;
   const length = points[points.length - 1].x - x0 || 1;
@@ -74,7 +87,7 @@ export function silhouettePath(config: EngineConfig): string {
 const GROUPS: { title: string; holds: (p: Preset) => boolean }[] = [
   { title: 'Liquid-fuelled', holds: (p) => p.config.energy === 'combustion' },
   { title: 'Solid', holds: (p) => p.config.energy === 'solid' },
-  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' || isPulse(p.config.energy) },
+  { title: 'Nuclear', holds: (p) => p.config.energy === 'reactor' || p.config.energy === 'saltwater' || isPulse(p.config.energy) || isMagPulse(p.config.energy) },
   { title: 'Electric', holds: (p) => isElectric(p.config.energy) },
 ];
 

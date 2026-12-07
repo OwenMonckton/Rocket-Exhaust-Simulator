@@ -42,7 +42,8 @@ export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
   if (energy === 'ion') return ['structural'];
   if (energy === 'hall' || energy === 'vasimr') return ['heating'];
   // A pulse engine's three are its plate's stress, its plate's heating and its absorbers' travel.
-  if (energy === 'pulse') return ['structural', 'heating', 'instability'];
+  // A magnetic pulse engine's are its field, its nozzle's heat and its igniter.
+  if (energy === 'pulse' || energy === 'magpulse') return ['structural', 'heating', 'instability'];
   return ENERGY_SOURCES[energy].kind ? ['structural', 'heating'] : ['structural', 'heating', 'instability'];
 }
 
@@ -50,7 +51,9 @@ export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
 export function rowsHidden(energy: EnergyId): string[] {
   // A pulse engine has no nozzle or gas either, but it does run in air, after a fashion.
   if (energy === 'pulse') return ['nozzleRow', 'pressRow', 'simRow'];
-  return ENERGY_SOURCES[energy].kind === 'beam' ? ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'] : [];
+  // A magnetic pulse engine, like a beam thruster, does not run in air at all.
+  const kind = ENERGY_SOURCES[energy].kind;
+  return kind === 'beam' || kind === 'magpulse' ? ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'] : [];
 }
 
 /**
@@ -103,6 +106,38 @@ export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'
     flowSub: `one ${whole(cfg.pulseMassKg)} kg charge every ${p.periodS.toFixed(2)} s`,
     exhaust: p.inAir ? 'Tungsten plasma, and a fireball of air' : 'Tungsten plasma',
     colour: p.inAir ? 'Colour: air heated white, cooling through yellow.' : 'Colour: tungsten heated white, cooling to a pale blue.',
+  };
+}
+
+const three = (v: number) => Number(v.toPrecision(3)).toLocaleString('en-US');
+/** A figure with the prefix that suits its size: 72 MJ, 675 GW. */
+export function fmtBig(v: number, unit: string): string {
+  for (const [size, prefix] of [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k']] as const) {
+    if (v >= size) return `${three(v / size)} ${prefix}${unit}`;
+  }
+  return `${three(v)} ${unit}`;
+}
+
+/**
+ * What a magnetic pulse engine's panel says where an engine's would talk of gas: the kick of each
+ * pulse, how fast its jet leaves and how much of the pulse's energy is in it, what it takes to
+ * light each pellet, and how often one is spent.
+ */
+export function magPulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg' | 'propellant'>, fire: number): Record<'run' | 'pulse' | 'pulseLabel' | 'pulseTip' | 'temp' | 'tempLabel' | 'tempSub' | 'igniter' | 'flowSub' | 'exhaust' | 'colour', string> {
+  const m = r.magPulse!;
+  const mass = cfg.pulseMassKg >= 1 ? `${three(cfg.pulseMassKg)} kg` : cfg.pulseMassKg >= 0.001 ? `${three(cfg.pulseMassKg * 1000)} g` : `${three(cfg.pulseMassKg * 1e6)} mg`;
+  return {
+    run: fire <= 0 ? (r.failure === 'noVacuum' ? 'Will not light in air' : 'Forecast: the engine is unlit') : fire < 1 ? 'Running up' : 'Live readings',
+    pulse: fmtImpulse(m.kick),
+    pulseLabel: 'Each pulse',
+    pulseTip: 'The push one pulse gives the engine through its magnetic field. The thrust above is these pushes averaged out.',
+    temp: `${three(m.jetSpeed / 1000)} km/s / ${Math.round(m.jetShare * 100)}%`,
+    tempLabel: 'Jet speed / share of energy in the jet',
+    tempSub: '',
+    igniter: `${fmtBig(m.igniterJ, 'J')} a pulse, ${fmtBig(m.igniterW, 'W')} on average`,
+    flowSub: m.periodS >= 1 ? `one ${mass} pulse every ${three(m.periodS)} s` : `${three(1 / m.periodS)} pellets of ${mass} a second`,
+    exhaust: cfg.propellant === 'pellet-fusion' ? 'Plasma of helium and hydrogen' : 'Plasma of plastic and curium',
+    colour: 'Colour: plasma glowing a pale blue-white.',
   };
 }
 
@@ -260,7 +295,7 @@ const html = `
       <span class="k" data-r="voltsLabel">Voltage / beam current</span><span class="v small" data-r="volts"></span>
     </div>
     <div class="stat" data-r="pulseRow" title="The kick one blast gives the plate, and how fast that sets the plate moving toward the ship. The thrust above is these kicks averaged out by the shock absorbers. In air the blast adds a great deal, and that part is an estimate, good to a factor of two or three.">
-      <span class="k">Each pulse / plate kick</span><span class="v small" data-r="pulse"></span><span class="d" data-r="pulseSub"></span>
+      <span class="k" data-r="pulseLabel">Each pulse / plate kick</span><span class="v small" data-r="pulse"></span><span class="d" data-r="pulseSub"></span>
     </div>
     <div class="stat" data-r="tempRow" title="Flame temperature inside the chamber, and how fast the exhaust leaves the nozzle.">
       <span class="k" data-r="tempLabel">Flame temp / exhaust speed</span><span class="v small" data-r="temp"></span><span class="d" data-r="tempSub"></span>
@@ -318,6 +353,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
   const tempRow = get('tempRow');
   const pulseRow = get('pulseRow');
   const TEMP_TIP = tempRow.title;
+  const PULSE_TIP = pulseRow.title;
   const hideable = ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'];
 
   // The figures change many times a second, so a screen reader is not pointed at them. It is
@@ -349,10 +385,19 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     const shown = gaugesFor(energy);
     const beam = ENERGY_SOURCES[energy].kind === 'beam' && propellant ? beamReadout(r, propellant, fire, energy) : null;
     const pulse = r.pulse && config ? pulseReadout(r, config) : null;
-    pulseRow.hidden = !pulse;
+    const mag = r.magPulse && config ? magPulseReadout(r, config, fire) : null;
+    pulseRow.hidden = !pulse && !mag;
+    set('pulseLabel', mag ? mag.pulseLabel : 'Each pulse / plate kick');
+    const pulseTip = mag ? mag.pulseTip : PULSE_TIP;
+    if (pulseRow.title !== pulseTip) pulseRow.title = pulseTip;
     const hidden = rowsHidden(energy);
     for (const name of hideable) get(name).hidden = hidden.includes(name);
-    voltsRow.hidden = !beam;
+    voltsRow.hidden = !beam && !mag;
+    if (mag) {
+      set('voltsLabel', 'Igniter');
+      const tip = 'The energy it takes to light each pellet, and that as a steady power. The engine has to pick it back up from its own jet.';
+      if (voltsRow.title !== tip) voltsRow.title = tip;
+    }
     if (beam) {
       const volts = voltsRowCopy(energy);
       set('voltsLabel', volts.label);
@@ -361,7 +406,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     // On another world, whether the exhaust burns in the air there: beside the nozzle, in plain view.
     set('air', airNote);
     airRow.hidden = airNote === '';
-    const tempTip = pulse ? 'How fast the debris of each charge travels, and how much of it strikes the plate. The rest misses and is wasted.' : beam ? 'How fast the charged atoms leave the thruster.' : r.electric ? 'Temperature the gas is heated to, and how fast the exhaust leaves the nozzle.' : TEMP_TIP;
+    const tempTip = mag ? 'How fast the jet leaves the magnetic nozzle, and how much of each pulse’s energy ends up in it. The rest leaves as radiation and particles the field cannot turn.' : pulse ? 'How fast the debris of each charge travels, and how much of it strikes the plate. The rest misses and is wasted.' : beam ? 'How fast the charged atoms leave the thruster.' : r.electric ? 'Temperature the gas is heated to, and how fast the exhaust leaves the nozzle.' : TEMP_TIP;
     if (tempRow.title !== tempTip) tempRow.title = tempTip;
     powerRow.hidden = !r.electric;
     set('tempLabel', r.electric ? 'Gas temp / exhaust speed' : 'Flame temp / exhaust speed');
@@ -429,7 +474,13 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
       // An example that has been changed still says how far its flow is from stock.
       if (stock) set('flowSub', delta(r.massFlow, stock.massFlow));
     }
-    set('volts', beam ? beam.volts : '');
+    set('volts', beam ? beam.volts : mag ? mag.igniter : '');
+    if (mag) {
+      for (const name of ['run', 'pulse', 'temp', 'tempLabel', 'tempSub', 'exhaust', 'colour'] as const) set(name, mag[name]);
+      set('pulseSub', '');
+      exhaustRow.hidden = false;
+      set('flowSub', stock ? delta(r.massFlow, stock.massFlow) : mag.flowSub);
+    }
     if (pulse) {
       for (const name of ['pulse', 'pulseSub', 'temp', 'tempLabel', 'tempSub', 'exhaust', 'colour'] as const) set(name, pulse[name]);
       exhaustRow.hidden = false;

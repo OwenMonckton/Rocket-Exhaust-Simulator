@@ -36,6 +36,7 @@ const base: EngineConfig = {
   pulseStandoffM: 23.2,
   pulseRate: 1.163,
   absorberTravelM: 13,
+  coilCurrentMA: 50,
 };
 const sl = { altitudeKm: 0, throttle: 1 };
 

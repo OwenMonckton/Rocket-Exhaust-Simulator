@@ -4,7 +4,7 @@ import { EXHAUSTS } from './exhausts';
 
 import { mixRange, resolveGas } from './gasSource';
 import { SIGMA_ALLOW_BAR } from './limits';
-import { ENERGY_SOURCES, isBeam, isElectric, isPulse, propellantsFor, isBodiless } from './parts';
+import { ENERGY_SOURCES, isBeam, isElectric, isMagPulse, isPulse, propellantsFor, isBodiless } from './parts';
 import { isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExhaustId, PropellantId } from './types';
 
@@ -71,7 +71,9 @@ export function withEnergy(cfg: EngineConfig, energy: EnergyId, throttle = 1): E
   // Nor is there any keeping a throat for a pulse engine, which has none: it starts as the 10 m
   // module of the 1964 study, and coming from one starts from the blank engine.
   if (isPulse(energy)) return pulseStarter();
-  if (isElectric(cfg.energy) || isPulse(cfg.energy)) {
+  // A magnetic pulse engine starts as Mini-Mag Orion.
+  if (isMagPulse(energy)) return magPulseStarter();
+  if (isElectric(cfg.energy) || isPulse(cfg.energy) || isMagPulse(cfg.energy)) {
     const blank = { ...starterEngine(), powerKW: cfg.powerKW, voltage: cfg.voltage };
     return withEnergy(blank, energy);
   }
@@ -158,6 +160,23 @@ function pulseStarter(): EngineConfig {
     wall: R.wall.fallback,
     ...PULSE_DEFAULTS,
     pulseRate: 1 / 0.86,
+  });
+}
+
+/** What a magnetic pulse engine starts as: Mini-Mag Orion (Ewig and Andrews, 2003). */
+function magPulseStarter(): EngineConfig {
+  const R = rangesFor('magpulse');
+  return sanitize({
+    ...starterEngine(),
+    presetId: null,
+    energy: 'magpulse',
+    propellant: propellantsFor('magpulse')[0],
+    exhaust: 'none',
+    exitDia: R.exitDia.fallback,
+    pulseYieldKt: R.pulseYieldKt.fallback,
+    pulseMassKg: R.pulseMassKg.fallback,
+    pulseRate: R.pulseRate.fallback,
+    coilCurrentMA: R.coilCurrentMA.fallback,
   });
 }
 

@@ -11,8 +11,9 @@ import {
 import { FUEL_IDS, OXIDISER_IDS, isFuelId, isOxidiserId } from './chem/ingredients';
 import { mixRange, resolveGas, type GasSource } from './gasSource';
 import { simulateBeam } from './electric';
-import { simulatePulse } from './pulse';
-import { ENERGY_SOURCES, isBeam, isBodiless, isElectric, isEnergyId, isPulse, propellantsFor } from './parts';
+import { simulateMagPulse } from './magPulse';
+import { KT_J, simulatePulse } from './pulse';
+import { ENERGY_SOURCES, isBeam, isBodiless, isElectric, isEnergyId, isMagPulse, isPulse, propellantsFor } from './parts';
 import { EXHAUSTS, defaultInnerExitDia, fixedExitLimits, isExhaustId } from './exhausts';
 import { PROPELLANTS, isPropellantId } from './propellants';
 import type { EnergyId, EngineConfig, ExpansionState, FlightState, SimResult, WorldId } from './types';
@@ -78,6 +79,8 @@ export const RANGES = {
   pulseStandoffM: { min: 5, max: 150, fallback: 23.2 },
   pulseRate: { min: 0.2, max: 1.25, fallback: 1.163 },
   absorberTravelM: { min: 1, max: 40, fallback: 13 },
+  /** The current in a magnetic pulse engine's coils, millions of amps: Mini-Mag Orion's five coils of 10 MA */
+  coilCurrentMA: { min: 1, max: 500, fallback: 50 },
   altitudeKm: { min: 0, max: 100, fallback: 0 },
   throttle: { min: 0.4, max: 1, fallback: 1 },
 } satisfies Record<string, Range>;
@@ -89,6 +92,20 @@ export const PULSE_DEFAULTS = {
   pulseStandoffM: RANGES.pulseStandoffM.fallback,
   pulseRate: RANGES.pulseRate.fallback,
   absorberTravelM: RANGES.absorberTravelM.fallback,
+  coilCurrentMA: RANGES.coilCurrentMA.fallback,
+};
+
+/**
+ * A magnetic pulse engine keeps its pulse in the plate engine's settings, over spans of its own:
+ * pellets of a tenth of a gram to tens of kilograms, releasing 4 to 4,000 GJ (kept in kilotons),
+ * from one every ten seconds to hundreds a second, in a nozzle 2 to 200 m across (kept in
+ * `exitDia`). The fallbacks are Mini-Mag Orion's: 280 GJ, 11.2 kg, one a second, 10 m.
+ */
+const MAGPULSE: Partial<Record<keyof typeof RANGES, Range>> = {
+  pulseYieldKt: { min: 0.001, max: 1, fallback: 280e9 / KT_J },
+  pulseMassKg: { min: 0.0001, max: 50, fallback: 11.2 },
+  pulseRate: { min: 0.1, max: 500, fallback: 1 },
+  exitDia: { min: 2, max: 200, fallback: 10 },
 };
 
 /**
@@ -130,6 +147,7 @@ const BEAM: Partial<Record<EnergyId, Partial<Record<keyof typeof RANGES, Range>>
 export function rangesFor(energy: EnergyId): typeof RANGES {
   if (BEAM[energy]) return { ...RANGES, ...BEAM[energy] };
   if (isPulse(energy)) return { ...RANGES, ...PULSE };
+  if (isMagPulse(energy)) return { ...RANGES, ...MAGPULSE };
   return ENERGY_SOURCES[energy]?.kind === 'thermal' ? { ...RANGES, ...SMALL } : RANGES;
 }
 
@@ -268,11 +286,12 @@ export function sanitize(cfg: EngineConfig): EngineConfig {
     powerKW: clampTo(cfg.powerKW, R.powerKW),
     voltage: clampTo(cfg.voltage, R.voltage),
     regenCooled: cfg.regenCooled === true,
-    pulseYieldKt: clampTo(cfg.pulseYieldKt, RANGES.pulseYieldKt),
-    pulseMassKg: clampTo(cfg.pulseMassKg, RANGES.pulseMassKg),
+    pulseYieldKt: clampTo(cfg.pulseYieldKt, R.pulseYieldKt),
+    pulseMassKg: clampTo(cfg.pulseMassKg, R.pulseMassKg),
     pulseStandoffM: clampTo(cfg.pulseStandoffM, RANGES.pulseStandoffM),
-    pulseRate: clampTo(cfg.pulseRate, RANGES.pulseRate),
+    pulseRate: clampTo(cfg.pulseRate, R.pulseRate),
     absorberTravelM: clampTo(cfg.absorberTravelM, RANGES.absorberTravelM),
+    coilCurrentMA: clampTo(cfg.coilCurrentMA, RANGES.coilCurrentMA),
   };
 }
 
@@ -334,6 +353,7 @@ export function simulate(rawCfg: EngineConfig, rawFlight: FlightState): SimResul
   if (isBeam(cfg.energy)) return simulateBeam(cfg, flight);
   // Nor has a pulse engine.
   if (isPulse(cfg.energy)) return simulatePulse(cfg, flight);
+  if (isMagPulse(cfg.energy)) return simulateMagPulse(cfg, flight);
   const prop = PROPELLANTS[cfg.propellant];
   const source = ENERGY_SOURCES[cfg.energy];
   const throttle = source.throttleable ? flight.throttle : 1;

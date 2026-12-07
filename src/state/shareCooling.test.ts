@@ -10,14 +10,14 @@ describe('regenerative cooling in a shared link', () => {
 
   it('survives the trip through a link', () => {
     const link = encodeState({ config, flight });
-    expect(link.startsWith('v9.')).toBe(true);
+    expect(link.startsWith('v10.')).toBe(true);
     expect(decodeState(link)!.config.regenCooled).toBe(true);
     expect(decodeState(encodeState({ config: { ...config, regenCooled: false }, flight }))!.config.regenCooled).toBe(false);
   });
 
   it('is off in a link made before the setting existed', () => {
-    const packed = JSON.parse(atob(encodeState({ config, flight }).slice(3).replace(/-/g, '+').replace(/_/g, '/'))) as unknown[];
-    expect(packed).toHaveLength(32);
+    const packed = JSON.parse(atob(encodeState({ config, flight }).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as unknown[];
+    expect(packed).toHaveLength(33);
     // A v7 link is the same without the cooling, which sits just before the world.
     const old = [...packed.slice(0, 25), packed[26]];
     const v7 = `v7.${btoa(JSON.stringify(old)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;

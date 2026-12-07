@@ -3,6 +3,7 @@ import { FUEL_IDS, OXIDISER_IDS } from './chem/ingredients';
 import { PULSE_DEFAULTS, sanitize, simulate } from './engine';
 import { ENERGY_SOURCES } from './parts';
 import { PROPELLANTS } from './propellants';
+import { KT_J } from './pulse';
 import { chamberShape, starterEngine, wallFor } from './reshape';
 import type { EngineConfig, ExhaustId, PropellantId } from './types';
 
@@ -45,6 +46,11 @@ interface Spec {
    * then unused. With no yield given, the yield that gives the published thrust is worked out.
    */
   pulse?: { yieldKt?: number; massKg: number; standoffM: number; periodS: number; plateDiaM: number; thicknessM: number; travelM: number };
+  /**
+   * A magnetic pulse engine: the energy and mass of each pulse, how many a second, its nozzle's
+   * diameter and its coils' current. The engine dimensions above are then unused.
+   */
+  magPulse?: { energyGJ: number; massKg: number; rate: number; nozzleDiaM: number; currentMA: number };
   published: Preset['published'];
 }
 
@@ -260,6 +266,28 @@ const SPECS: Spec[] = [
     pulse: { massKg: 450, standoffM: 46.4, periodS: 0.87, plateDiaM: 20, thicknessM: 0.075, travelM: 15 },
     published: { thrustKN: 16000, atVacuum: true, ispVac: 3150 },
   },
+  // Magnetic pulse (magPulse.ts). Mini-Mag Orion: Ewig and Andrews, AIAA 2003-4525, Table 1.
+  // The mass of each pulse is not in the paper: 11.2 kg is what its thrust and efficiency imply.
+  // The nozzle's 10 m is an assumption; its five coils carry 10 MA each.
+  {
+    id: 'mini-mag-orion',
+    name: 'Mini-Mag Orion',
+    blurb: 'Andrews Space’s 2003 design: a pellet of curium squeezed by a pulse of current until it goes off, once a second, inside a magnetic nozzle that turns the plasma into a jet. The paper gives 280 GJ a pulse but not the mass thrown: the 11.2 kg here is what its thrust and efficiency imply, so neither is a check on the model.',
+    ...BEAM_SPEC, propellant: 'pellet-fission',
+    magPulse: { energyGJ: 280, massKg: 11.2, rate: 1, nozzleDiaM: 10, currentMA: 50 },
+    published: { thrustKN: 1100, atVacuum: true, ispVac: 10000 },
+  },
+  // Daedalus, first stage: British Interplanetary Society, 1978, at second hand (Atomic Rockets,
+  // Wikipedia, a 2023 thesis): 7,540 kN, 10,600 km/s, 250 pellets a second of 2.84 g, 0.175 burnt.
+  // A chamber of 50 m radius. The 27 MA is an assumption, with no source.
+  {
+    id: 'daedalus',
+    name: 'Daedalus',
+    blurb: 'The British Interplanetary Society’s 1978 starship, first stage: 250 pellets of deuterium and helium-3 a second, each lit by electron beams in a magnetic nozzle 100 metres across, to reach a tenth of the speed of light. Its figures here are at second hand, and the share of energy in the jet is fitted to them. The second stage, a tenth the size, is not modelled.',
+    ...BEAM_SPEC, propellant: 'pellet-fusion',
+    magPulse: { energyGJ: 175, massKg: 0.00284, rate: 250, nozzleDiaM: 100, currentMA: 27 },
+    published: { thrustKN: 7540, atVacuum: true, ispVac: 1080000 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -304,6 +332,21 @@ function build(s: Spec): Preset {
       const trial = simulate(config, { altitudeKm: 100, throttle: 1 }).thrust;
       config = withYield(Number((((s.published.thrustKN * 1000) / trial) ** 2).toPrecision(3)));
     }
+    return { id: s.id, name: s.name, blurb: s.blurb, config, published: s.published };
+  }
+  if (s.magPulse) {
+    const config = sanitize({
+      ...starterEngine(),
+      presetId: s.id,
+      energy: 'magpulse',
+      exhaust: 'none',
+      propellant: s.propellant,
+      exitDia: s.magPulse.nozzleDiaM,
+      pulseYieldKt: (s.magPulse.energyGJ * 1e9) / KT_J,
+      pulseMassKg: s.magPulse.massKg,
+      pulseRate: s.magPulse.rate,
+      coilCurrentMA: s.magPulse.currentMA,
+    });
     return { id: s.id, name: s.name, blurb: s.blurb, config, published: s.published };
   }
   const electric = s.powerKW !== undefined;

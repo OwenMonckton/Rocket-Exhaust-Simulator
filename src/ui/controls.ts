@@ -2,7 +2,8 @@ import { RANGES, altitudeRange, rangesFor } from '../physics/engine';
 import { WORLDS, WORLD_IDS, worldOf } from '../physics/worlds';
 import { mixRange } from '../physics/gasSource';
 import { fixedExitLimits } from '../physics/exhausts';
-import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isBodiless, isElectric, isPulse, propellantsFor } from '../physics/parts';
+import { ENERGY_IDS, ENERGY_SOURCES, EXHAUSTS, EXHAUST_IDS, isBeam, isBodiless, isElectric, isMagPulse, isPulse, propellantsFor } from '../physics/parts';
+import { KT_J } from '../physics/pulse';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, EnergyId, ExhaustId, FlightState, PropellantId, WorldId } from '../physics/types';
 import { FUELS, FUEL_IDS, NO_OXIDISER, OXIDISERS, OXIDISER_IDS, type Ingredient } from '../physics/chem/ingredients';
@@ -132,7 +133,12 @@ const PULSE_HIDES = new Set([...BEAM_HIDES, 'cooling', 'fuel', 'oxidiser', 'powe
 /** The controls only a pulse engine has: its charge, its timing, its plate's thickness and its absorbers. */
 const PULSE_ONLY = new Set(['pulseYieldKt', 'pulseMassKg', 'pulseStandoffM', 'pulseRate', 'wall', 'absorberTravelM']);
 /** True for a control an engine built round `energy` has no use for, whatever else may hide it. */
+/** The controls a magnetic pulse engine has no use for: all those, and the plate engine's standoff, plate and absorbers. */
+const MAGPULSE_HIDES = new Set([...PULSE_HIDES, 'pulseStandoffM', 'wall', 'absorberTravelM']);
 export function hiddenFor(energy: EnergyId, id: string): boolean {
+  if (isMagPulse(energy)) return MAGPULSE_HIDES.has(id);
+  // Only a magnetic pulse engine has coils.
+  if (id === 'coilCurrentMA') return true;
   if (isPulse(energy)) return PULSE_HIDES.has(id);
   return PULSE_ONLY.has(id) || (isBeam(energy) && BEAM_HIDES.has(id));
 }
@@ -149,6 +155,29 @@ export function formatRate(perSecond: number): string {
 export function plateThicknessText(thicknessM: number, diaM: number): string {
   const tonnes = (7850 * (Math.PI / 4) * diaM ** 2 * thicknessM) / 1000;
   return `${(thicknessM * 100).toFixed(1)} cm, ${tonnes >= 10 ? Math.round(tonnes).toLocaleString('en-US') : tonnes.toFixed(1)} tonnes`;
+}
+
+const three = (v: number) => Number(v.toPrecision(3)).toLocaleString('en-US');
+/** The energy of a magnetic pulse engine's pulse, which is kept in kilotons, in gigajoules. */
+export function formatPulseEnergy(kt: number): string {
+  return `${three((kt * KT_J) / 1e9)} GJ`;
+}
+/** That energy as the slider sets it: a round figure of gigajoules, kept in kilotons. */
+export function roundPulseEnergy(kt: number): number {
+  return (Number(((kt * KT_J) / 1e9).toPrecision(3)) * 1e9) / KT_J;
+}
+/** What one pulse throws out, in the unit that suits it. */
+export function formatPelletMass(kg: number): string {
+  if (kg >= 1) return `${three(kg)} kg`;
+  return kg >= 0.001 ? `${three(kg * 1000)} g` : `${three(kg * 1e6)} mg`;
+}
+/** How many pellets go off a second. */
+export function formatPulseRate(perSecond: number): string {
+  return `${three(perSecond)} a second`;
+}
+/** The current in a magnetic nozzle's coils. */
+export function formatCoilCurrent(ma: number): string {
+  return `${three(ma)} MA`;
 }
 
 /** A voltage, with a comma in the thousands. */
@@ -198,6 +227,7 @@ export function powerTip(energy: EnergyId): string {
 /** The throttle's tip: a beam thruster has no chamber pressure to lower. */
 export function throttleTip(energy: EnergyId): string {
   if (isPulse(energy)) return TIPS.throttlePulse;
+  if (isMagPulse(energy)) return TIPS.throttleMagPulse;
   return isBeam(energy) ? TIPS.throttleBeam : TIPS.throttle;
 }
 
@@ -226,6 +256,7 @@ export function scaleEntry(shown: string, typed: string, value: number): number 
 /** The heading over the sliders that size the engine: a beam thruster has no pressure to set. */
 export function tuneTitle(energy: EnergyId): string {
   if (isPulse(energy)) return 'Charge and plate';
+  if (isMagPulse(energy)) return 'Pellet and nozzle';
   return isBeam(energy) ? 'Size and power' : 'Size and pressure';
 }
 
@@ -281,6 +312,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
  * throttle into the console under the picture. Returns a function that syncs them to the latest state.
  */
 export function createControls(root: HTMLElement, flightRoot: HTMLElement, store: Store): (s: AppState) => void {
+  const magPulse = () => isMagPulse(store.get().config.energy);
   const dim = (key: 'chamberDia' | 'chamberLen' | 'throatDia' | 'exitDia', label: string): SliderSpec => ({
     id: key,
     label,
@@ -300,6 +332,8 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
     describe: (s) =>
       key === 'exitDia' && isPulse(s.config.energy)
         ? { label: 'Plate diameter', tip: TIPS.plateDia }
+        : key === 'exitDia' && isMagPulse(s.config.energy)
+        ? { label: 'Nozzle diameter', tip: TIPS.nozzleDia }
         : key === 'exitDia' && isBeam(s.config.energy)
         ? { label: 'Thruster diameter', tip: TIPS.beamDia }
         : s.config.exhaust === 'aerospike' ? AEROSPIKE_DIMS[key] : { label, tip: TIPS[key] },
@@ -422,20 +456,22 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           label: 'Charge yield',
           tip: TIPS.pulseYieldKt,
           log: true,
-          range: () => RANGES.pulseYieldKt,
+          range: (s) => rangesFor(s.config.energy).pulseYieldKt,
           get: (s) => s.config.pulseYieldKt,
-          set: (v) => store.set({ config: { pulseYieldKt: Number(v.toPrecision(3)) } }),
-          format: (v) => formatYield(v),
+          set: (v) => store.set({ config: { pulseYieldKt: magPulse() ? roundPulseEnergy(v) : Number(v.toPrecision(3)) } }),
+          format: (v, s) => (isMagPulse(s.config.energy) ? formatPulseEnergy(v) : formatYield(v)),
+          describe: (s) => (isMagPulse(s.config.energy) ? { label: 'Energy per pulse', tip: TIPS.pulseEnergy } : { label: 'Charge yield', tip: TIPS.pulseYieldKt }),
         },
         {
           id: 'pulseMassKg',
           label: 'Charge mass',
           tip: TIPS.pulseMassKg,
           log: true,
-          range: () => RANGES.pulseMassKg,
+          range: (s) => rangesFor(s.config.energy).pulseMassKg,
           get: (s) => s.config.pulseMassKg,
-          set: (v) => store.set({ config: { pulseMassKg: Math.round(v) } }),
-          format: (v) => `${Math.round(v).toLocaleString('en-US')} kg`,
+          set: (v) => store.set({ config: { pulseMassKg: magPulse() ? Number(v.toPrecision(3)) : Math.round(v) } }),
+          format: (v, s) => (isMagPulse(s.config.energy) ? formatPelletMass(v) : `${Math.round(v).toLocaleString('en-US')} kg`),
+          describe: (s) => (isMagPulse(s.config.energy) ? { label: 'Mass per pulse', tip: TIPS.pelletMass } : { label: 'Charge mass', tip: TIPS.pulseMassKg }),
         },
         {
           id: 'pulseStandoffM',
@@ -451,12 +487,25 @@ export function createControls(root: HTMLElement, flightRoot: HTMLElement, store
           id: 'pulseRate',
           label: 'Pulses a second',
           tip: TIPS.pulseRate,
-          range: () => RANGES.pulseRate,
+          // A magnetic pulse engine's runs from one every ten seconds to hundreds a second.
+          log: (s) => isMagPulse(s.config.energy),
+          range: (s) => rangesFor(s.config.energy).pulseRate,
           get: (s) => s.config.pulseRate,
-          set: (v) => store.set({ config: { pulseRate: Math.round(v * 1000) / 1000 } }),
-          format: (v) => formatRate(v),
+          set: (v) => store.set({ config: { pulseRate: magPulse() ? Number(v.toPrecision(3)) : Math.round(v * 1000) / 1000 } }),
+          format: (v, s) => (isMagPulse(s.config.energy) ? formatPulseRate(v) : formatRate(v)),
+          describe: (s) => ({ label: 'Pulses a second', tip: isMagPulse(s.config.energy) ? TIPS.magPulseRate : TIPS.pulseRate }),
         },
         dim('exitDia', 'Exit diameter'),
+        {
+          id: 'coilCurrentMA',
+          label: 'Coil current',
+          tip: TIPS.coilCurrentMA,
+          log: true,
+          range: () => RANGES.coilCurrentMA,
+          get: (s) => s.config.coilCurrentMA,
+          set: (v) => store.set({ config: { coilCurrentMA: Number(v.toPrecision(3)) } }),
+          format: (v) => formatCoilCurrent(v),
+        },
         {
           id: 'wall',
           label: 'Plate thickness',

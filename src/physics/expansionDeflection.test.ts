@@ -153,7 +153,7 @@ describe('links', () => {
   it('carry an expansion-deflection nozzle and its plug', () => {
     const state = { config: ed({ ...roomy, plugShare: 0.55 }), flight };
     const link = encodeState(state);
-    expect(link.startsWith('v9.')).toBe(true);
+    expect(link.startsWith('v10.')).toBe(true);
     const opened = decodeState(link)!;
     expect(opened.config.exhaust).toBe('expansionDeflection');
     expect(opened.config.plugShare).toBeCloseTo(0.55, 9);
@@ -161,13 +161,13 @@ describe('links', () => {
   });
 
   /** A link's payload, and a link rebuilt from an edited payload under any version. */
-  const payload = (link: string): unknown[] => JSON.parse(atob(link.slice(3).replace(/-/g, '+').replace(/_/g, '/')));
+  const payload = (link: string): unknown[] => JSON.parse(atob(link.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
   const relink = (version: string, a: unknown[]) => `${version}.${btoa(JSON.stringify(a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 
   it('still open when made before the plug existed, with the default plug', () => {
     const state = { config: sanitize({ ...starterEngine(), exhaust: 'cone', coneAngleDeg: 22 }), flight };
     const now = payload(encodeState(state));
-    expect(now).toHaveLength(32);
+    expect(now).toHaveLength(33);
     const old = decodeState(relink('v4', now.slice(0, 22)))!;
     expect(old).toEqual(state);
     expect(old.config.plugShare).toBe(0.7);

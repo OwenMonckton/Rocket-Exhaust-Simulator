@@ -1,5 +1,38 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`example engine shapes > shape of daedalus 1`] = `
+{
+  "exitX": 107,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 54,
+  "length": 107,
+  "maxRadius": 50,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      16,
+    ],
+    [
+      35,
+      16,
+    ],
+    [
+      49,
+      26,
+    ],
+    [
+      107,
+      50,
+    ],
+  ],
+  "throatX": 107,
+}
+`;
+
 exports[`example engine shapes > shape of f-1 1`] = `
 {
   "exitX": 5.072511181,
@@ -672,6 +705,39 @@ exports[`example engine shapes > shape of merlin-vac 1`] = `
     ],
   ],
   "throatX": 0.5363979701,
+}
+`;
+
+exports[`example engine shapes > shape of mini-mag-orion 1`] = `
+{
+  "exitX": 10.7,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 5.4,
+  "length": 10.7,
+  "maxRadius": 5,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      1.6,
+    ],
+    [
+      3.5,
+      1.6,
+    ],
+    [
+      4.9,
+      2.6,
+    ],
+    [
+      10.7,
+      5,
+    ],
+  ],
+  "throatX": 10.7,
 }
 `;
 

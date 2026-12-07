@@ -461,6 +461,19 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     energy: 'pulse',
     oxidiser: 'a fission charge to throw it',
   },
+  // What a magnetic pulse engine sets off in its nozzle. Not gases in a nozzle wall either.
+  'pellet-fission': {
+    ...beamPropellant('pellet-fission', 'Fission pellet (curium)',
+      'A few tens of grams of curium, squeezed by a huge pulse of current until it goes off, inside a jacket of plastic that becomes the jet. About a fifth of the energy ends up in the jet. Mini-Mag Orion’s.', 'curium in a plastic jacket'),
+    energy: 'magpulse',
+    oxidiser: 'a pulse of current to squeeze it',
+  },
+  'pellet-fusion': {
+    ...beamPropellant('pellet-fusion', 'Fusion pellet (deuterium and helium-3)',
+      'A frozen pellet of deuterium and helium-3, lit by beams of electrons. Nearly all its energy comes out as charged particles the field can turn, so about nine tenths ends up in the jet. Daedalus’s.', 'frozen deuterium and helium-3'),
+    energy: 'magpulse',
+    oxidiser: 'beams of electrons to light it',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

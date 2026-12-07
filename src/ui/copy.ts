@@ -17,6 +17,12 @@ export const TIPS = {
   plateDia: 'Width of the pusher plate. A wider plate catches more of the debris, until it catches all of it; wider still, it spreads the blow and the heat over more steel. It also weighs more.',
   plateThickness: 'Thickness of the steel pusher plate, and what it weighs. A thicker plate stands a harder blow, and being heavier is kicked more slowly, which is easier on the shock absorbers.',
   absorberTravelM: 'How far the plate can swing toward the ship before it strikes it. The plate swings further with a harder kick, a lighter plate, or longer between charges.',
+  pulseEnergy: 'The energy each pellet releases, in gigajoules. More energy kicks harder: four times the energy is twice the kick. It also asks more of the magnetic field and heats the nozzle more.',
+  pelletMass: 'Everything each pulse throws out: the pellet and whatever is packed round it to become the jet. More mass kicks harder but leaves more slowly, so each kilogram does less. Mini-Mag Orion’s 11.2 kg is nearly all plastic; its curium is a few tens of grams.',
+  magPulseRate: 'How many pellets go off a second at full throttle. More is more thrust and more heat in the nozzle.',
+  nozzleDia: 'Width of the magnetic nozzle. A wider one stores more energy in its field for the same current, so it can turn a bigger pulse, and it has more surface to glow its heat away.',
+  coilCurrentMA: 'The current in the nozzle’s coils, all their turns added up, in millions of amps. The field’s energy goes as the square of it: twice the current turns four times the pulse.',
+  throttleMagPulse: 'Run the engine below full thrust by setting the pellets off further apart. The nozzle heats less; each pulse asks the same of the field.',
   throttlePulse: 'Run the engine below full thrust by setting the charges off further apart. The plate then swings further between kicks, so the shock absorbers need more travel.',
   scale: 'Grows or shrinks the whole engine in proportion, walls included. Thrust grows with the square of size.',
   chamberDia: 'Width of the combustion chamber. Wider chambers strain the walls more and are prone to instability.',
@@ -218,6 +224,18 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
     title: 'Shock absorbers bottomed out',
     text: 'The plate was kicked further than the shock absorbers can travel, and it struck the ship. Use a smaller charge or a heavier plate, give the absorbers more travel, or set the charges off closer together: the longer between them, the further the plate swings. In air the blast kicks far harder than in space.',
   },
+  fieldBroken: {
+    title: 'The field gave way',
+    text: 'The plasma of each pulse pushed through the magnetic field instead of being turned by it, and struck the coils. Raise the coil current, widen the nozzle, or use less energy in each pulse. How much a field can turn is an assumption here.',
+  },
+  nozzleMelted: {
+    title: 'Nozzle melted',
+    text: 'A little of each pulse’s energy ends up as heat in the nozzle, and the pulses came faster than it could glow that away. Space the pulses out, use less energy in each, or widen the nozzle.',
+  },
+  igniterStarved: {
+    title: 'Not enough power to light the pellets',
+    text: 'Lighting each pellet takes energy the engine has to pick back up from its own jet, and these pellets give back too little: it never got going. The engine is unharmed. Put more energy in each pulse, or throw less mass with a fusion pellet, which takes less to light.',
+  },
   unsolved: {
     title: 'No answer',
     text: 'The chemistry would not settle for this mixture, so there is no way to say how the engine runs, and no figures are shown. Try a different mixture ratio or chamber pressure. Making ready with nothing changed goes back to the last setup that ran.',
@@ -255,6 +273,9 @@ const FAILURE_NOTE: Partial<Record<Exclude<Failure, null>, string>> = {
   plateShattered: 'Past its limit: the blast will shatter the plate.',
   plateBurnt: 'Past its limit: the plate cannot shed this much heat.',
   absorberBottomed: 'Past its limit: the plate will swing further than the absorbers can travel.',
+  fieldBroken: 'Past its limit: the field cannot turn this much plasma.',
+  nozzleMelted: 'Past its limit: the nozzle cannot shed this much heat.',
+  igniterStarved: 'Each pellet gives back less than it takes to light it.',
 };
 
 /** The line under the limit bars about the engine's failure, or '' when it has none. */
@@ -494,6 +515,12 @@ export function failureCopy(failure: Exclude<Failure, null>, energy: EnergyId): 
       text: 'This thruster makes a thin plasma with radio waves and holds it off its walls with magnets. That only works in a vacuum: in air there is far too much gas for the radio waves to heat or the magnets to hold. The thruster is unharmed. Take it up until the altitude reads vacuum and switch it on again.',
     };
   }
+  if (failure === 'noVacuum' && energy === 'magpulse') {
+    return {
+      title: FAILURE_COPY.noVacuum.title,
+      text: 'This engine turns the plasma of each pellet with a magnetic field, and that only works in a vacuum: in air the blast would drive a fireball of air into the coils, which no field can turn. The engine is unharmed. Take it up until the altitude reads vacuum and fire it again.',
+    };
+  }
   if (failure === 'meltdown' && energy === 'resistojet') {
     return {
       title: 'Heater burnt out',
@@ -540,9 +567,17 @@ const PULSE_LIMIT_COPY = {
   instability: { label: 'Absorber travel', tip: 'How much of the shock absorbers’ travel the plate uses between one kick and the next. It rises with a harder kick, a lighter plate, and charges set further apart, which is what throttling down does.' },
 };
 
+/** The same three gauges on a magnetic pulse engine: its field, its nozzle's heat and its igniter. */
+const MAGPULSE_LIMIT_COPY = {
+  structural: { label: 'Field', tip: 'How close the plasma of each pulse is to pushing through the magnetic field. It rises with the energy of each pulse, and falls with more coil current and a wider nozzle. How much a field can turn is an assumption, set so Mini-Mag Orion runs at 60% of it.' },
+  heating: { label: 'Nozzle heating', tip: 'How close the nozzle is to soaking up heat faster than it can glow it away at 1,600 K. It rises with the energy of each pulse and with pulses more often, and falls with a wider nozzle. The share of each pulse it soaks up is an assumption, set so Daedalus’s runs at 1,500 K.' },
+  instability: { label: 'Igniter power', tip: 'The energy it takes to light each pellet, against what the engine can pick back up from its own jet. It falls with more energy in each pulse. That an engine can pick up a twentieth of its jet’s energy is an assumption.' },
+};
+
 /** A limit gauge's name and tip, with wording specific to an energy source where the general wording would mislead. */
 export function limitCopy(key: keyof typeof LIMIT_COPY, energy: EnergyId): { label: string; tip: string } {
   if (energy === 'pulse') return PULSE_LIMIT_COPY[key];
+  if (energy === 'magpulse') return MAGPULSE_LIMIT_COPY[key];
   if (key === 'structural' && energy === 'ion') {
     return { label: 'Grid current', tip: 'How close the two grids are to the most current they can pull through. It rises with power and with a narrower thruster, and falls steeply as the voltage rises.' };
   }

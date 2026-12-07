@@ -5,7 +5,7 @@ import { showsFigures } from '../ui/copy';
 import { sanitize, simulate } from './engine';
 import { mixRange, resolveGas, staticLook } from './gasSource';
 import { lookFromExhaust } from './plumeLook';
-import { isElectric, isPulse, propellantsFor } from './parts';
+import { isElectric, isMagPulse, isPulse, propellantsFor } from './parts';
 import { PRESETS, getPreset } from './presets';
 import { PROPELLANTS, gasProps } from './propellants';
 import { starterEngine } from './reshape';
@@ -21,7 +21,7 @@ const TABLED = propellantsFor('combustion').filter((id) => id !== 'calculated');
  * gas is the solver's (an electric engine's temperature follows from its power and flow, which no
  * table holds).
  */
-const TABLED_EXAMPLES = PRESETS.filter((p) => !isElectric(p.config.energy) && !isPulse(p.config.energy));
+const TABLED_EXAMPLES = PRESETS.filter((p) => !isElectric(p.config.energy) && !isPulse(p.config.energy) && !isMagPulse(p.config.energy));
 
 describe('the gas of a tabled propellant', () => {
   it('is its table, with no failure of its own', () => {

@@ -32,7 +32,7 @@ export function isModified(cfg: EngineConfig): boolean {
     // What an electric example is set by. Every other example carries the same two figures as its stock.
     'powerKW', 'voltage',
     // And what a pulse engine is set by.
-    'pulseYieldKt', 'pulseMassKg', 'pulseStandoffM', 'pulseRate', 'absorberTravelM',
+    'pulseYieldKt', 'pulseMassKg', 'pulseStandoffM', 'pulseRate', 'absorberTravelM', 'coilCurrentMA',
   ];
   if (cfg.regenCooled !== stock.regenCooled) return true;
   return keys.some((k) => !close(cfg[k] as number, stock[k] as number));

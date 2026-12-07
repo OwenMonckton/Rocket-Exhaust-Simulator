@@ -18,9 +18,10 @@ export interface EnergySource {
   /**
    * An electric engine: 'thermal' heats a gas and sends it through a nozzle, 'beam' throws out
    * charged atoms. 'pulse' is not electric: charges set off one at a time behind a pusher plate.
+   * Nor is 'magpulse': pellets set off one at a time inside a magnetic nozzle.
    * Absent for every other source.
    */
-  kind?: 'thermal' | 'beam' | 'pulse';
+  kind?: 'thermal' | 'beam' | 'pulse' | 'magpulse';
   /**
    * Heated-gas electric engines: the share of the electrical power that ends up in the gas as heat
    * the nozzle can turn into speed.
@@ -210,6 +211,16 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
     instabilityRefDia: 100,
     starter: { contraction: 1, lStar: 1 },
   },
+  magpulse: {
+    id: 'magpulse',
+    name: 'Magnetic pulse',
+    tip: 'Small nuclear pellets are set off one after another inside a ring of magnet coils. Each turns to plasma, the magnetic field stops it and turns it back, and it leaves as a jet. Nothing solid has to stand the blast. Mini-Mag Orion and Daedalus were both designed this way; neither was built. It only works in a vacuum.',
+    throttleable: true,
+    mixKind: 'none',
+    kind: 'magpulse',
+    instabilityRefDia: 100,
+    starter: { contraction: 1, lStar: 1 },
+  },
 };
 
 /** True for an engine that runs on electrical power. */
@@ -223,9 +234,14 @@ export function isPulse(energy: EnergyId): boolean {
   return ENERGY_SOURCES[energy]?.kind === 'pulse';
 }
 
-/** True for an engine with no chamber, throat or nozzle of its own: a beam thruster or a pulse engine. */
+/** True for an engine that sets pellets off inside a magnetic nozzle: no plate, chamber or throat. */
+export function isMagPulse(energy: EnergyId): boolean {
+  return ENERGY_SOURCES[energy]?.kind === 'magpulse';
+}
+
+/** True for an engine with no chamber, throat or nozzle wall of its own: a beam thruster or either pulse engine. */
 export function isBodiless(energy: EnergyId): boolean {
-  return isBeam(energy) || isPulse(energy);
+  return isBeam(energy) || isPulse(energy) || isMagPulse(energy);
 }
 
 /** True for a thruster that throws out charged atoms with a voltage: no chamber, throat or hot gas. */

@@ -1,6 +1,6 @@
 // What the stage does differently for an electric engine. Kept apart from the frame loop so the
 // rules can be tested without a canvas.
-import { isBeam, isElectric, isBodiless, isPulse } from '../physics/parts';
+import { isBeam, isElectric, isBodiless, isMagPulse, isPulse } from '../physics/parts';
 import { simulate } from '../physics/engine';
 import type { EngineConfig, EnergyId, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
@@ -34,7 +34,7 @@ export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simu
 /** The same for a pulse engine. */
 export const NO_PULSE_SIMULATION_NOTE = 'A blast is not a steady flow the simulation can follow.';
 /** Why an engine built round `energy` is offered no gas simulation. */
-export const noSimulationNote = (energy: EnergyId) => (isPulse(energy) ? NO_PULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE);
+export const noSimulationNote = (energy: EnergyId) => (isPulse(energy) || isMagPulse(energy) ? NO_PULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE);
 
 /**
  * True when picking a thruster has just taken the altitude up to a vacuum: a beam thruster is on
@@ -56,6 +56,11 @@ export function vacuumLine(world: Pick<World, 'maxAltitudeKm'>): string {
 /** The log's line when a pulse engine has been taken to the top of a world's range. */
 export function spaceEngineLine(world: Pick<World, 'maxAltitudeKm'>): string {
   return `Altitude set to ${world.maxAltitudeKm} km: this engine was built to be started in space.`;
+}
+
+/** The log's line when a magnetic pulse engine has been taken to the top of a world's range. */
+export function vacuumEngineLine(world: Pick<World, 'maxAltitudeKm'>): string {
+  return `Altitude set to ${world.maxAltitudeKm} km: this engine only runs in a vacuum.`;
 }
 
 /**
@@ -111,7 +116,8 @@ export function rumbleAir(pa: number): number {
  * silent, and little from a heated-gas electric engine, whose push is a fraction of a newton.
  */
 export function rumbleShare(cfg: EngineConfig): number {
-  if (isBeam(cfg.energy)) return 0;
+  // Nor is there any sound from a magnetic pulse engine: it only runs where there is no air to carry one.
+  if (isBeam(cfg.energy) || isMagPulse(cfg.energy)) return 0;
   // A pulse engine's thumps are its own (pulseView.ts): this is how loud each is at its height.
   if (isPulse(cfg.energy)) return 1.6;
   return isElectric(cfg.energy) ? 0.15 : 1;
