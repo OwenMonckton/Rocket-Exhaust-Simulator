@@ -24,7 +24,7 @@ The plume is not a drawing. A gas simulation runs from the combustion chamber th
 
 ## Operating Context
 
-- Twenty-four example engines (Merlin 1D, RS-25, Raptor, F-1, RD-180, NERVA, a solid booster, an aerospike, eight electric thrusters from a resistojet to a VASIMR, two Project Orion nuclear pulse engines, and two magnetic pulse engines, Mini-Mag Orion and Daedalus), each pinned by a regression test so it always behaves the same.
+- Twenty-five example engines (Merlin 1D, RS-25, Raptor, F-1, RD-180, NERVA, a solid booster, an aerospike, eight electric thrusters from a resistojet to a VASIMR, two Project Orion nuclear pulse engines, and three magnetic pulse engines, Mini-Mag Orion and both stages of Daedalus), each pinned by a regression test so it always behaves the same.
 - An engine builder: energy source (combustion chamber, solid motor, nuclear reactor, nuclear salt water, nuclear pulse, magnetic pulse, and six electric kinds), exhaust type (bell, plain cone, dual bell, aerospike, no nozzle), fuel and oxidiser.
 - A fire control, a throttle, and an altitude control from sea level to 1000 km with an automatic ascent and descent.
 - Views inside the engine: flame, gas speed, gas temperature.

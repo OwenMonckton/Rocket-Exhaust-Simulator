@@ -3035,3 +3035,21 @@ it, each with a test in `src/physics/magPulse.review.test.ts`:
 - The first flash is not timed to the moment the engine lights; at the slowest rate it can come
   many seconds later. The plate engine does the same.
 - Daedalus's second stage, radiation, and the pellets' feed and tanks are not modelled.
+
+### Daedalus's second stage, added the same day
+
+Owen asked for the second stage. It is a third example, **Daedalus stage 2**, which makes
+twenty-five: 250 pellets a second of 0.288 g in a nozzle 40 m across. Published (Wikipedia and
+Atomic Rockets, second-hand): 663 kN, 9,210 km/s, 0.133 of each pellet burnt.
+
+**It is the one real check of the model.** Nothing is fitted to it: the energy of each pulse is
+0.133 of 0.288 g of deuterium and helium-3 (13.5 GJ), and the share of it in the jet is the
+0.913 fitted to the first stage. The model then gives 666 kN and 943,000 s against 663 kN and
+939,000 s: half a percent over. The igniter formula, a line through both stages, gives its
+0.4 GJ of beams back, which is no check.
+
+Assumed, with no source: the coils carry 12 MA, which puts the field at 59%. Heating reads 37%
+and the igniter 66%. The pellet's 0.288 g is from a thesis snippet; it agrees with the published
+thrust, speed and rate. The 40 m is the published engine bell, taken as the nozzle's width.
+
+Not done: the two stages are separate examples. Nothing stages one after the other.

@@ -2,7 +2,7 @@
 // coils. The plasma of each swells until the magnetic field stops it, and the field turns it back
 // out as a jet. Nothing here is a gas in a nozzle wall, so it has formulas of its own.
 //
-// Two designs set its numbers, and neither is an independent check of them.
+// Two designs set its numbers, and neither of those is an independent check of them.
 //
 // Mini-Mag Orion: Ewig and Andrews, "Mini-MagOrion: A Pulsed Nuclear Rocket for Crewed Solar
 // System Exploration", AIAA 2003-4525, Table 1: thrust 1,100 kN, 10,000 s, one pulse a second of
@@ -13,7 +13,8 @@
 // Daedalus, first stage (British Interplanetary Society, 1978), at second hand: thrust 7,540 kN,
 // exhaust 10,600 km/s, 250 pellets a second of 2.84 g, 0.175 of each burnt (175 GJ), lit by
 // 2.7 GJ of electron beams, in a molybdenum chamber of 50 m radius running at about 1,500 K.
-// Its second stage: 0.288 g pellets lit by 0.4 GJ.
+// Its second stage: 0.288 g pellets lit by 0.4 GJ, 0.133 of each burnt, 663 kN at 9,210 km/s.
+// That stage is the one check: with nothing fitted to it, the model gives 666 kN.
 import { BEAM_VACUUM_PA } from './electric';
 import { KT_J } from './pulse';
 import type { EngineConfig, Failure, FlightState, PropellantId, SimResult } from './types';

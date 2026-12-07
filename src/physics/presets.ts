@@ -283,10 +283,22 @@ const SPECS: Spec[] = [
   {
     id: 'daedalus',
     name: 'Daedalus',
-    blurb: 'The British Interplanetary Society’s 1978 starship, first stage: 250 pellets of deuterium and helium-3 a second, each lit by electron beams in a magnetic nozzle 100 metres across, to reach a tenth of the speed of light. Its figures here are at second hand, and the share of energy in the jet is fitted to them. The second stage, a tenth the size, is not modelled.',
+    blurb: 'The British Interplanetary Society’s 1978 starship, first stage: 250 pellets of deuterium and helium-3 a second, each lit by electron beams in a magnetic nozzle 100 metres across, to reach a tenth of the speed of light. Its figures here are at second hand, and the share of energy in the jet is fitted to them. The second stage is its own example.',
     ...BEAM_SPEC, propellant: 'pellet-fusion',
     magPulse: { energyGJ: 175, massKg: 0.00284, rate: 250, nozzleDiaM: 100, currentMA: 27 },
     published: { thrustKN: 7540, atVacuum: true, ispVac: 1080000 },
+  },
+  // Daedalus, second stage, at second hand (Wikipedia, Atomic Rockets): 663 kN, 9,210 km/s, 250
+  // pellets a second, 0.133 of each burnt, an engine bell 40 m across. The pellet's 0.288 g is from
+  // a 2023 thesis and agrees with thrust / speed / rate. Its energy is not fitted: it is 0.133 of
+  // 0.288 g of deuterium and helium-3 at 3.53e14 J/kg. The 12 MA is an assumption, with no source.
+  {
+    id: 'daedalus-2',
+    name: 'Daedalus stage 2',
+    blurb: 'The second stage of the 1978 starship, which burns for nearly two years after the first is dropped: 250 pellets a second of a tenth the mass, in a magnetic nozzle 40 metres across. Its energy here is not fitted to its thrust: it is the 0.133 of each pellet the design burns, so the 0.5% by which it overshoots the published 663 kN is the one real check of this model. Figures at second hand; the coils’ 12 MA is an assumption.',
+    ...BEAM_SPEC, propellant: 'pellet-fusion',
+    magPulse: { energyGJ: 13.5, massKg: 0.000288, rate: 250, nozzleDiaM: 40, currentMA: 12 },
+    published: { thrustKN: 663, atVacuum: true, ispVac: 939000 },
   },
 ];
 

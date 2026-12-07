@@ -33,6 +33,39 @@ exports[`example engine shapes > shape of daedalus 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of daedalus-2 1`] = `
+{
+  "exitX": 42.8,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 21.6,
+  "length": 42.8,
+  "maxRadius": 20,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      6.4,
+    ],
+    [
+      14,
+      6.4,
+    ],
+    [
+      19.6,
+      10.4,
+    ],
+    [
+      42.8,
+      20,
+    ],
+  ],
+  "throatX": 42.8,
+}
+`;
+
 exports[`example engine shapes > shape of f-1 1`] = `
 {
   "exitX": 5.072511181,
