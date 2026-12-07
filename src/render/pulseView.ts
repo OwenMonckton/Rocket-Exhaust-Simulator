@@ -1,11 +1,12 @@
 // The picture of a nuclear pulse engine: the end of the ship, its shock absorbers and pusher
-// plate, and each charge going off behind it. Drawn on the 2D canvas; the gas simulation has no
-// part in it, because a blast is not a steady flow it can follow.
+// plate, and each charge going off behind it. Drawn on the 2D canvas. With the blast simulated,
+// the gas is drawn from the gas solver's grid on the layer underneath (plume.ts, blast.frag.ts)
+// and this leaves out the shell, the fireball and the glow on the plate's face.
 //
 // The plate's swing is shown at its true speed, about a pulse a second. The blast itself is over
 // in a fraction of a thousandth of a second, so it is slowed to take a quarter of a second on
 // screen, and a caption says by how much.
-import { BLAST_SHARE, CONE_HALF, KT_J } from '../physics/pulse';
+import { BLAST_SHARE, CONE_HALF, KT_J, type PulseFigures } from '../physics/pulse';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { css, drawFailure, drawScaleBar, lerp3 } from './drawUtil';
 import type { EngineAnim } from './engineView';
@@ -105,6 +106,17 @@ export function plateOffset(t: number, kick: number, periodS: number): number {
 }
 
 /**
+ * How far the drawn plate has swung toward the ship, m, `sinceKick` seconds after a kick, with the
+ * engine run up to `fire`. It never goes further than the absorbers let it in the picture.
+ */
+export function plateSwing(cfg: EngineConfig, p: Pick<PulseFigures, 'kick' | 'periodS'>, fire: number, sinceKick: number): number {
+  const layout = engineProfile(cfg).pulse;
+  if (!layout) return 0;
+  const room = layout.plateX - layout.shipLen - 0.1 * cfg.exitDia;
+  return Math.min(room, Math.min(1, fire) * plateOffset(sinceKick, p.kick, p.periodS));
+}
+
+/**
  * Where the cylinder fixed to the ship ends, along the engine. At rest it covers a little over
  * half the gap to the plate. It telescopes: as the plate swings in and the rod's far end comes
  * closer than that, the cylinder closes up with it, so it never reaches through the plate.
@@ -134,21 +146,22 @@ const METAL = '#5b6670';
 const METAL_DARK = '#39424a';
 const EDGE = 'rgba(255,255,255,0.55)';
 /** Tungsten plasma: white hot, cooling through a pale blue-violet. */
-const PLASMA: RGB = [0.72, 0.78, 1];
+export const PLASMA: RGB = [0.72, 0.78, 1];
 /** A fireball in air: white hot, cooling through yellow. */
-const FIREBALL: RGB = [1, 0.8, 0.42];
+export const FIREBALL: RGB = [1, 0.8, 0.42];
 /** What it cools to before it is gone. */
-const EMBER: RGB = [1, 0.5, 0.18];
+export const EMBER: RGB = [1, 0.5, 0.18];
 const WHITE: RGB = [1, 1, 1];
 
-const calm = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+/** True when the person has asked for less motion: the blast is then held still, and drawn. */
+export const prefersCalm = (): boolean => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 export function drawPulseEngine(
   ctx: CanvasRenderingContext2D,
   cfg: EngineConfig,
   result: SimResult,
   view: View,
-  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT'>,
+  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT' | 'blastSimulated' | 'arrivalS' | 'blastCaption'>,
   widthPx: number,
   heightPx: number,
 ): void {
@@ -160,19 +173,20 @@ export function drawPulseEngine(
   const cy = view.centreY;
   const R = (cfg.exitDia / 2) * ppm;
   const lit = anim.fire > 0 && !anim.failure && !!p;
-  const still = calm();
+  const still = prefersCalm();
+  // The gas solver's grid is drawing the gas underneath: no shell, fireball or glow on the face here.
+  const gasDrawn = !!anim.blastSimulated;
   // Held still, the blast has just arrived, no charge is on its way and the plate's face glows at half.
-  const phase = !lit ? null : still ? { charge: 0, flash: 0, shell: 1, sinceKick: FADE_S / 2 } : cyclePhase(anim.timeS, p!.periodS);
+  const phase = !lit ? null : still ? { charge: 0, flash: 0, shell: 1, sinceKick: FADE_S / 2 } : cyclePhase(anim.timeS, p!.periodS, anim.arrivalS);
   // The plate rides its absorbers. It never goes further than they let it in the picture.
-  const room = layout.plateX - layout.shipLen - 0.1 * cfg.exitDia;
-  const swing = lit && !still ? Math.min(room, Math.min(1, anim.fire) * plateOffset(phase!.sinceKick, p!.kick, p!.periodS)) : 0;
+  const swing = lit && !still ? plateSwing(cfg, p!, anim.fire, phase!.sinceKick) : 0;
   const plateFront = X(layout.plateX - swing);
   const plateBack = X(profile.length - swing);
   const plateW = Math.max(3, plateBack - plateFront);
   const chargeX = X(profile.length + cfg.pulseStandoffM);
 
   // --- The blast: behind the engine, so the plate stands dark against it.
-  if (lit) {
+  if (lit && !gasDrawn) {
     const colour = p!.inAir ? FIREBALL : PLASMA;
     const tau = shownTau(anim.timeS, p!.periodS, still);
     const real = (tau / ARRIVAL_S) * blastArrival(cfg, result);
@@ -241,6 +255,8 @@ export function drawPulseEngine(
       }
       ctx.restore();
     }
+  }
+  if (lit) {
     // The flash where the charge went off. Steady, not a pop, for anyone who has asked for less motion.
     const flash = still ? 0.35 : phase!.flash;
     if (flash > 0.01) {
@@ -319,7 +335,7 @@ export function drawPulseEngine(
   ctx.fillStyle = '#10151a';
   ctx.fillRect(plateFront, cy - bore, plateW, 2 * bore);
   // Its face lit where the blast has struck it.
-  if (lit && phase!.sinceKick < FADE_S) {
+  if (lit && !gasDrawn && phase!.sinceKick < FADE_S) {
     const glow = (1 - phase!.sinceKick / FADE_S) * Math.min(1, anim.fire);
     const span = R * Math.min(1, Math.sqrt(p!.caught) + 0.15);
     ctx.fillStyle = css(WHITE, 0.9 * glow);
@@ -339,7 +355,9 @@ export function drawPulseEngine(
     // Centred under the picture; on a phone, where the scale and the zoom buttons take that line, above the scale.
     const narrow = widthPx < 560;
     ctx.textAlign = narrow ? 'left' : 'center';
-    ctx.fillText(pulseCaption(cfg, result), narrow ? 18 : widthPx / 2, heightPx - (narrow ? 44 : 16));
+    // With the gas simulated, the slowdown it achieved, never one it only aimed for (blastCycle.ts).
+    const caption = gasDrawn ? (anim.blastCaption ?? '') : pulseCaption(cfg, result);
+    ctx.fillText(caption, narrow ? 18 : widthPx / 2, heightPx - (narrow ? 44 : 16));
     ctx.textAlign = 'left';
   }
 

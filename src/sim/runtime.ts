@@ -5,18 +5,24 @@ import { EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { getPreset } from '../physics/presets';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { resolveGas } from '../physics/gasSource';
-import type { EngineConfig, EnergyId, ExhaustId, Failure, PropellantId, SimResult, WorldId } from '../physics/types';
+import type { EngineConfig, EnergyId, ExhaustId, Failure, FlightState, PropellantId, SimResult, WorldId } from '../physics/types';
 import { machFromAreaRatio } from '../physics/nozzle';
 import { drawEngine, type FlowOverlay } from '../render/engineView';
 import { ENGINE_NX, type ColumnReading } from '../render/engineSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt, viewTransform, type View } from '../render/geometry';
-import { createPlumeRenderer, type EngineGas } from '../render/plume';
+import { createPlumeRenderer, type BlastLayer, type BlastView, type EngineGas } from '../render/plume';
 import { airFor, edSimInputs, engineRestPressure, fixedExitFlow, plumeParams, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type Store } from '../state/store';
 import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
-import { cyclePhase, thump } from '../render/pulseView';
-import { gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { blastArrival, cyclePhase, plateSwing, prefersCalm, thump } from '../render/pulseView';
+import { blastOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { blastStart } from '../physics/blast';
+import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
+import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
+import {
+  beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
+} from './blastFrame';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -94,6 +100,10 @@ export interface Runtime {
   getZoom(): number;
   /** False when WebGL2 is unavailable */
   readonly hasPlume: boolean;
+  /** False when this browser cannot run the blast solver. Asking builds it, the first time. */
+  readonly hasBlast: boolean;
+  /** True while a blast that cannot be afforded is being drawn instead */
+  readonly blastFallback: boolean;
 }
 
 export type PlumeMode = 'drawn' | 'sim';
@@ -155,6 +165,71 @@ export function createRuntime(
   store.subscribe((s) => {
     if (!failure) lastGood.changed(s, !simulate(s.config, s.flight).failure, performance.now());
   });
+  // A nuclear pulse engine's simulated blasts (blastFrame.ts decides; this carries it out). The
+  // layer seen last: a new one (the context lost and restored) holds none of the old gas.
+  const blasts = newBlastTrack();
+  let blastGrid: BlastGrid | null = null;
+  let blastLayer: BlastLayer | null = null;
+  let blastLayers = 0;
+  let blastFallback = false;
+
+  /** One frame of a plate engine's blast: start, step and read it, and say what to draw. */
+  const runBlast = (cfg: EngineConfig, flight: FlightState, result: SimResult, pulse: NonNullable<SimResult['pulse']>, faceX: number, centreY: number, ppm: number, timeS: number) => {
+    const layer = plume?.blast ?? null;
+    if (layer !== blastLayer) {
+      blastLayer = layer;
+      blastLayers++;
+    }
+    const inp = {
+      nowS: timeS, periodS: pulse.periodS, offered: true, mode: plumeMode, available: layer !== null, calm: prefersCalm(),
+      failed: failure !== null, firing, fire, engine: `${gasIdentity(cfg)}|${blastLayers}`, affordKey: affordKey(cfg, flight),
+    };
+    const begin = beginBlastFrame(blasts, inp);
+    blastFallback = begin.picture === 'drawn' && blasts.fallbackKey !== null;
+    if (begin.clear) layer?.clear();
+    const lit = fire > 0 && !failure;
+    // The plate's swing exactly as the plate is drawn (pulseView.ts), with the simulated kick time.
+    const swing = lit ? plateSwing(cfg, pulse, fire, cyclePhase(timeS, pulse.periodS, SIM_ARRIVAL_S).sinceKick) : 0;
+    const view: BlastView = { faceX, centreY, radiusPx: (cfg.exitDia / 2) * ppm, swingPx: swing * ppm, inAir: pulse.inAir, fade: 0 };
+    if (begin.picture === 'sim' && layer) {
+      if (begin.start) {
+        const start = blastStart(cfg, pulse, result.pa);
+        const units = blastUnits(start);
+        blastGrid = layer.start(start, units, view);
+        blastStarted(blasts, {
+          // The charge went off on the last whole period, as the drawn cycle has it.
+          flashS: Math.floor(timeS / pulse.periodS) * pulse.periodS,
+          periodS: pulse.periodS,
+          arrivalRealS: blastArrival(cfg, result),
+          units,
+          formula: { thrust: result.thrust, isp: result.isp, rate: 1 / pulse.periodS, massKg: cfg.pulseMassKg },
+          regridded: false,
+          plateCells: blastGrid.plateCells,
+          arrivedAtS: null,
+          early: null,
+        }, pulse.inAir);
+      }
+      const ask = blastStepRequest(blasts, timeS);
+      if (ask) {
+        const regridded = layer.step(ask.until, ask.maxSteps, view);
+        // A reading comes back a frame or more after it was asked for, with the stamp it was asked with.
+        const back = layer.plate(0, false);
+        if (back && blasts.run && blastGrid && blastWantsReading(blasts, back.stamp)) {
+          takeBlastReading(blasts, back.stamp, platePush(back.face, back.back, blastGrid, blasts.run.units));
+        }
+        const stamp = blastStepped(blasts, timeS, layer.time, regridded);
+        if (stamp !== null) layer.plate(stamp, true);
+      }
+      view.fade = blastFade(blasts, timeS, fire);
+    }
+    return {
+      simulatedGas: begin.picture === 'sim',
+      draw: begin.picture === 'sim' && layer && blasts.run && view.fade > 0 ? { layer, view } : null,
+      caption: blastRunCaption(blasts, timeS),
+      ...blastNote(blasts, begin, inp),
+    };
+  };
+
   let view: View | null = null;
   let last = performance.now();
   let frameCount = 0;
@@ -421,6 +496,18 @@ export function createRuntime(
       };
     }
 
+    // A plate engine's blast, simulated: stepped before the sky is drawn, drawn over it after.
+    const pulse = blastOffered(state.config) && result.pulse ? result.pulse : null;
+    const blast = pulse
+      ? runBlast(state.config, state.flight, result, pulse, (view.originX + profile.length * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS)
+      : null;
+    if (!pulse && blasts.run) {
+      // Another engine is on the stand: its grid starts afresh if a plate engine comes back.
+      blastLayer?.clear();
+      Object.assign(blasts, newBlastTrack());
+      blastFallback = false;
+    }
+
     plume?.draw(
       params,
       {
@@ -443,6 +530,7 @@ export function createRuntime(
       sim,
       gas,
     );
+    if (blast?.draw) blast.draw.layer.draw(blast.draw.view);
 
     // Thrust and efficiency from the simulated gas where it leaves the engine's grid, to set
     // beside the formula's. Only where that says what the formula's figures say: the grid has to
@@ -516,11 +604,29 @@ export function createRuntime(
       }
     }
 
+    if (blast) {
+      simulated = blast.simulated;
+      simulatedNote = blast.note;
+    }
+    // With the blast simulated, the plate's kick and the thump follow the simulation's arrival time.
+    const arrivalS = blast?.simulatedGas ? SIM_ARRIVAL_S : undefined;
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawEngine(ctx, state.config, result, view, { fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt }, w, h);
+    drawEngine(
+      ctx,
+      state.config,
+      result,
+      view,
+      {
+        fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt,
+        ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, blastCaption: blast.caption } : {}),
+      },
+      w,
+      h,
+    );
     const throttle = ENERGY_SOURCES[state.config.energy].throttleable ? state.flight.throttle : 1;
     // A pulse engine thumps once a blast, where there is air to carry it; anything else roars steadily.
-    const loudness = result.pulse ? thump(cyclePhase(timeS, result.pulse.periodS).sinceKick) : 0.45 + 0.55 * throttle;
+    const loudness = result.pulse ? thump(cyclePhase(timeS, result.pulse.periodS, arrivalS).sinceKick) : 0.45 + 0.55 * throttle;
     rumble.setLevel(rumbleShare(state.config) * fire * loudness, rumbleAir(result.pa));
 
     // The readouts don't need to update every frame.
@@ -566,6 +672,12 @@ export function createRuntime(
     hasPlume: plume !== null,
     hasSim: plume?.simAvailable ?? false,
     hasEngineSim: plume?.engineSimAvailable ?? false,
+    get hasBlast() {
+      return (plume?.blast ?? null) !== null;
+    },
+    get blastFallback() {
+      return blastFallback;
+    },
     setPlumeMode(mode) {
       if (mode === 'sim' && plumeMode !== 'sim') plume?.resetSim();
       plumeMode = mode;

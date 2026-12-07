@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { sanitize, simulate } from '../physics/engine';
 import { getPreset } from '../physics/presets';
 import { engineProfile } from './geometry';
-import { ARRIVAL_S, absorberSleeve, blastArrival, struckRegion, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
+import { ARRIVAL_S, absorberSleeve, blastArrival, struckRegion, cyclePhase, plateOffset, plateSwing, prefersCalm, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
 import { silhouettePath } from '../ui/picker';
 import { simulationOffered, skyOnly } from '../sim/stageRules';
 
@@ -106,5 +106,25 @@ describe('the debris that strikes the plate', () => {
     ]);
     // At rest there is nothing between the two.
     expect(struckRegion(300, 300, 200, 50, 800, 400)[1].w).toBe(0);
+  });
+});
+
+describe('with the blast simulated', () => {
+  it('moves the kick with the arrival time it is given, and stays at a quarter second without', () => {
+    expect(cyclePhase(0.4, 0.86, 0.4).shell).toBeCloseTo(1, 9);
+    expect(cyclePhase(0.5, 0.86, 0.4).sinceKick).toBeCloseTo(0.1, 9);
+    expect(cyclePhase(ARRIVAL_S, 0.86).shell).toBeCloseTo(1, 9);
+  });
+  it('swings the plate as far as the drawn plate swings, never past what the absorbers allow', () => {
+    const p = inSpace.pulse!;
+    const layout = engineProfile(ten).pulse!;
+    const room = layout.plateX - layout.shipLen - 0.1 * ten.exitDia;
+    expect(plateSwing(ten, p, 1, p.periodS / 2)).toBeCloseTo(Math.min(room, plateOffset(p.periodS / 2, p.kick, p.periodS)), 9);
+    expect(plateSwing(ten, p, 0.5, p.periodS / 4)).toBeCloseTo(Math.min(room, 0.5 * plateOffset(p.periodS / 4, p.kick, p.periodS)), 9);
+    expect(plateSwing(ten, p, 1, 0)).toBe(0);
+    expect(plateSwing(ten, { ...p, kick: 1e6 }, 1, p.periodS / 2)).toBeCloseTo(room, 9);
+  });
+  it('has no one asking for less motion in node', () => {
+    expect(prefersCalm()).toBe(false);
   });
 });

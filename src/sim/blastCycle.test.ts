@@ -127,6 +127,43 @@ describe('the caption', () => {
   });
 });
 
+describe('nonsense in, nothing stated', () => {
+  it('gives no figures for a push that is not a finite number above nothing', () => {
+    for (const late of [NaN, Infinity, -Infinity, 0, -4e6]) {
+      const out = blastOutcome(make({ early: 4e6 }), late);
+      expect(out.figures).toBeNull();
+      expect(out.note).toBe(NOTE_CUT_SHORT);
+    }
+    for (const early of [NaN, Infinity, -Infinity]) {
+      const out = blastOutcome(make({ early }), 4e6);
+      expect(out.figures).toBeNull();
+      expect(out.note).toBe(NOTE_CUT_SHORT);
+    }
+  });
+  it('aims the gas at nothing rather than at NaN', () => {
+    expect(simTarget(NaN, make())).toBe(0);
+    expect(simTarget(Infinity, make())).toBe(0);
+    expect(simTarget(1, make({ flashS: NaN }))).toBe(0);
+    expect(simTarget(1, make({ arrivalRealS: NaN }))).toBe(0);
+    expect(simTarget(1, make({ arrivalRealS: 0 }))).toBe(0);
+    expect(simTarget(1, make({ arrivalRealS: -1e-4 }))).toBe(0);
+    expect(simTarget(1, make({ units: { ...units, timeS: 0 } }))).toBe(0);
+    expect(simTarget(1, make({ units: { ...units, timeS: NaN } }))).toBe(0);
+    expect(simTarget(1, make({ units: { ...units, timeS: -5e-5 } }))).toBe(0);
+  });
+  it('asks for no reading of a run with no length', () => {
+    expect(readingDue(1, make({ arrivalRealS: 0 }))).toBeNull();
+    expect(readingDue(1, make({ arrivalRealS: NaN }))).toBeNull();
+    expect(readingDue(NaN, make())).toBeNull();
+  });
+  it('states no slowdown that is not a finite number above nothing', () => {
+    expect(achievedSlowdown(make({ flashS: 1, arrivedAtS: 1 }))).toBeNull();
+    expect(achievedSlowdown(make({ flashS: 1, arrivedAtS: 0.5 }))).toBeNull();
+    expect(achievedSlowdown(make({ flashS: NaN, arrivedAtS: 1 }))).toBeNull();
+    expect(achievedSlowdown(make({ flashS: 0, arrivedAtS: 1, arrivalRealS: 0 }))).toBeNull();
+  });
+});
+
 describe('affording a blast', () => {
   it('is lost after two late blasts in a row', () => {
     expect(cannotAfford(0)).toBe(false);

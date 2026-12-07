@@ -29,6 +29,12 @@ export interface EngineAnim {
   wholeNozzle?: boolean;
   /** How far a solid motor's grain has burned: 0 fresh, 1 nothing left */
   burnt?: number;
+  /** A nuclear pulse engine's blast is drawn from the gas solver underneath: leave out the shell, the fireball and the glow on the plate's face */
+  blastSimulated?: boolean;
+  /** Seconds on screen from a charge's flash to its kick; left out, the drawn blast's quarter second */
+  arrivalS?: number;
+  /** The line under a simulated blast: the slowdown it achieved, or that it is running behind */
+  blastCaption?: string;
 }
 
 function localMach(profile: EngineProfile, x: number, throatR: number, g: number): number {

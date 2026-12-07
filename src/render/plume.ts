@@ -1,3 +1,8 @@
+import type { BlastStart } from '../physics/blast';
+import { AIR_R, BLAST_FRAGMENT_SHADER, OPAQUE_DENSITY } from './blast.frag';
+import { blastCells, blastGrid, type BlastGrid, type BlastUnits } from './blastInputs';
+import { createBlastSim, type BlastSim, type PlateReading } from './blastSim';
+import { EMBER, FIREBALL, PLASMA } from './pulseView';
 import { ENGINE_NX, createEngineSim, type ColumnReading, type EngineSim, type EngineSimInputs } from './engineSim';
 import { SIM_NX, SIM_NY, STEPS_PER_FRAME, createFluidSim, wallShape, type FluidSim, type SimInputs, type SimWall } from './fluidSim';
 import { stepGas, type EngineStep, type PlumeStep } from './gasSim';
@@ -70,6 +75,61 @@ export interface PlumeRenderer {
   readonly simAvailable: boolean;
   /** False when this browser cannot run the simulation of the gas inside the engine */
   readonly engineSimAvailable: boolean;
+  /**
+   * A nuclear pulse engine's blast, simulated on its own grid and drawn over the sky. Built the
+   * first time it is asked for, so engines that never need it pay nothing. Null where it cannot be
+   * built, and while the WebGL context is lost.
+   */
+  readonly blast: BlastLayer | null;
+}
+
+/** Where the blast's grid sits on the canvas, in device pixels, origin bottom-left. */
+export interface BlastView {
+  /** x of the plate's face at rest, and y of the centreline */
+  faceX: number;
+  centreY: number;
+  /** The plate's radius */
+  radiusPx: number;
+  /** How far the plate has swung toward the ship */
+  swingPx: number;
+  inAir: boolean;
+  /** 0 to 1: the whole picture's strength, as the engine runs down or the blast ends */
+  fade: number;
+}
+
+export interface BlastLayer {
+  /** Fill the grid for a new charge, sized for this view. Returns the grid used. */
+  start(start: BlastStart, units: BlastUnits, view: BlastView): BlastGrid;
+  /** Regrid if the view has outgrown the grid, then step toward `until`, at most `maxSteps`. Returns true if it regridded. */
+  step(until: number, maxSteps: number, view: BlastView): boolean;
+  /** Draw the gas over whatever `draw` left on the canvas. */
+  draw(view: BlastView): void;
+  plate(stamp: number, ask: boolean): PlateReading | null;
+  clear(): void;
+  readonly time: number;
+}
+
+/**
+ * The blast grid a view needs: from the plate's face to the canvas's right edge, and from the
+ * centreline to its top or bottom, whichever is further, in plate radii (see `blastGrid`, which
+ * also keeps room behind the plate and round the charge).
+ */
+export function blastGridFor(view: Pick<BlastView, 'faceX' | 'centreY' | 'radiusPx'>, widthPx: number, heightPx: number, standoff: number): BlastGrid {
+  const per = view.radiusPx > 0 ? 1 / view.radiusPx : 0;
+  const reach = (px: number) => (Number.isFinite(px * per) ? Math.max(0, px * per) : 0);
+  return blastGrid(reach(widthPx - view.faceX), reach(Math.max(view.centreY, heightPx - view.centreY)), standoff);
+}
+
+/** How much longer than the view needs a grid may be before it is made again, smaller. */
+const REGRID_SHRINK = 1.5;
+
+/**
+ * True when the grid in use no longer suits the view: shorter than it needs, or more than half
+ * again as long. Small changes are left alone: every regrid blurs the gas a little and spoils the
+ * blast's push for the row of figures.
+ */
+export function blastRegridNeeded(current: BlastGrid, wanted: BlastGrid): boolean {
+  return wanted.span > current.span * (1 + 1e-9) || wanted.span * REGRID_SHRINK < current.span;
 }
 
 const UNIFORMS = [
@@ -111,6 +171,9 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
   let program: WebGLProgram | null = null;
   let sim: FluidSim | null = null;
   let engineSim: EngineSim | null = null;
+  // The blast layer is built when first asked for, and again after the context is restored.
+  let blastLayer: BlastLayer | null = null;
+  let blastTried = false;
 
   const build = (): boolean => {
     try {
@@ -131,6 +194,8 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
       for (const name of UNIFORMS) u[name] = gl.getUniformLocation(program, name);
       sim = createFluidSim(gl);
       engineSim = sim ? createEngineSim(gl) : null;
+      blastLayer = null;
+      blastTried = false;
       return true;
     } catch (err) {
       console.error('Plume shader failed to build', err);
@@ -148,6 +213,23 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
     lost = !build();
   });
 
+  const buildBlast = (): BlastLayer | null => {
+    const solver = createBlastSim(gl);
+    if (!solver) return null;
+    let shader: WebGLProgram;
+    try {
+      shader = gl.createProgram()!;
+      gl.attachShader(shader, compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER));
+      gl.attachShader(shader, compile(gl, gl.FRAGMENT_SHADER, BLAST_FRAGMENT_SHADER));
+      gl.linkProgram(shader);
+      if (!gl.getProgramParameter(shader, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(shader) ?? 'program link failed');
+    } catch (err) {
+      console.error('Blast shader failed to build', err);
+      return null;
+    }
+    return createBlastLayer(gl, canvas, solver, shader, () => lost);
+  };
+
   const pacer = createPacer();
   let pace = 1;
   let lastTimeS: number | null = null;
@@ -162,6 +244,14 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
     },
     get engineSimAvailable() {
       return engineSim !== null;
+    },
+    get blast() {
+      if (lost) return null;
+      if (!blastTried) {
+        blastTried = true;
+        blastLayer = buildBlast();
+      }
+      return blastLayer;
     },
     resetSim() {
       sim?.reset();
@@ -329,6 +419,103 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
         gl.uniform1f(u.uInOpacity, p.opacity);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+}
+
+/** The blast grid a layer is running on, and what its gas is measured in. */
+interface BlastSetupNow { grid: BlastGrid; gamma: number; ambient: { density: number; pressure: number }; tempK: number }
+
+function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, solver: BlastSim, shader: WebGLProgram, lost: () => boolean): BlastLayer {
+  const names = [
+    'uGas', 'uOwn', 'uGrid', 'uCell', 'uUp', 'uPlateT', 'uPlateR', 'uGamma', 'uAmb', 'uTempK', 'uOpaque',
+    'uFace', 'uRadiusPx', 'uStandoffPx', 'uSwingPx', 'uFade', 'uPlasma', 'uFireball', 'uEmber',
+  ] as const;
+  const u: Record<string, WebGLUniformLocation | null> = {};
+  for (const name of names) u[name] = gl.getUniformLocation(shader, name);
+  let now: BlastSetupNow | null = null;
+  const usable = (view: BlastView) => view.radiusPx > 0.5 && Number.isFinite(view.faceX) && Number.isFinite(view.centreY);
+
+  return {
+    get time() {
+      return solver.time;
+    },
+    start(start, units, view) {
+      const grid = blastGridFor(view, canvas.width, canvas.height, start.standoffM / units.lengthM);
+      const cells = blastCells(start, units, grid);
+      now = { grid, gamma: start.gamma, ambient: cells.ambient, tempK: units.speed ** 2 / AIR_R };
+      solver.start(cells, {
+        gamma: start.gamma,
+        span: grid.span,
+        upstream: grid.upstream,
+        plateThickness: grid.plateThickness,
+        plateCells: grid.plateCells,
+        maxSpeed: cells.maxSpeed,
+      });
+      return grid;
+    },
+    step(until, maxSteps, view) {
+      if (!now || lost()) return false;
+      let regridded = false;
+      if (usable(view)) {
+        const wanted = blastGridFor(view, canvas.width, canvas.height, now.grid.standoff);
+        if (blastRegridNeeded(now.grid, wanted)) {
+          now.grid = wanted;
+          solver.regrid(wanted.span, wanted.upstream, wanted.plateThickness, wanted.plateCells);
+          regridded = true;
+        }
+      }
+      const steps = Number.isFinite(maxSteps) ? Math.max(0, Math.floor(maxSteps)) : 0;
+      if (Number.isFinite(until)) solver.advance(until, steps);
+      return regridded;
+    },
+    draw(view) {
+      if (!now || lost() || !usable(view) || !(view.fade > 0)) return;
+      const { grid } = now;
+      // The solver leaves its own target, viewport, program and textures bound: set every one.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(shader);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, solver.scalarTexture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, solver.texture);
+      gl.uniform1i(u.uGas, 0);
+      gl.uniform1i(u.uOwn, 1);
+      gl.uniform2f(u.uGrid, SIM_NX, SIM_NY);
+      gl.uniform1f(u.uCell, grid.cell);
+      gl.uniform1f(u.uUp, grid.upstream);
+      gl.uniform1f(u.uPlateT, grid.plateThickness);
+      gl.uniform1f(u.uPlateR, grid.plateCells * grid.cell);
+      gl.uniform1f(u.uGamma, now.gamma);
+      gl.uniform2f(u.uAmb, now.ambient.density, now.ambient.pressure);
+      gl.uniform1f(u.uTempK, now.tempK);
+      gl.uniform1f(u.uOpaque, OPAQUE_DENSITY);
+      gl.uniform2f(u.uFace, view.faceX, view.centreY);
+      gl.uniform1f(u.uRadiusPx, view.radiusPx);
+      gl.uniform1f(u.uStandoffPx, grid.standoff * view.radiusPx);
+      gl.uniform1f(u.uSwingPx, Math.max(0, view.swingPx));
+      gl.uniform1f(u.uFade, Math.min(1, view.fade));
+      gl.uniform3fv(u.uPlasma, PLASMA);
+      gl.uniform3fv(u.uFireball, FIREBALL);
+      gl.uniform3fv(u.uEmber, EMBER);
+      // Premultiplied colour over the sky; the plume's own drawing has blending off, as it is left.
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.BLEND);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    },
+    plate(stamp, ask) {
+      return lost() ? null : solver.readPlate(stamp, ask);
+    },
+    clear() {
+      if (lost()) return;
+      solver.clear(now?.ambient ?? { density: 1, pressure: 1 }, now?.gamma ?? 5 / 3);
+      now = null;
     },
   };
 }

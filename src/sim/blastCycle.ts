@@ -57,8 +57,15 @@ function runLength(run: BlastRun): number {
 
 /** The solver-units time the gas should have reached: even slow motion, the formula's arrival landing on the kick. */
 export function simTarget(nowS: number, run: BlastRun): number {
+  // Nothing that is not a clock time, or a length of time above nothing, aims the gas anywhere.
+  if (!Number.isFinite(nowS) || !Number.isFinite(run.flashS) || !positive(run.arrivalRealS) || !positive(run.units.timeS)) return 0;
   const t = (((nowS - run.flashS) / SIM_ARRIVAL_S) * run.arrivalRealS) / run.units.timeS;
   return Math.min(runLength(run), Math.max(0, t));
+}
+
+/** A finite number above nothing. */
+function positive(x: number): boolean {
+  return Number.isFinite(x) && x > 0;
 }
 
 /**
@@ -70,6 +77,7 @@ export function simTarget(nowS: number, run: BlastRun): number {
 export function readingDue(nowS: number, run: BlastRun): 'early' | 'late' | null {
   const target = simTarget(nowS, run);
   const end = runLength(run);
+  if (!positive(end) || !Number.isFinite(nowS)) return null;
   if (target >= end) return 'late';
   if (target >= EARLY_AT * end) return 'early';
   return null;
@@ -81,7 +89,7 @@ export function blastOutcome(run: BlastRun, late: number | null): { figures: Sim
   if (run.plateCells < MIN_PLATE_CELLS) return { figures: null, note: NOTE_PLATE_TOO_SMALL };
   // With no early reading there is nothing to judge the late one by, so that is cut short too.
   // One-sided on purpose: in thick air the blast wraps round the plate and the late push can fall below the early one.
-  if (late === null || run.early === null || late - run.early > STILL_RISING * late) {
+  if (late === null || run.early === null || !positive(late) || !Number.isFinite(run.early) || late - run.early > STILL_RISING * late) {
     return { figures: null, note: NOTE_CUT_SHORT };
   }
   const f = run.formula;
@@ -98,7 +106,9 @@ export function blastOutcome(run: BlastRun, late: number | null): { figures: Sim
 
 /** Times slower than life the blast was shown, once its gas has arrived; null before. */
 export function achievedSlowdown(run: BlastRun): number | null {
-  return run.arrivedAtS === null ? null : (run.arrivedAtS - run.flashS) / run.arrivalRealS;
+  if (run.arrivedAtS === null) return null;
+  const slow = (run.arrivedAtS - run.flashS) / run.arrivalRealS;
+  return positive(slow) ? slow : null;
 }
 
 /** The line under the blast. A slowdown is only ever stated once it has been achieved. */

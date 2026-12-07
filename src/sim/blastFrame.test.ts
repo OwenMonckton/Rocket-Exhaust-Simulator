@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest';
+import type { BlastUnits } from '../render/blastInputs';
+import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
+import {
+  beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
+  type BlastFrameIn, type BlastTrack,
+} from './blastFrame';
+
+const units: BlastUnits = { lengthM: 5, speed: 1e5, massKg: 141, density: 1, pressure: 1, timeS: 5e-5, impulseNs: 1 };
+const PERIOD = 0.86;
+const ARRIVAL = 1.16e-4;
+/** The solver time of the formula's arrival, and of the end of the run. */
+const arrivalSim = ARRIVAL / units.timeS;
+const endSim = RUN_ARRIVALS * arrivalSim;
+
+function frame(over: Partial<BlastFrameIn> = {}): BlastFrameIn {
+  return {
+    nowS: 0, periodS: PERIOD, offered: true, mode: 'sim', available: true, calm: false, failed: false,
+    firing: true, fire: 1, engine: 'orion-10m', affordKey: 'k1', ...over,
+  };
+}
+function run(flashS: number): BlastRun {
+  return {
+    flashS, periodS: PERIOD, arrivalRealS: ARRIVAL, units,
+    formula: { thrust: 3.5e6, isp: 2177, rate: 1 / PERIOD, massKg: 141 },
+    regridded: false, plateCells: 20, arrivedAtS: null, early: null,
+  };
+}
+/** A frame at `nowS`, starting a run when told to, as the frame loop does. */
+function tick(track: BlastTrack, nowS: number, over: Partial<BlastFrameIn> = {}) {
+  const begin = beginBlastFrame(track, frame({ nowS, ...over }));
+  if (begin.start) blastStarted(track, run(nowS), false);
+  return begin;
+}
+/** A track whose first charge went off at 0.86 s. */
+function firstCharge(): BlastTrack {
+  const track = newBlastTrack();
+  tick(track, 0.8);
+  expect(tick(track, PERIOD + 0.001).start).toBe(true);
+  return track;
+}
+
+describe('a charge going off', () => {
+  it('starts exactly one blast after a gap of many periods', () => {
+    const track = newBlastTrack();
+    let starts = 0;
+    for (const t of [10.0, 10.016, 95.0, 95.016, 95.032]) if (tick(track, t).start) starts++;
+    expect(starts).toBe(1);
+  });
+  it('starts nothing on the first frame, with nothing to compare against', () => {
+    expect(tick(newBlastTrack(), 10.33).start).toBe(false);
+  });
+  it('starts no new blast once firing has stopped, and lets the last one play out', () => {
+    const track = firstCharge();
+    const last = track.run;
+    const begin = tick(track, 2 * PERIOD + 0.001, { firing: false, fire: 0.5 });
+    expect(begin.start).toBe(false);
+    expect(begin.clear).toBe(false);
+    expect(track.run).toBe(last);
+  });
+});
+
+describe('a frame never asks the solver for more than its share of steps', () => {
+  it('asks for the cap and a finite target, however long the frame took', () => {
+    const track = firstCharge();
+    for (const now of [PERIOD + 0.02, PERIOD + 5, 1e6]) {
+      const ask = blastStepRequest(track, now)!;
+      expect(ask.maxSteps).toBe(MAX_BLAST_STEPS);
+      expect(Number.isFinite(ask.until)).toBe(true);
+      expect(ask.until).toBeLessThanOrEqual(endSim + 1e-9);
+    }
+  });
+  it('asks for nothing with no blast running', () => {
+    expect(blastStepRequest(newBlastTrack(), 3)).toBeNull();
+  });
+});
+
+describe('one blast runs on the settings it went off with', () => {
+  it('leaves its units and formula as they were when a slider or the altitude moves', () => {
+    const track = firstCharge();
+    const r = track.run!;
+    const before = JSON.stringify({ units: r.units, formula: r.formula });
+    tick(track, PERIOD + 0.1, { affordKey: 'k2' });
+    blastStepped(track, PERIOD + 0.1, 0.5 * arrivalSim, false);
+    tick(track, PERIOD + 0.2, { affordKey: 'k3' });
+    expect(track.run).toBe(r);
+    expect(JSON.stringify({ units: r.units, formula: r.formula })).toBe(before);
+  });
+});
+
+describe('the view changing under a blast', () => {
+  it('marks the run, and it gives no figure, but says why', () => {
+    const track = firstCharge();
+    blastStepped(track, PERIOD + 0.1, 0.4 * arrivalSim, true);
+    expect(track.run!.regridded).toBe(true);
+    // At the end of the run there is nothing to read: the view changed.
+    const end = PERIOD + RUN_ARRIVALS * SIM_ARRIVAL_S + 0.01;
+    expect(blastStepped(track, end, endSim, false)).toBeNull();
+    const out = blastNote(track, tick(track, end + 0.001), frame());
+    expect(out.simulated).toBeNull();
+    expect(out.note).toBe(NOTE_VIEW_CHANGED);
+  });
+});
+
+describe('the readings of the push', () => {
+  it('pairs each reading with the stamp it was asked with', () => {
+    const track = firstCharge();
+    const earlyAt = PERIOD + 0.85 * RUN_ARRIVALS * SIM_ARRIVAL_S;
+    const early = blastStepped(track, earlyAt, 0.85 * endSim, false);
+    expect(early).not.toBeNull();
+    // A reading with some other stamp (an older blast's) is not taken.
+    takeBlastReading(track, early! - 2, 9e9);
+    expect(track.run!.early).toBeNull();
+    takeBlastReading(track, early!, 4.0e6);
+    expect(track.run!.early).toBe(4.0e6);
+    const endAt = PERIOD + RUN_ARRIVALS * SIM_ARRIVAL_S + 0.01;
+    const late = blastStepped(track, endAt, endSim, false);
+    expect(late).not.toBeNull();
+    expect(late).not.toBe(early);
+    // The early reading coming back again changes nothing.
+    takeBlastReading(track, early!, 1);
+    expect(track.run!.early).toBe(4.0e6);
+    takeBlastReading(track, late!, 4.05e6);
+    const out = blastNote(track, tick(track, endAt + 0.03), frame());
+    expect(out.note).toBe('');
+    expect(out.simulated!.thrust).toBeCloseTo(4.05e6 / PERIOD, 0);
+    expect(out.simulated!.against).toEqual({ thrust: 3.5e6, isp: 2177 });
+  });
+  it('asks for none while the solver is behind the clock', () => {
+    const track = firstCharge();
+    const endAt = PERIOD + RUN_ARRIVALS * SIM_ARRIVAL_S + 0.01;
+    expect(blastStepped(track, endAt, 0.5 * endSim, false)).toBeNull();
+  });
+  it('calls a blast cut short when the next charge comes first', () => {
+    const track = firstCharge();
+    blastStepped(track, PERIOD + 0.3, arrivalSim, false);
+    const begin = tick(track, 2 * PERIOD + 0.001);
+    expect(begin.start).toBe(true);
+    // The figures shown are the cut-short blast's note until the new one runs its course.
+    expect(blastNote(track, begin, frame()).note).toBe(NOTE_CUT_SHORT);
+  });
+});
+
+describe('a machine that cannot keep up', () => {
+  it('falls back to the drawn blast after two late arrivals in a row, until the settings change', () => {
+    const track = firstCharge();
+    // Never arrives: the next charge comes first, twice.
+    expect(tick(track, 2 * PERIOD + 0.001).picture).toBe('sim');
+    const second = tick(track, 3 * PERIOD + 0.001);
+    expect(second.picture).toBe('drawn');
+    expect(second.clear).toBe(true);
+    expect(track.run).toBeNull();
+    expect(tick(track, 4 * PERIOD + 0.001).picture).toBe('drawn');
+    expect(tick(track, 4 * PERIOD + 0.002).start).toBe(false);
+    // A real change of settings: try again.
+    expect(tick(track, 4 * PERIOD + 0.003, { affordKey: 'k2' }).picture).toBe('sim');
+    expect(tick(track, 5 * PERIOD + 0.001, { affordKey: 'k2' }).start).toBe(true);
+  });
+  it('does not fall back when one blast in between arrived', () => {
+    const track = firstCharge();
+    tick(track, 2 * PERIOD + 0.001);
+    blastStepped(track, 2 * PERIOD + 0.3, 1.01 * arrivalSim, false);
+    expect(tick(track, 3 * PERIOD + 0.001).picture).toBe('sim');
+    expect(tick(track, 4 * PERIOD + 0.001).picture).toBe('sim');
+    expect(tick(track, 5 * PERIOD + 0.001).picture).toBe('drawn');
+  });
+});
+
+describe('what clears the grid', () => {
+  it('a failure', () => {
+    const track = firstCharge();
+    const begin = tick(track, PERIOD + 0.1, { failed: true, firing: false });
+    expect(begin).toEqual({ picture: 'drawn', clear: true, start: false });
+    expect(track.run).toBeNull();
+    expect(blastNote(track, begin, frame({ failed: true })).note).toBe('');
+  });
+  it('a different engine, which starts afresh', () => {
+    const track = firstCharge();
+    const begin = tick(track, PERIOD + 0.1, { engine: 'orion-20m' });
+    expect(begin.clear).toBe(true);
+    expect(begin.picture).toBe('sim');
+    expect(track.run).toBeNull();
+  });
+  it('Drawn chosen, reduced motion, or no solver', () => {
+    for (const over of [{ mode: 'drawn' as const }, { calm: true }, { available: false }]) {
+      const track = firstCharge();
+      const begin = tick(track, PERIOD + 0.1, over);
+      expect(begin.clear).toBe(true);
+      expect(begin.picture).toBe('drawn');
+      expect(track.run).toBeNull();
+    }
+  });
+  it('nothing for an engine whose blast is not offered', () => {
+    const track = newBlastTrack();
+    tick(track, 0.8, { offered: false });
+    const begin = tick(track, PERIOD + 0.001, { offered: false });
+    expect(begin).toEqual({ picture: 'drawn', clear: false, start: false });
+  });
+});
+
+describe('the notes', () => {
+  it('says the blast is drawn, or to fire the engine', () => {
+    const track = newBlastTrack();
+    expect(blastNote(track, tick(track, 1, { mode: 'drawn' }), frame({ mode: 'drawn' })).note).toBe('blast is drawn');
+    const unlit = { mode: 'drawn' as const, firing: false, fire: 0 };
+    expect(blastNote(track, tick(track, 1.1, unlit), frame(unlit)).note).toBe('fire the engine');
+    const off = { firing: false, fire: 0 };
+    expect(blastNote(track, tick(track, 1.2, off), frame(off)).note).toBe('fire the engine');
+  });
+  it('says the first blast is running until one has run its course', () => {
+    const track = firstCharge();
+    expect(blastNote(track, tick(track, PERIOD + 0.1), frame()).note).toBe(FIRST_BLAST_NOTE);
+  });
+});
+
+describe('the picture', () => {
+  it('fades the run once it is over, and with the engine', () => {
+    const track = firstCharge();
+    expect(blastFade(track, PERIOD + 0.3, 1)).toBe(1);
+    expect(blastFade(track, PERIOD + 0.3, 0.4)).toBeCloseTo(0.4, 9);
+    expect(blastFade(track, PERIOD + RUN_ARRIVALS * SIM_ARRIVAL_S + 0.2, 1)).toBe(0);
+    expect(blastFade(newBlastTrack(), 1, 1)).toBe(0);
+  });
+  it('captions only a slowdown achieved, or says the blast is behind', () => {
+    const track = firstCharge();
+    expect(blastRunCaption(track, PERIOD + 0.1)).toBe('');
+    expect(blastRunCaption(track, PERIOD + SIM_ARRIVAL_S + 0.05)).toMatch(/behind/);
+    blastStepped(track, PERIOD + SIM_ARRIVAL_S + 0.1, arrivalSim, false);
+    expect(blastRunCaption(track, PERIOD + SIM_ARRIVAL_S + 0.1)).toMatch(/^Blast slowed 3,000 times$/);
+  });
+});
