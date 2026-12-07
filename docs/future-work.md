@@ -3293,9 +3293,10 @@ ball 0.08 of the standoff across whose front edge moves at 4/3 of the debris spe
 (`SLUG_TOP_SPEED` in `src/render/blastInputs.ts`), so its first gas lands at about 0.65 of the
 formula's time. Half the push has landed 7% early. Left as measured.
 
-The push is 9% under the formula's, where the plan expected it over. The formula stops every
-bit of debris that strikes the plate dead; in the solver the gas piles up on the face and some
-of it slides off the rim before it has given up all its momentum, and none of it bounces hard.
+The push is 9% under the formula's, where the plan expected it over. Why was not looked into.
+A likely cause, not checked: the formula stops dead every bit of debris that strikes the plate,
+while in the solver the slug spreads as it flies and gas that piles up on the face can slide off
+the rim before it has given up all its momentum.
 
 **How the push builds** (`blastPushCurve`, percent of the push at six arrivals):
 
