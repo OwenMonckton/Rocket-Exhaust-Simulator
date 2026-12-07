@@ -57,7 +57,7 @@ describe('the lithium hoops', () => {
 
 describe('the Fusion Driven Rocket example', () => {
   it('is the study’s expected case: gain 40, 0.365 kg, 300 kW of panels, a coil 1 m in radius', () => {
-    expect(PRESETS).toHaveLength(29);
+    expect(PRESETS).toHaveLength(30);
     expect(fdr.config).toMatchObject({ energy: 'magpulse', propellant: 'pellet-liner', pulseMassKg: 0.365, pulseRate: 0.103, exitDia: 2, coilCurrentMA: 5 });
     expect((fdr.config.pulseYieldKt * KT_J) / 1e6).toBeCloseTo(117, 6);
     expect(fdr.published.ispVac).toBe(2435);

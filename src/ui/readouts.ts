@@ -1,5 +1,5 @@
 import { createSpeaker, spokenLine } from './spoken';
-import { BEAM_PROPELLANTS, FRAGMENT_ESCAPE_SHARE, isBeamPropellant } from '../physics/electric';
+import { BEAM_PROPELLANTS, fragmentFigures, isBeamPropellant } from '../physics/electric';
 import { ENERGY_SOURCES } from '../physics/parts';
 import { PROPELLANTS } from '../physics/propellants';
 import type { EngineConfig, EnergyId, ExhaustId, Limits, PropellantId, SimResult, WorldId } from '../physics/types';
@@ -69,7 +69,7 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
     run: fire <= 0 ? (r.failure === 'noVacuum' ? 'Will not light in air' : 'Forecast: the thruster is off') : fire < 1 ? 'Running up' : 'Running',
     power: e ? `${fmtWatts(e.power)} / ${fmtIntoThrust(e.thrustEfficiency)}` : '',
     volts: !e ? '' : energy === 'fragment'
-      ? `${(FRAGMENT_ESCAPE_SHARE * 100).toFixed(1)}% get out, at ${((r.exitVelocity / 299792458) * 100).toFixed(1)}% of the speed of light`
+      ? `${(fragmentFigures(isBeamPropellant(propellant) ? propellant : 'fission-dust').escape * 100).toFixed(1)}% get out, at ${((r.exitVelocity / 299792458) * 100).toFixed(1)}% of the speed of light`
       : energy === 'vasimr'
       ? `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} eV for each ion`
       : `${Math.round(e.voltage ?? 0).toLocaleString('en-US')} V / ${fmtAmps(e.beamCurrent ?? 0)}`,
@@ -78,7 +78,7 @@ export function beamReadout(r: SimResult, propellant: PropellantId, fire: number
     tempSub: '',
     flowSub: '',
     exhaust: energy === 'fragment' ? 'Fission fragments' : energy === 'mpd' || energy === 'vasimr' ? `${name} plasma` : `${name} ions`,
-    colour: energy === 'fragment' ? 'Colour: the fragments are too thin to see. The glow is the white-hot dust.' : `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
+    colour: energy === 'fragment' ? (propellant === 'fission-disks' ? 'Colour: the fragments are too thin to see. The glow is the hot rims of the disks.' : 'Colour: the fragments are too thin to see. The glow is the white-hot dust.') : `Colour: ${name.toLowerCase()} glowing ${beam.colourName}.`,
   };
 }
 
@@ -146,7 +146,7 @@ export function magPulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMass
 /** The name and tip of the row that reads out a beam thruster's voltage: an arc's and a VASIMR's are not a grid's. */
 export function voltsRowCopy(energy: EnergyId): { label: string; tip: string } {
   if (energy === 'mpd') return { label: 'Arc voltage / current', tip: 'The voltage across the arc, and the current it drives through the propellant.' };
-  if (energy === 'fragment') return { label: 'Fragments escaping', tip: 'The share of the reactor’s power that leaves in the fragments that get out of the back, and how fast they go. The rest of the fragments hit the dust or the walls and end up as heat.' };
+  if (energy === 'fragment') return { label: 'Fragments escaping', tip: 'The share of the reactor’s power that leaves in the fragments that get out of the back, and how fast they go. The rest of the fragments hit the fuel or the walls and end up as heat.' };
   if (energy === 'vasimr') return { label: 'Ion energy', tip: 'The energy the radio waves give each ion on its way out, in electron-volts.' };
   return { label: 'Voltage / beam current', tip: 'The voltage that throws the charged atoms out, and the current they carry away as a beam.' };
 }

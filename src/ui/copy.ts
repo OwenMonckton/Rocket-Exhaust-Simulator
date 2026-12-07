@@ -55,9 +55,9 @@ export const TIPS = {
   throttleBeam: 'Run the thruster below full power by drawing less electrical power.',
   powerBeam: 'The electrical power the thruster draws. More power throws out more propellant at the same speed, for more thrust, and brings it nearer its limit.',
   powerMpd: 'The electrical power the thruster draws. On the same voltage, more power means more current, and the push goes with the current squared. It also means more waste heat in the electrodes.',
-  powerFragment: 'The power of the reactor’s fission. More power splits more atoms, so more fragments leave at the same speed, for more thrust, and the dust has more heat to shed.',
+  powerFragment: 'The power of the reactor’s fission. More power splits more atoms, so more fragments leave at the same speed, for more thrust, and the fuel has more heat to shed.',
   throttleFragment: 'Run the reactor below full power.',
-  fragmentDia: 'How wide the reactor is. A wider one holds a bigger cloud of dust, which can shed more heat, so it can run at more power.',
+  fragmentDia: 'How wide the reactor is. A wider one spreads its fuel over more area, which can shed more heat, so it can run at more power.',
   powerVasimr: 'The electrical power the thruster draws. More power makes and heats more plasma, for more thrust at the same exhaust speed, and more waste heat to shed.',
   ascent: 'Fire the engine and climb from the ground to space over about 30 seconds.',
   descent: 'Fire the engine and come down from space to the ground over about 30 seconds.',
@@ -529,13 +529,13 @@ export function failureCopy(failure: Exclude<Failure, null>, energy: EnergyId): 
   if (failure === 'noVacuum' && energy === 'fragment') {
     return {
       title: FAILURE_COPY.noVacuum.title,
-      text: 'This engine’s exhaust is the fragments of split atoms, flying out through a cloud of dust held in place by electric charge. That only works in a vacuum: air would stop the fragments within a few millimetres and blow the dust away. The engine is unharmed. Take it up until the altitude reads vacuum and start it again.',
+      text: 'This engine’s exhaust is the fragments of split atoms, flying out of fuel spread so thin there is almost nothing in their way. That only works in a vacuum: air would stop the fragments within a few millimetres. The engine is unharmed. Take it up until the altitude reads vacuum and start it again.',
     };
   }
   if (failure === 'plasmaOverheat' && energy === 'fragment') {
     return {
-      title: 'The dust got too hot',
-      text: 'Most of the reactor’s power ends up as heat in its dust, which can only get rid of it by glowing. This was more than the cloud can radiate without boiling away, so the reactor shut itself down. It is unharmed. Lower the power or widen the reactor.',
+      title: 'The fuel got too hot',
+      text: 'Much of the reactor’s power ends up as heat in its fuel, the dust or the disks, which can only get rid of it by glowing. This was more than the fuel can radiate without boiling away, so the reactor shut itself down. It is unharmed. Lower the power or widen the reactor.',
     };
   }
   if (failure === 'noVacuum' && energy === 'magpulse') {
@@ -617,7 +617,7 @@ export function limitCopy(key: keyof typeof LIMIT_COPY, energy: EnergyId): { lab
     return { label: 'Wall heat', tip: 'How close the thruster is to the most waste heat it can shed. The magnets hold the plasma off the walls, but the power that does not become thrust still ends up as heat. It rises with power and falls with a wider thruster.' };
   }
   if (key === 'heating' && energy === 'fragment') {
-    return { label: 'Dust heat', tip: 'How close the dust cloud is to the most heat it can radiate without boiling away. About 70% of the reactor’s power ends up here. It rises with power and falls with a wider reactor.' };
+    return { label: 'Fuel heat', tip: 'How close the fuel is to the most heat it can radiate without boiling away. The fragments that do not get out end up here: about 70% of the power with dust, 45% with disks. It rises with power and falls with a wider reactor.' };
   }
   if (key === 'heating' && energy === 'resistojet') {
     return { label: LIMIT_COPY.heating.label, tip: 'How close the hottest part is to failing: the heater, which must run hotter than the gas it heats, or the throat. Heat rises with power and falls with more propellant flow.' };

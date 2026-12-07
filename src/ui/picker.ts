@@ -40,6 +40,11 @@ export function silhouettePath(config: EngineConfig): string {
       return box(x, y - 0.3 * r, len, 0.6 * r) + coils;
     }
     // A fission fragment rocket: a drum with a bore through it.
+    // On fuel disks: a motor, a moderator bar down each side, and the disks between them.
+    if (profile.beam === 'fragment' && config.propellant === 'fission-disks') {
+      const stack = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t) => box(x + t * len, y - 0.6 * r, 0.04 * len, 1.2 * r)).join('');
+      return box(x, y - 0.3 * r, 0.1 * len, 0.6 * r) + box(x + 0.1 * len, y - r, 0.9 * len, 0.3 * r) + box(x + 0.1 * len, y + 0.7 * r, 0.9 * len, 0.3 * r) + stack;
+    }
     if (profile.beam === 'fragment') return box(x, y - r, 0.15 * len, 2 * r) + box(x + 0.15 * len, y - r, 0.85 * len, 0.62 * r) + box(x + 0.15 * len, y + 0.38 * r, 0.85 * len, 0.62 * r);
     if (profile.beam === 'ion') return box(x, y - r, len, 2 * r) + box(x + len + 3, y - r, 2, 2 * r) + box(x + len + 8, y - r, 2, 2 * r);
     return box(x, y - r, len * 0.5, 2 * r) + box(x + len * 0.5, y - r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y + 0.88 * r, len * 0.5, 0.12 * r) + box(x + len * 0.5, y - 0.55 * r, len * 0.5, 1.1 * r);

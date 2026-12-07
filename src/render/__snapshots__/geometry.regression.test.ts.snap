@@ -316,6 +316,31 @@ exports[`example engine shapes > shape of ffre 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of ffre-disks 1`] = `
+{
+  "exitX": 9.1,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 4.55,
+  "length": 9.1,
+  "maxRadius": 3.5,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      3.5,
+    ],
+    [
+      9.1,
+      3.5,
+    ],
+  ],
+  "throatX": 9.1,
+}
+`;
+
 exports[`example engine shapes > shape of fusion-driven-rocket 1`] = `
 {
   "exitX": 2.14,

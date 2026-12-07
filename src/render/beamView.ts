@@ -17,6 +17,8 @@ const BRIGHT_W_PER_M2 = 1e5;
 export const BEAM_BODY_LENGTH: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, vasimr: 1.6, fragment: 0.5 };
 /** The bore the fragments leave a fission fragment rocket by, as a share of its radius: 2 m of the study's 5.7. */
 export const FRAGMENT_BORE = 0.35;
+/** Where the channel in each moderator of a fuel-disk engine runs, as a share of its radius from the middle. */
+export const DISK_CHANNEL = 0.84;
 /** A Hall thruster's channel runs from this share of its radius out to its edge. */
 export const HALL_CHANNEL_INNER = 0.6;
 
@@ -80,8 +82,32 @@ export function drawBeamThruster(
   const alpha = beamAlpha(result, cfg, anim.fire);
   const { halfAngleDeg, lengthM } = beamShape(cfg);
 
+  const disks = type === 'fragment' && cfg.propellant === 'fission-disks';
+  // --- Fuel disks: two thin streams, one from the channel in each moderator.
+  if (alpha > 0 && disks) {
+    const reach = Math.min(lengthM * view.ppm, widthPx - x1 + 40);
+    const spread = Math.tan((halfAngleDeg * Math.PI) / 180) * reach;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fade = ctx.createLinearGradient(x1, 0, x1 + reach, 0);
+    fade.addColorStop(0, css(colour, 0.6 * alpha));
+    fade.addColorStop(0.4, css(colour, 0.25 * alpha));
+    fade.addColorStop(1, css(colour, 0));
+    ctx.fillStyle = fade;
+    for (const side of [-1, 1]) {
+      const y = cy + side * DISK_CHANNEL * r;
+      ctx.beginPath();
+      ctx.moveTo(x1, y - 0.07 * r);
+      ctx.lineTo(x1 + reach, y - 0.4 * spread);
+      ctx.lineTo(x1 + reach, y + 0.4 * spread);
+      ctx.lineTo(x1, y + 0.07 * r);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   // --- The beam: a faint steady glow widening from the face. No flicker, no shocks.
-  if (alpha > 0) {
+  if (alpha > 0 && !disks) {
     const reach = Math.min(lengthM * view.ppm, widthPx - x1 + 40);
     const theta = (halfAngleDeg * Math.PI) / 180;
     // A Hall thruster's beam leaves a ring near its rim; the grids' beam leaves the whole face.
@@ -184,6 +210,57 @@ export function drawBeamThruster(
     if (alpha > 0) {
       ctx.fillStyle = css([1, 0.85, 0.6], 0.8 * alpha);
       ctx.fillRect(x0 + back + 0.5 * (len - back), cy - rod, 0.1 * (len - back), 2 * rod);
+    }
+  } else if (disks) {
+    // A stack of thin disks on a shaft along the engine, turned by a motor at the front. A
+    // moderator block runs down each side; the disks' rims pass through a slot in it, which is
+    // where the atoms split. A channel inside each block, wound with magnet coils, turns the
+    // fragments out of the back. The middle of the stack is open, so the disks can cool.
+    const motor = 0.1 * len;
+    const inner = 0.62 * r;
+    const rim = 0.72 * r;
+    const xs = x0 + motor + 0.04 * len;
+    const xe = x0 + 0.8 * len;
+    for (const side of [-1, 1]) {
+      const top = side < 0 ? cy - r : cy + inner;
+      ctx.fillStyle = METAL;
+      ctx.fillRect(x0 + motor, top, len - motor, r - inner);
+      ctx.strokeRect(x0 + motor, top, len - motor, r - inner);
+      // The coils, as a striped strip along the outside of the block.
+      const coilTop = side < 0 ? cy - r : cy + 0.93 * r;
+      const step = Math.max(4, 0.03 * len);
+      ctx.fillStyle = '#a0683a';
+      for (let x = x0 + motor + 0.3 * step; x < x1 - 0.6 * step; x += step) ctx.fillRect(x, coilTop, 0.6 * step, 0.07 * r);
+      // The channel, and the slot the rims run in.
+      ctx.fillStyle = '#10151a';
+      const chan = cy + side * DISK_CHANNEL * r;
+      ctx.fillRect(xs, chan - 0.06 * r, x1 - xs, 0.12 * r);
+      ctx.fillRect(xs, side < 0 ? cy - rim : cy + inner, xe - xs, rim - inner);
+      if (alpha > 0) {
+        const glow = ctx.createLinearGradient(xs, 0, x1, 0);
+        glow.addColorStop(0, css(colour, 0.15 * alpha));
+        glow.addColorStop(1, css(colour, 0.85 * alpha));
+        ctx.fillStyle = glow;
+        ctx.fillRect(xs, chan - 0.06 * r, x1 - xs, 0.12 * r);
+      }
+    }
+    // The motor and the shaft.
+    ctx.fillStyle = METAL_DARK;
+    ctx.fillRect(x0, cy - 0.3 * r, motor, 0.6 * r);
+    ctx.strokeRect(x0, cy - 0.3 * r, motor, 0.6 * r);
+    ctx.fillStyle = '#8a949c';
+    ctx.fillRect(x0 + motor, cy - 0.04 * r, xe - x0 - motor + 0.03 * len, 0.08 * r);
+    // The disks, edge-on: grey where they cool, glowing at the rims when the reactor runs.
+    const count = Math.max(8, Math.min(36, Math.round((xe - xs) / 6)));
+    const pitch = (xe - xs) / count;
+    const thick = Math.max(1, 0.35 * pitch);
+    for (let k = 0; k < count; k++) {
+      const x = xs + (k + 0.5) * pitch - thick / 2;
+      ctx.fillStyle = alpha > 0 ? css([0.66, 0.42, 0.36], 1) : '#8f99a3';
+      ctx.fillRect(x, cy - inner, thick, 2 * inner);
+      ctx.fillStyle = alpha > 0 ? css([1, 0.82, 0.54], 0.35 + 0.65 * alpha) : '#8f99a3';
+      ctx.fillRect(x, cy - rim, thick, rim - inner);
+      ctx.fillRect(x, cy + inner, thick, rim - inner);
     }
   } else if (type === 'fragment') {
     // A squat drum of moderator round a bore. The dust cloud hangs in the bore, glowing white-hot

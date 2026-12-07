@@ -148,7 +148,8 @@ const BEAM_BODY: Record<BeamType, number> = { ion: 0.6, hall: 0.35, mpd: 0.8, va
 function beamProfile(cfg: EngineConfig): EngineProfile {
   const beam: BeamType = isBeamType(cfg.energy) ? cfg.energy : 'ion';
   const r = cfg.exitDia / 2;
-  const length = BEAM_BODY[beam] * cfg.exitDia;
+  // A fission fragment rocket on fuel disks is a long stack on its shaft, not a squat drum.
+  const length = (cfg.propellant === 'fission-disks' && beam === 'fragment' ? 1.3 : BEAM_BODY[beam]) * cfg.exitDia;
   return {
     points: [{ x: 0, r }, { x: length, r }],
     chamberEndX: length,

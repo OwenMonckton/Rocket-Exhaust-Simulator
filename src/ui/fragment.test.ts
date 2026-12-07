@@ -35,7 +35,7 @@ describe('the fission fragment rocket on the page', () => {
   it('shows one gauge, the dust\u2019s heat, and says what went wrong in its own words', () => {
     expect(gaugesFor('fragment')).toEqual(['heating']);
     expect(rowsHidden('fragment')).toEqual(rowsHidden('ion'));
-    expect(limitCopy('heating', 'fragment').label).toBe('Dust heat');
+    expect(limitCopy('heating', 'fragment').label).toBe('Fuel heat');
     expect(failureCopy('plasmaOverheat', 'fragment').text).toMatch(/dust/);
     expect(failureCopy('plasmaOverheat', 'fragment').text).toMatch(/unharmed/);
     expect(failureCopy('noVacuum', 'fragment').text).toMatch(/fragments/);
@@ -53,6 +53,16 @@ describe('the fission fragment rocket on the page', () => {
     expect(voltsRowCopy('fragment').label).toBe('Fragments escaping');
     expect(partEffect('energy', state, r)).toBe('1,000 MW of fission');
     expect(partEffect('propellant', state, r)).toBe('Fragments leaving at 5,170 km/s');
+  });
+
+  it('reads out the fuel disks’ own figures and has their own picture', () => {
+    const disks = sanitize({ ...config, propellant: 'fission-disks', powerKW: 10000000, exitDia: 7 });
+    const out = beamReadout(simulate(disks, space), disks.propellant, 1, 'fragment');
+    expect(out.volts).toBe('45.0% get out, at 3.3% of the speed of light');
+    expect(out.temp).toBe('9,807 km/s');
+    expect(out.colour).toMatch(/disks/);
+    expect(engineProfile(disks).length / disks.exitDia).toBeCloseTo(1.3, 6);
+    expect(silhouettePath(disks)).not.toBe(silhouettePath({ ...disks, propellant: 'fission-dust' }));
   });
 
   it('has its own picture: a squat drum with a narrow beam from its bore', () => {

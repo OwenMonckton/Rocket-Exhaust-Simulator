@@ -224,7 +224,7 @@ export const ENERGY_SOURCES: Record<EnergyId, EnergySource> = {
   fragment: {
     id: 'fragment',
     name: 'Fission fragment reactor',
-    tip: 'A reactor whose fuel is a cloud of uranium dust, fine enough that the two halves of each split atom fly straight out of their grain. A magnet steers the ones heading the right way out of the back at 1.7% of the speed of light. Nothing else is thrown out, so the push is tiny and the efficiency enormous. Studied by NASA in 2012, never built. It only works in a vacuum.',
+    tip: 'A reactor whose fuel is spread so thin, as a cloud of dust or a film on spinning disks, that the two halves of each split atom fly straight out of it. Magnets steer them out of the back at a few percent of the speed of light. Nothing else is thrown out, so the push is tiny and the efficiency enormous. Proposed at Livermore in 1988 and studied by NASA in 2012, never built. It only works in a vacuum.',
     throttleable: true,
     mixKind: 'none',
     kind: 'beam',
@@ -285,5 +285,5 @@ const BEAM_OFFERS: Partial<Record<EnergyId, PropellantId[]>> = {
   hall: GRID_GASES,
   mpd: ['argon', 'plasma-hydrogen', 'lithium'],
   vasimr: ['argon', 'krypton', 'plasma-hydrogen'],
-  fragment: ['fission-dust'],
+  fragment: ['fission-dust', 'fission-disks'],
 };

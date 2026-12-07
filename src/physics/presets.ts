@@ -345,6 +345,16 @@ const SPECS: Spec[] = [
     ...BEAM_SPEC, propellant: 'fission-dust', powerKW: 1000000, beam: { type: 'fragment', voltage: 1100, diameterM: 5.7 },
     published: { thrustKN: 0.043, atVacuum: true, ispVac: 527000 },
   },
+  // Chapline, Dickson and Schnitzler, 1988 (OSTI 6868318): 10 GW, "approximately a million
+  // seconds", half the fragments escaping, a core 1 m across in 3 m of heavy water. The paper
+  // gives no thrust: the 918 N is what 45% of 10 GW at a million seconds implies.
+  {
+    id: 'ffre-disks',
+    name: 'Fission fragment rocket (fuel disks)',
+    blurb: 'Lawrence Livermore’s 1988 proposal, the first of its kind: a film of americium spun through a reactor core, with half the split atoms flying clear at 3.3% of the speed of light. Ten thousand megawatts and a million seconds. It gave no thrust; the 918 N here is what its figures imply. Never built.',
+    ...BEAM_SPEC, propellant: 'fission-disks', powerKW: 10000000, beam: { type: 'fragment', voltage: 1100, diameterM: 7 },
+    published: { thrustKN: 0.918, atVacuum: true, ispVac: 1000000 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;

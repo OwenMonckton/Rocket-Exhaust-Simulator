@@ -44,7 +44,7 @@ describe('the Z-pinch pellet', () => {
 
 describe('the Z-pinch example', () => {
   it('carries the paper’s figures', () => {
-    expect(PRESETS).toHaveLength(29);
+    expect(PRESETS).toHaveLength(30);
     expect(zp.config).toMatchObject({ energy: 'magpulse', propellant: 'pellet-zpinch', pulseMassKg: 0.02, pulseRate: 10, exitDia: 10, coilCurrentMA: 4 });
     expect((zp.config.pulseYieldKt * KT_J) / 1e9).toBeCloseTo(1, 9);
     expect(zp.published).toMatchObject({ thrustKN: 38.12, ispVac: 19436 });

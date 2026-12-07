@@ -14,7 +14,7 @@ const U = 1.66053907e-27;   // kg, one atomic mass unit
 const G0 = 9.80665;
 
 export type BeamType = 'ion' | 'hall' | 'mpd' | 'vasimr' | 'fragment';
-export type BeamPropellantId = 'xenon' | 'krypton' | 'argon' | 'iodine' | 'plasma-hydrogen' | 'lithium' | 'fission-dust';
+export type BeamPropellantId = 'xenon' | 'krypton' | 'argon' | 'iodine' | 'plasma-hydrogen' | 'lithium' | 'fission-dust' | 'fission-disks';
 
 const BEAM_TYPES: BeamType[] = ['ion', 'hall', 'mpd', 'vasimr', 'fragment'];
 export function isBeamType(id: string): id is BeamType {
@@ -43,6 +43,8 @@ export const BEAM_PROPELLANTS: Record<BeamPropellantId, BeamPropellant> = {
   // The fission fragment rocket's. A uranium atom splits into two pieces of about half its mass
   // each. The fragments themselves are far too thin to see: the colour is the white-hot dust's.
   'fission-dust': { massU: 118, ioniseEV: 6.19, colour: [1.0, 0.9, 0.7], colourName: 'white-hot' },
+  // Americium-242m splits into two pieces of about 121. The colour is the disks' rims at 1,100 K.
+  'fission-disks': { massU: 121, ioniseEV: 5.97, colour: [1.0, 0.62, 0.32], colourName: 'orange-hot' },
 };
 
 export function isBeamPropellant(id: string): id is BeamPropellantId {
@@ -149,6 +151,29 @@ const FRAGMENT_HEAT_SHARE = 0.699;
  */
 const K_FRAGMENT = 3.42e7;
 
+// The older design the dust one grew out of: Chapline, Dickson and Schnitzler, "Fission fragment
+// rockets: a potential breakthrough", Lawrence Livermore and Idaho, 1988 (OSTI 6868318). Fuel as
+// a film on carbon fibres a few thousandths of a millimetre thick, strung on a wheel that spins
+// them through the core and out again to cool. A 10 GW reactor; "approximately a million
+// seconds"; half the fragments getting out (70% hoped for); 4.5 GW of heat in the fuel, which a
+// tonne of it at 1,100 K can radiate 20 GW of; a core 1 m across inside 3 m of heavy water. The
+// paper gives no thrust.
+/** A million seconds, as an exhaust speed: 3.3% of the speed of light. */
+const DISK_SPEED = 1e6 * G0;
+/** The share of the power that leaves in the fragments: 10 GW less 4.5 in the fuel and about 1 in neutrons and gamma rays, an assumption for the last. */
+const DISK_ESCAPE_SHARE = 0.45;
+/** The share the fuel has to radiate: the paper's 4.5 GW of 10. */
+const DISK_HEAT_SHARE = 0.45;
+/** Puts the paper's engine, taken as 7 m across, at its own 4.5 GW of 20: 22.5%. That it goes by the face's area is an assumption. */
+const K_DISK = 4.5e9 / (0.225 * (Math.PI / 4) * 7 ** 2);
+
+/** A fission fragment rocket's figures on `propellant`: the fragments' speed, the shares of the power that leave with them and that heat the fuel, and the heat a square metre of face can shed. */
+export function fragmentFigures(propellant: BeamPropellantId): { speed: number; escape: number; heat: number; sheds: number } {
+  return propellant === 'fission-disks'
+    ? { speed: DISK_SPEED, escape: DISK_ESCAPE_SHARE, heat: DISK_HEAT_SHARE, sheds: K_DISK }
+    : { speed: FRAGMENT_SPEED, escape: FRAGMENT_ESCAPE_SHARE, heat: FRAGMENT_HEAT_SHARE, sheds: K_FRAGMENT };
+}
+
 const XENON = BEAM_PROPELLANTS.xenon;
 
 /** A magnetoplasmadynamic thruster's push, in newtons per ampere squared. */
@@ -170,7 +195,7 @@ export function onsetSpeed(propellant: BeamPropellantId): number {
 export function beamShares(type: BeamType, propellant: BeamPropellantId, voltage: number): { electrical: number; beam: number; used: number; lostVolts: number } {
   const p = BEAM_PROPELLANTS[propellant];
   // No voltage does the throwing: the fission itself does, and only the fragments that get out count.
-  if (type === 'fragment') return { electrical: FRAGMENT_ESCAPE_SHARE, beam: 1, used: 1, lostVolts: 0 };
+  if (type === 'fragment') return { electrical: fragmentFigures(propellant).escape, beam: 1, used: 1, lostVolts: 0 };
   if (type === 'ion') {
     // An atom that is harder to ionise costs more to make an ion of.
     const cost = ION_COST_XENON_V * (p.ioniseEV / XENON.ioniseEV);
@@ -212,7 +237,7 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
     // The fragments leave at the speed fission gives them, less what the dust and the field take.
     // The power that escapes with them then fixes how many leave.
     current = 0;
-    speed = FRAGMENT_SPEED;
+    speed = fragmentFigures(propellant).speed;
     thrust = (2 * shares.electrical * power) / speed;
     flow = thrust / speed;
   } else if (type === 'mpd') {
@@ -236,7 +261,7 @@ export function simulateBeam(cfg: EngineConfig, flight: FlightState): SimResult 
   const gridLimit = K_GRID * Math.sqrt(XENON.massU / BEAM_PROPELLANTS[propellant].massU) * cfg.voltage ** 1.5;
   const grid = type === 'ion' ? current / face / gridLimit : type === 'mpd' ? speed / onsetSpeed(propellant) : 0;
   const sheds = type === 'hall' ? K_HALL * HALL_CHANNEL_SHARE : type === 'mpd' ? K_MPD : type === 'vasimr' ? K_VASIMR : 0;
-  const heat = type === 'fragment' ? (FRAGMENT_HEAT_SHARE * power) / (K_FRAGMENT * face) : sheds > 0 ? (power * (1 - efficiency)) / (sheds * face) : 0;
+  const heat = type === 'fragment' ? (fragmentFigures(propellant).heat * power) / (fragmentFigures(propellant).sheds * face) : sheds > 0 ? (power * (1 - efficiency)) / (sheds * face) : 0;
   const over: Failure = type === 'mpd' ? 'onset' : 'gridOverload';
   const hot: Failure = type === 'hall' ? 'channelOverheat' : 'plasmaOverheat';
 

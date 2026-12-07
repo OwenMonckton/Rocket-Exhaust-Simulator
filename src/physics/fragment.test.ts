@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEAM_PROPELLANTS, FRAGMENT_ESCAPE_SHARE, FRAGMENT_SPEED } from './electric';
+import { BEAM_PROPELLANTS, FRAGMENT_ESCAPE_SHARE, FRAGMENT_SPEED, fragmentFigures } from './electric';
 import { rangesFor, sanitize, simulate } from './engine';
 import { destroys } from './limits';
 import { ENERGY_IDS, ENERGY_SOURCES, isBeam, propellantsFor } from './parts';
@@ -11,10 +11,10 @@ const space = { altitudeKm: 100, throttle: 1 };
 const engine = (patch: Partial<EngineConfig> = {}) => sanitize({ ...withEnergy(starterEngine(), 'fragment'), ...patch });
 
 describe('the fission fragment rocket as a part', () => {
-  it('is a fifth beam engine, with its own fuel and nothing else on offer', () => {
+  it('is a fifth beam engine, with its own two fuels and nothing else on offer', () => {
     expect(ENERGY_IDS.filter(isBeam)).toEqual(['ion', 'hall', 'mpd', 'vasimr', 'fragment']);
     expect(ENERGY_SOURCES.fragment.tip).toMatch(/vacuum/);
-    expect(propellantsFor('fragment')).toEqual(['fission-dust']);
+    expect(propellantsFor('fragment')).toEqual(['fission-dust', 'fission-disks']);
     expect(propellantsFor('ion')).not.toContain('fission-dust');
     expect(BEAM_PROPELLANTS['fission-dust'].massU).toBe(118);
   });
@@ -22,7 +22,7 @@ describe('the fission fragment rocket as a part', () => {
   it('starts as the 1,000 MW engine of NASA\u2019s 2012 study, 5.7 m across', () => {
     const e = engine();
     expect(e).toMatchObject({ energy: 'fragment', propellant: 'fission-dust', powerKW: 1000000, exitDia: 5.7 });
-    expect(rangesFor('fragment').powerKW).toMatchObject({ min: 10000, max: 3000000 });
+    expect(rangesFor('fragment').powerKW).toMatchObject({ min: 10000, max: 20000000 });
     expect(rangesFor('fragment').exitDia).toMatchObject({ min: 1, max: 20 });
   });
 });
@@ -77,9 +77,40 @@ describe('the fission fragment rocket\u2019s figures', () => {
   });
 });
 
+describe('the fission fragment rocket on fuel disks', () => {
+  const disks = (patch: Partial<EngineConfig> = {}) => engine({ propellant: 'fission-disks', powerKW: 10000000, exitDia: 7, ...patch });
+
+  it('uses Livermore’s 1988 figures: a million seconds, and half the fragments’ energy getting out', () => {
+    expect(fragmentFigures('fission-disks')).toMatchObject({ speed: 1e6 * 9.80665, escape: 0.45, heat: 0.45 });
+    expect(fragmentFigures('fission-dust')).toMatchObject({ speed: FRAGMENT_SPEED, escape: FRAGMENT_ESCAPE_SHARE, heat: 0.699 });
+  });
+
+  it('gives 918 N from 10 GW, at a million seconds', () => {
+    const r = simulate(disks(), space);
+    expect(r.failure).toBeNull();
+    expect(r.isp).toBeCloseTo(1e6, 0);
+    expect(r.thrust).toBeGreaterThan(915);
+    expect(r.thrust).toBeLessThan(921);
+    expect(r.electric!.thrustEfficiency).toBeCloseTo(0.45, 3);
+  });
+
+  it('reads 22.5% on its heat gauge: 4.5 GW in the fuel against the 20 GW it can radiate', () => {
+    expect(simulate(disks(), space).limits.heating).toBeCloseTo(0.225, 3);
+    expect(simulate(disks({ exitDia: 3 }), space).failure).toBe('plasmaOverheat');
+  });
+
+  it('is an example of its own, the thirtieth', () => {
+    const p = getPreset('ffre-disks')!;
+    expect(p.config).toMatchObject({ energy: 'fragment', propellant: 'fission-disks', powerKW: 10000000, exitDia: 7 });
+    const r = simulate(p.config, space);
+    expect(Math.abs(r.thrust / 1000 / p.published.thrustKN - 1)).toBeLessThan(0.01);
+    expect(Math.abs(r.isp / p.published.ispVac! - 1)).toBeLessThan(0.01);
+  });
+});
+
 describe('the fission fragment rocket as an example', () => {
   it('is the twenty-ninth, and reads within 1% of the study', () => {
-    expect(PRESETS).toHaveLength(29);
+    expect(PRESETS).toHaveLength(30);
     const p = getPreset('ffre')!;
     expect(p.config).toMatchObject({ energy: 'fragment', propellant: 'fission-dust', powerKW: 1000000, exitDia: 5.7 });
     const r = simulate(p.config, space);

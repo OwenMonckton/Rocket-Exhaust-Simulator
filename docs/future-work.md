@@ -3216,3 +3216,31 @@ and two coils, drawn with the beam thrusters' code, not a drawing of the study's
 **For number 2, the afterburning version:** the same study group's figures give 4,448 N at
 32,000 s from the same 1,000 MW, which is about 700 MW in the jet. A fixed 11% escaping cannot
 give that, so the afterburner needs its own share and an added gas flow.
+
+### A second fuel for the fission fragment rocket: fuel disks (7 December 2026)
+
+Owen asked for a picture that shows rotating disks and exhaust channels, as on the part card he
+sent. The dust engine has neither, so the disks went in as a second fuel, "Fuel disks
+(americium)", with its own example, "Fission fragment rocket (fuel disks)". Thirty examples now.
+Source: Chapline, Dickson and Schnitzler, "Fission fragment rockets: a potential breakthrough",
+Lawrence Livermore and Idaho, 1988 (OSTI 6868318), read directly.
+
+**Published, and used:** a 10 GW reactor; "approximately a million seconds"; half the fragments
+getting out (70% hoped for); 4.5 GW of heat in the fuel at that power; a tonne of fuel at
+1,100 K able to radiate 20 GW; a core 1 m across inside 3 m of heavy water, taken as 7 m across.
+The paper says of itself that its analysis is "very preliminary".
+
+**Worked out, and said so in the example's description:** the paper gives no thrust. 918 N is
+45% of 10 GW at a million seconds. The 45% is 10 GW less the 4.5 in the fuel and about 1 GW of
+neutrons and gamma rays, the last an assumption. Nothing is charged for fragments that leave at
+an angle.
+
+**The heat gauge** reads 22.5% for the example: the paper's 4.5 GW against its 20 GW. That it
+goes by the area of the engine's face is an assumption, as for the dust.
+
+**The picture is not the paper's.** The paper strings fuel-coated fibres on a wheel 200 m
+across. The picture is a compact stack of disks on a shaft along the engine, with a moderator
+block down each side, a channel in each block and two exhaust streams: the layout of the part
+card, drawn afresh. Turning fragments a quarter turn inside a few metres needs fields of several
+tesla (a rough sum, not from the paper). The disks are edge-on, so they do not visibly turn.
+The fuel's description says the stack is how it is drawn here.

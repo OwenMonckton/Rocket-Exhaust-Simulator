@@ -498,6 +498,11 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
       'Grains of uranium dioxide less than a thousandth of a millimetre across, held in a cloud by electric charge. Each is small enough that the two halves of a split atom fly out of it, and can glow white-hot without melting, which is how the reactor sheds its heat. The split atoms are the exhaust: about eight milligrams a second.', 'a cloud of uranium dioxide dust'),
     oxidiser: 'its own fission to throw it out',
   },
+  'fission-disks': {
+    ...beamPropellant('fission-disks', 'Fuel disks (americium)',
+      'A film of americium less than a thousandth of a millimetre thick on a stack of spinning carbon disks. Their rims pass through a moderator on each side, where the atoms split; half the fragments fly clear and magnets turn them out of the back. The disks spin so that each part is in the core for a moment and then cools in the open. Livermore’s 1988 idea, which had the film on fibres strung on a huge wheel; the compact stack of disks is how it is drawn here.', 'a film of americium on spinning disks'),
+    oxidiser: 'its own fission to throw it out',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

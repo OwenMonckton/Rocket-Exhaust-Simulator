@@ -31,7 +31,8 @@ export type PropellantId =
   | 'pellet-liner'
   | 'pellet-zpinch'
   | 'pellet-laser'
-  | 'fission-dust';
+  | 'fission-dust'
+  | 'fission-disks';
 
 export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr' | 'pulse' | 'magpulse' | 'fragment';
 export type ExhaustId = 'bell' | 'deployable' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';

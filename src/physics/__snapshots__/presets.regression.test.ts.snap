@@ -140,6 +140,41 @@ exports[`example engines > figures for ffre 1`] = `
 }
 `;
 
+exports[`example engines > figures for ffre-disks 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.225,
+    "instability": 0,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1000000,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.225,
+    "instability": 0,
+    "isp": 1000000,
+    "ispSeaLevel": 0,
+    "ispVacuum": 1000000,
+    "massFlow": 0.00009358390395,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0,
+    "tc": 0,
+    "thrust": 917.7445917,
+  },
+}
+`;
+
 exports[`example engines > figures for fusion-driven-rocket 1`] = `
 {
   "seaLevel": {
