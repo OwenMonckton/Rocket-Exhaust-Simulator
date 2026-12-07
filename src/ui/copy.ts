@@ -283,6 +283,8 @@ export function limitNote(result: SimResult): string {
   const f = result.failure;
   if (!showsFigures(result)) return (f && FAILURE_NOTE[f]) ?? FAILURE_NOTE.unsolved!;
   if (!f) return '';
+  // A magnetic pulse engine is no thruster.
+  if (f === 'noVacuum' && result.magPulse) return 'This engine only runs in a vacuum: take it up until the altitude reads vacuum.';
   return FAILURE_NOTE[f] ?? 'Past a limit: this engine will fail when fired.';
 }
 

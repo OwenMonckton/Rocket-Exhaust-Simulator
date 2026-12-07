@@ -640,6 +640,16 @@ export function viewTransform(profile: EngineProfile, widthPx: number, heightPx:
     );
     return { ppm, originX: lead + 0.08 * profile.maxRadius * ppm, centreY: heightPx / 2 };
   }
+  if (profile.magPulse) {
+    // A magnetic pulse engine's nozzle is most of what there is to see, so it is given more of
+    // the stage than an engine with a plume to show, and the jet the rest.
+    const lead = Math.min(margin, 0.12 * widthPx);
+    // The stage starts at half zoom, to leave a simulated plume room (main.ts): sized for that,
+    // and held to what fits however far it is zoomed in.
+    const fits = (wide: number, tall: number) => Math.min((wide * widthPx - lead) / profile.length, (tall * heightPx) / (2 * profile.halfHeight));
+    const ppm = Math.min(zoom * fits(0.88, 1.24), fits(0.5, 0.8));
+    return { ppm, originX: lead + 0.08 * profile.maxRadius * ppm, centreY: heightPx / 2 };
+  }
   const fit =
     zoom * Math.min((0.34 * widthPx) / (profile.length + profile.frontSpace), (0.55 * heightPx) / (2 * profile.halfHeight));
   // A long engine with a small nozzle (a solid booster) would leave the plume only a few

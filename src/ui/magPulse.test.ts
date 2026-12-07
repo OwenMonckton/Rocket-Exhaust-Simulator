@@ -70,6 +70,9 @@ describe('the gauges and failures', () => {
     expect(failureCopy('noVacuum', 'magpulse').text).toMatch(/magnetic field/);
     expect(failureCopy('noVacuum', 'ion').text).toBe(FAILURE_COPY.noVacuum.text);
     expect(NEVER_STARTS).toContain('igniterStarved');
+    // In air it is an engine that will not light, not a thruster.
+    expect(limitNote(simulate(mini, { altitudeKm: 0, throttle: 1 }))).toBe('This engine only runs in a vacuum: take it up until the altitude reads vacuum.');
+    expect(limitNote(simulate(getPreset('nstar')!.config, { altitudeKm: 0, throttle: 1 }))).toMatch(/^This thruster only runs/);
   });
 });
 

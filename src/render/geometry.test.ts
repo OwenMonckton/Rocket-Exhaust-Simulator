@@ -208,7 +208,8 @@ describe('engine profile', () => {
       const prof = engineProfile(p.config);
       const v = viewTransform(prof, 1200, 600);
       expect(v.originX + prof.length * v.ppm).toBeLessThan(0.5 * 1200);
-      expect(2 * prof.maxRadius * v.ppm).toBeLessThanOrEqual(0.55 * 600 + 1e-6);
+      // A magnetic nozzle is most of what there is to see of its engine, so it is given more of the height.
+      expect(2 * prof.maxRadius * v.ppm).toBeLessThanOrEqual((prof.magPulse ? 0.8 : 0.55) * 600 + 1e-6);
     }
   });
   it('ends an engine with no nozzle at its throat', () => {
