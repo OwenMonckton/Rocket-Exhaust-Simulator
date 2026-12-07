@@ -14,8 +14,8 @@ const space = { altitudeKm: 100, throttle: 1 };
 const zp = getPreset('z-pinch')!;
 
 describe('the Z-pinch pellet', () => {
-  it('is the magnetic pulse engine’s fourth', () => {
-    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner', 'pellet-zpinch']);
+  it('is one of the magnetic pulse engine’s pellets', () => {
+    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner', 'pellet-zpinch', 'pellet-laser']);
   });
   it('puts in the jet the share the paper’s own push implies: 3,812 N s from 20 g and 1 GJ', () => {
     expect(JET_SHARE['pellet-zpinch']).toBeCloseTo(3812 ** 2 / (2 * 0.02 * 1e9), 3);
@@ -44,7 +44,7 @@ describe('the Z-pinch pellet', () => {
 
 describe('the Z-pinch example', () => {
   it('carries the paper’s figures', () => {
-    expect(PRESETS).toHaveLength(27);
+    expect(PRESETS).toHaveLength(28);
     expect(zp.config).toMatchObject({ energy: 'magpulse', propellant: 'pellet-zpinch', pulseMassKg: 0.02, pulseRate: 10, exitDia: 10, coilCurrentMA: 4 });
     expect((zp.config.pulseYieldKt * KT_J) / 1e9).toBeCloseTo(1, 9);
     expect(zp.published).toMatchObject({ thrustKN: 38.12, ispVac: 19436 });

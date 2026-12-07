@@ -234,7 +234,7 @@ export const FAILURE_COPY: Record<Exclude<Failure, null>, { title: string; text:
   },
   igniterStarved: {
     title: 'Not enough power to light the pellets',
-    text: 'Lighting each pellet takes energy the engine has to pick back up from its own jet, and these pellets give back too little: it never got going. The engine is unharmed. Put more energy in each pulse, or throw less mass with a fusion pellet, which takes less to light. Lithium hoops are driven by solar panels instead: pulse less often, or use lighter hoops. A Z-pinch takes 416 MJ a pinch from its coils: put more energy in each pulse.',
+    text: 'Lighting each pellet takes energy the engine has to pick back up from its own jet, and these pellets give back too little: it never got going. The engine is unharmed. Put more energy in each pulse, or throw less mass with a fusion pellet, which takes less to light. Lithium hoops are driven by solar panels instead: pulse less often, or use lighter hoops. A Z-pinch takes 416 MJ a pinch from its coils, and a laser 83 MJ a shot: put more energy in each pulse.',
   },
   pelletOverdrawn: {
     title: 'More energy than the pellet holds',
@@ -579,7 +579,7 @@ const PULSE_LIMIT_COPY = {
 const MAGPULSE_LIMIT_COPY = {
   structural: { label: 'Field', tip: 'How close the plasma of each pulse is to pushing through the magnetic field. It rises with the energy of each pulse, and falls with more coil current and a wider nozzle. How much a field can turn is an assumption, set so Mini-Mag Orion runs at 60% of it.' },
   heating: { label: 'Nozzle heating', tip: 'How close the nozzle is to soaking up heat faster than it can glow it away at 1,600 K. It rises with the energy of each pulse and with pulses more often, and falls with a wider nozzle. The share of each pulse it soaks up is an assumption, set so Daedalus’s runs at 1,500 K.' },
-  instability: { label: 'Igniter power', tip: 'The energy it takes to light each pellet, against what the engine can pick back up from its own jet. It falls with more energy in each pulse, and a heavier fusion pellet takes more to light. That an engine can pick up a twentieth of its jet’s energy is an assumption. Lithium hoops are driven by solar panels instead: for them this is the panels’ power against 1 MW, the most the NASA study fits, and it rises with pulses more often and heavier hoops. A Z-pinch recharges from its nozzle’s coils: for it this is the 416 MJ each pinch takes against the energy the jet leaves behind, and that the coils can give all of that back is an assumption.' },
+  instability: { label: 'Igniter power', tip: 'The energy it takes to light each pellet, against what the engine can pick back up from its own jet. It falls with more energy in each pulse, and a heavier fusion pellet takes more to light. That an engine can pick up a twentieth of its jet’s energy is an assumption. Lithium hoops are driven by solar panels instead: for them this is the panels’ power against 1 MW, the most the NASA study fits, and it rises with pulses more often and heavier hoops. A Z-pinch recharges from its nozzle’s coils: for it this is the 416 MJ each pinch takes against the energy the jet leaves behind, and that the coils can give all of that back is an assumption. A laser-lit capsule’s laser draws 83 MJ a shot: for it this is that against a tenth of the energy in its charged debris, the most VISTA’s report takes for power.' },
 };
 
 /** A limit gauge's name and tip, with wording specific to an energy source where the general wording would mislead. */

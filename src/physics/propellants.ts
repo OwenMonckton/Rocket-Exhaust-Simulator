@@ -486,6 +486,12 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     energy: 'magpulse',
     oxidiser: 'a huge current to pinch it',
   },
+  'pellet-laser': {
+    ...beamPropellant('pellet-laser', 'Laser-lit capsule (deuterium, tritium, hydrogen)',
+      'A capsule of deuterium and tritium a few tens of milligrams in mass, wrapped in about 50 g of hydrogen and lit by a 5 MJ laser. Half its energy leaves as neutrons and a quarter as X-rays, which no magnet can turn; the hydrogen catches some of it and is nearly all of the jet. Wrap it in more for more thrust and less efficiency. VISTA’s.', 'a fusion capsule wrapped in hydrogen'),
+    energy: 'magpulse',
+    oxidiser: 'a laser to light it',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

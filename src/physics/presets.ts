@@ -324,6 +324,18 @@ const SPECS: Spec[] = [
     magPulse: { energyGJ: 1, massKg: 0.02, rate: 10, nozzleDiaM: 10, currentMA: 4 },
     published: { thrustKN: 38.12, atVacuum: true, ispVac: 19436 },
   },
+  // VISTA: Orth, Lawrence Livermore, UCRL-TR-110500 (2003). Up to 7,500 MJ a capsule at up to
+  // 30 Hz, about 50 g of hydrogen round each, 17.8 GW of jet power, a coil 13 m in radius carrying
+  // 16.8 MA. The report gives no thrust: the 231 kN and 15,710 s below are what its jet power and
+  // 50 g imply. It speaks of efficiencies "near 20,000 s", which is with less hydrogen.
+  {
+    id: 'vista',
+    name: 'VISTA',
+    blurb: 'Lawrence Livermore’s 2003 design for a ship to Mars and back in 145 days: thirty times a second a 5 MJ laser lights a capsule of deuterium and tritium wrapped in 50 g of hydrogen, and one great magnet coil 26 metres across turns the debris into a jet. Only about 8% of the fusion energy reaches the jet; the rest leaves as neutrons and X-rays. The report gives the jet’s power, 17.8 GW, but no thrust: the thrust and efficiency here follow from that and the 50 g.',
+    ...BEAM_SPEC, propellant: 'pellet-laser',
+    magPulse: { energyGJ: 7.5, massKg: 0.05, rate: 30, nozzleDiaM: 26, currentMA: 16.8 },
+    published: { thrustKN: 231, atVacuum: true, ispVac: 15710 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;

@@ -29,6 +29,13 @@
 // pushing the ship by 3,812 N s, ten a second: 38 kN at 19,436 s. A gain of 3: 333 MJ to pinch
 // each, 416 MJ in the capacitors, recharged from the nozzle's coils. It gives no nozzle width or
 // coil current. The share in the jet is fitted to its own push, so it is no check.
+//
+// VISTA (Orth, Lawrence Livermore, UCRL-TR-110500, 2003): capsules of deuterium and tritium in
+// about 50 g of hydrogen, lit by a 5 MJ laser of 6% efficiency up to 30 times a second, each
+// giving up to 7,500 MJ: 225 GW. A quarter is in charged debris (1,840 MJ at most), of which the
+// magnet turns 32% into the jet: 17.8 GW of jet power. Another 5 to 10% of the debris' energy is
+// taken for power; the laser draws 2.5 GW. The coil is 13 m in radius and carries 16.8 MA. It
+// gives no thrust: 231 kN and 15,710 s are what its jet power and 50 g imply.
 import { BEAM_VACUUM_PA } from './electric';
 import { KT_J } from './pulse';
 import type { EngineConfig, Failure, FlightState, PropellantId, SimResult } from './types';
@@ -38,7 +45,7 @@ const G0 = 9.80665;
 const MU0 = 4e-7 * Math.PI;
 const STEFAN = 5.670374e-8;
 
-export type PelletId = 'pellet-fission' | 'pellet-fusion' | 'pellet-liner' | 'pellet-zpinch';
+export type PelletId = 'pellet-fission' | 'pellet-fusion' | 'pellet-liner' | 'pellet-zpinch' | 'pellet-laser';
 
 /**
  * The share of a pulse's energy that ends up in the jet. Fitted, one figure for each pellet: the
@@ -46,7 +53,7 @@ export type PelletId = 'pellet-fission' | 'pellet-fusion' | 'pellet-liner' | 'pe
  * from its thrust and exhaust speed) over its 175 GJ. Lithium hoops are not fitted: the study
  * takes all of the fusion energy, less the cost of ionising the lithium below.
  */
-export const JET_SHARE: Record<PelletId, number> = { 'pellet-fission': 0.193, 'pellet-fusion': 0.913, 'pellet-liner': 1, 'pellet-zpinch': 0.3633 };
+export const JET_SHARE: Record<PelletId, number> = { 'pellet-fission': 0.193, 'pellet-fusion': 0.913, 'pellet-liner': 1, 'pellet-zpinch': 0.3633, 'pellet-laser': 17.8 / 225 };
 
 /** What lithium hoops take from the jet, J/kg: half the lithium ionised once, at 5.392 eV an atom of 6.941 g/mol. */
 export const LINER_ION_J_PER_KG = (0.5 * 5.392 * 96485) / 0.006941;
@@ -78,9 +85,9 @@ export const PICKUP_SHARE = 0.05;
  * pellet, deuterium and helium-3; for a fission pulse, as if all its mass were curium, at
  * 200 MeV a fission. Past this the figures would be of a pellet that cannot exist. For lithium
  * hoops it is the study's highest gain: 200 times the energy of hoops closing at 4 km/s. For a
- * Z-pinch, as if all its mass were deuterium and tritium.
+ * Z-pinch or a laser-lit capsule, as if all its mass were deuterium and tritium.
  */
-export const PELLET_HOLDS: Record<PelletId, number> = { 'pellet-fission': 7.9e13, 'pellet-fusion': 3.53e14, 'pellet-liner': 1.6e9, 'pellet-zpinch': 3.38e14 };
+export const PELLET_HOLDS: Record<PelletId, number> = { 'pellet-fission': 7.9e13, 'pellet-fusion': 3.53e14, 'pellet-liner': 1.6e9, 'pellet-zpinch': 3.38e14, 'pellet-laser': 3.38e14 };
 
 /** Each pellet's own design, which a change of pellet moves the engine to: Mini-Mag Orion, Daedalus and the Fusion Driven Rocket. */
 export const PELLET_DESIGN: Record<PelletId, { energyGJ: number; massKg: number; rate: number; nozzleDiaM: number; currentMA: number }> = {
@@ -88,14 +95,19 @@ export const PELLET_DESIGN: Record<PelletId, { energyGJ: number; massKg: number;
   'pellet-fusion': { energyGJ: 175, massKg: 0.00284, rate: 250, nozzleDiaM: 100, currentMA: 27 },
   'pellet-liner': { energyGJ: 0.117, massKg: 0.365, rate: 0.103, nozzleDiaM: 2, currentMA: 5 },
   'pellet-zpinch': { energyGJ: 1, massKg: 0.02, rate: 10, nozzleDiaM: 10, currentMA: 4 },
+  'pellet-laser': { energyGJ: 7.5, massKg: 0.05, rate: 30, nozzleDiaM: 26, currentMA: 16.8 },
 };
 
 const FISSION_PINCH_J = 72e6;
 /** What the capacitors hold to pinch one Z-pinch pulse, J: the paper's 333 MJ at 80%. */
 const ZPINCH_BANK_J = 416e6;
+/** What one laser shot draws, J: VISTA's 5 MJ of light from a laser 6% efficient. */
+const LASER_SHOT_J = 5e6 / 0.06;
+/** The share of a laser-lit capsule's energy that can be taken for power: a tenth of the 1,840 MJ of 7,500 MJ in its debris, the most VISTA takes. */
+const LASER_POWER_SHARE = 0.1 * (1840 / 7500);
 const FUSION_BEAM = { J: 2.7e9, massKg: 0.00284, power: 0.83 };
 
-export const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' || id === 'pellet-liner' || id === 'pellet-zpinch' ? id : 'pellet-fission');
+export const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' || id === 'pellet-liner' || id === 'pellet-zpinch' || id === 'pellet-laser' ? id : 'pellet-fission');
 
 /**
  * The energy it takes to set one pellet off, J. A fission pellet is squeezed by the same pinch
@@ -106,6 +118,7 @@ export function igniterEnergy(propellant: PropellantId, massKg: number): number 
   if (pellet(propellant) === 'pellet-fission') return FISSION_PINCH_J;
   if (pellet(propellant) === 'pellet-liner') return 0.5 * massKg * LINER_SPEED ** 2;
   if (pellet(propellant) === 'pellet-zpinch') return ZPINCH_BANK_J;
+  if (pellet(propellant) === 'pellet-laser') return LASER_SHOT_J;
   return FUSION_BEAM.J * (massKg / FUSION_BEAM.massKg) ** FUSION_BEAM.power;
 }
 
@@ -159,6 +172,7 @@ export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimRes
     // A Z-pinch recharges from its nozzle's coils, which cannot give back more than the jet leaves behind: an assumption.
     instability: kind === 'pellet-liner' ? (igniterJ * rate) / LINER_SOLAR_W
       : kind === 'pellet-zpinch' ? igniterJ / (energyJ - jetJ)
+      : kind === 'pellet-laser' ? igniterJ / (LASER_POWER_SHARE * energyJ)
       : igniterJ / (PICKUP_SHARE * jetJ),
   };
   const inVacuum = pa < BEAM_VACUUM_PA;

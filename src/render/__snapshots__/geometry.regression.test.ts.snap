@@ -3232,6 +3232,39 @@ exports[`example engine shapes > shape of spt-100 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of vista 1`] = `
+{
+  "exitX": 27.82,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 14.04,
+  "length": 27.82,
+  "maxRadius": 13,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      4.16,
+    ],
+    [
+      9.1,
+      4.16,
+    ],
+    [
+      12.74,
+      6.76,
+    ],
+    [
+      27.82,
+      13,
+    ],
+  ],
+  "throatX": 27.82,
+}
+`;
+
 exports[`example engine shapes > shape of vx-200 1`] = `
 {
   "exitX": 0.64,

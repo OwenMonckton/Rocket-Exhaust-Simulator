@@ -805,6 +805,41 @@ exports[`example engines > figures for spt-100 1`] = `
 }
 `;
 
+exports[`example engines > figures for vista 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.05880148195,
+    "instability": 0.4528985507,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 15709.36729,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.02244472178,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.05880148195,
+    "instability": 0.4528985507,
+    "isp": 15709.36729,
+    "ispSeaLevel": 0,
+    "ispVacuum": 15709.36729,
+    "massFlow": 1.5,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.02244472178,
+    "tc": 0,
+    "thrust": 231084.4002,
+  },
+}
+`;
+
 exports[`example engines > figures for vx-200 1`] = `
 {
   "seaLevel": {

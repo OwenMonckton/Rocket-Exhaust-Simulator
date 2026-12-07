@@ -3149,3 +3149,37 @@ same as the mass changes, which the paper does not say.
 **Not done:** the picture is the magnetic pulse engine's own. A slow chemistry speed test
 (`pair.test.ts`, 671 ms against 600 ms) failed once in the full run and passed alone: the
 machine was busy.
+
+### Number 7 built: laser fusion, as VISTA (7 December 2026)
+
+Owen chose it next. It is a fifth pellet for the magnetic pulse engine, **Laser-lit capsule
+(deuterium, tritium, hydrogen)**, and a sixth magnetic pulse example, **VISTA**, which makes
+twenty-eight. Source: Orth, Lawrence Livermore, UCRL-TR-110500 (2003), read directly. Tests are in
+`src/physics/magPulse.laser.test.ts`.
+
+**From the report:** up to 7,500 MJ a capsule (a gain of 1,500 on a 5 MJ laser) at up to 30 Hz,
+225 GW; about 50 g of hydrogen round each capsule; a quarter of the energy in charged debris
+(1,840 MJ at most), of which 32% reaches the jet; 17.8 GW of jet power; another 5 to 10% of the
+debris' energy taken for power; a laser 6% efficient drawing 2.5 GW; one coil 13 m in radius
+carrying 16.8 MA, storing 9,200 MJ.
+
+**Worked out, and said so in the example's description:** the report gives no thrust. 231 kN
+and 15,710 s are what 17.8 GW and 50 g thirty times a second imply. The report speaks of
+efficiencies "near 20,000 s", which is with less hydrogen round each capsule.
+
+**The share in the jet**, 17.8 / 225, is the report's own jet power over its fusion power. The
+nozzle's width and current are the report's, so nothing about the nozzle is assumed. Its field
+gauge reads 2%: this model's stored energy for that coil is 1.2 GJ against the report's 9.2 GJ,
+and the report itself keeps five times the debris' energy in the field.
+
+**Assumed:** the igniter gauge for this pellet is the laser's 83 MJ a shot against a tenth of
+the debris' energy, the most the report takes for power; treating that as a limit is an
+assumption. Under about 3.4 GJ a capsule it will not light.
+
+**Not done:** the picture is the magnetic pulse engine's own: hoops of coil, where VISTA has
+one coil and a cone of ship ahead of it, and no laser beams are drawn.
+
+**A test to watch:** `src/physics/chem/pair.test.ts`, "finds a pair's mixtures quickly enough
+for a click", now runs just over its 600 ms limit on Owen's machine when the whole suite runs
+(610 to 671 ms in three runs) and passes alone. It is chemistry, untouched by this work, and
+the deploy's own run allows it 1,800 ms. Left as it is.
