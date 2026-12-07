@@ -22,7 +22,8 @@
 //   console.table(await acc.blastSedov());                 // no plate, sea-level air: the blast wave against the point-blast law
 //   console.table(await acc.blastVacuum('orion-10m'));     // in a vacuum: arrival, what is conserved, the push
 //   console.table(await acc.blastBudget('orion-10m', 1000)); // steps to arrive and to finish, and the push on the way
-//   console.table(await acc.blastEnds());                  // every pulse slider at both ends on every world
+//   console.table(await acc.blastPushCurve('orion-10m', 1000)); // the push every half arrival time, out to six
+//   console.table(await acc.blastEnds());                // every pulse slider at both ends on every world
 //   acc.blastCost(64);                                     // milliseconds a frame for 64 steps
 //
 // Anywhere it takes an engine, it takes an example engine's id or a whole configuration (see `built`).
@@ -963,10 +964,16 @@ function blastRunner(c: BlastCase) {
   let stamp = 0;
   let steps = 0;
   let arrival: { time: number; steps: number } | null = null;
+  /** The push at each reading that has come back, N s, by its stamp's solver time, in order. */
+  const pushes: { time: number; push: number }[] = [];
+  let lastTaken = 0;
   const take = (reading: ReturnType<BlastSim['readPlate']>) => {
-    if (!reading || arrival) return;
+    if (!reading || reading.stamp === lastTaken) return;
     const at = asked.get(reading.stamp);
-    if (at && reading.face[0] > ARRIVAL_RISE * startPressure * at.time) arrival = at;
+    if (!at) return;
+    lastTaken = reading.stamp;
+    pushes.push({ time: at.time, push: platePush(reading.face, reading.back, grid, c.units) });
+    if (!arrival && reading.face[0] > ARRIVAL_RISE * startPressure * at.time) arrival = at;
   };
   return {
     sim,
@@ -977,6 +984,7 @@ function blastRunner(c: BlastCase) {
     get arrival() {
       return arrival;
     },
+    pushes,
     /** One frame: up to `stepsAFrame` steps toward solver time `until`, then the browser's turn. Returns the step used, 0 for none. */
     async frame(until: number, stepsAFrame: number): Promise<number> {
       const before = sim.time;
@@ -1049,11 +1057,14 @@ export async function blastSedov(yieldKt = 1, where: Where = 0): Promise<{ radiu
  * formula's. The arrival is timed on a run of its own, a step a frame; then the blast runs again
  * at the app's steps a frame to `FINISH_ARRIVALS` times the formula's arrival. Mass and energy drift
  * are the largest change from the starting cells seen at any frame before gas reaches the grid's
- * open edges. `worstCfl` is the largest (fastest gas on the grid after a frame) x (the step that frame
- * used) / cell: above 1, a step outran the gas.
+ * open edges; `heldUntilS` is the time of the last frame counted (0: none was). `halfPushS` is when
+ * the push first reached half its value at the finish, to the frame of that run, from the readings
+ * it asked for each frame. `worstCfl` is the largest (fastest gas on the grid after a frame) x (the
+ * step that frame used) / cell: above 1, a step outran the gas.
  */
 export async function blastVacuum(preset = 'orion-10m'): Promise<{
-  arrivalS: number; formulaS: number; arrivalOffPct: number; massDriftPct: number; energyDriftPct: number;
+  arrivalS: number; formulaS: number; arrivalOffPct: number; halfPushS: number; halfPushOffPct: number;
+  massDriftPct: number; energyDriftPct: number; heldUntilS: number;
   pushNs: number; formulaNs: number; pushOffPct: number; badCells: number; worstCfl: number;
 }> {
   const cfg = engineConfig(preset);
@@ -1070,12 +1081,14 @@ export async function blastVacuum(preset = 'orion-10m'): Promise<{
   let energyDrift = 0;
   let worstCfl = 0;
   let left = false;
+  let heldUntil = 0;
   for (let dt: number; (dt = await run.frame(finish, BLAST_STEPS_A_FRAME)) > 0; ) {
     const state = read(run.sim.texture, SIM_NX, SIM_NY);
     const { fastest, atEdge } = blastSurvey(state, c);
     worstCfl = Math.max(worstCfl, (fastest * dt) / c.grid.cell);
     left ||= atEdge;
     if (left) continue;
+    heldUntil = run.sim.time;
     const now = blastTotals(state, c.grid);
     const mass = now.mass / before.mass - 1;
     const energy = now.energy / before.energy - 1;
@@ -1084,9 +1097,13 @@ export async function blastVacuum(preset = 'orion-10m'): Promise<{
   }
   const pushNs = await run.pushNow();
   const formulaNs = c.result.pulse!.impulse;
+  // The first reading, by its stamp's time, at which half the push at the finish had landed.
+  const half = run.pushes.find((r) => r.push >= 0.5 * pushNs);
+  const halfPushS = half ? half.time * c.units.timeS : NaN;
   return {
     arrivalS: sig(arrivalS), formulaS: sig(formulaS), arrivalOffPct: pct(arrivalS / formulaS - 1),
-    massDriftPct: pct(massDrift), energyDriftPct: pct(energyDrift),
+    halfPushS: sig(halfPushS), halfPushOffPct: pct(halfPushS / formulaS - 1),
+    massDriftPct: sig(100 * massDrift), energyDriftPct: sig(100 * energyDrift), heldUntilS: sig(heldUntil * c.units.timeS),
     pushNs: sig(pushNs), formulaNs: sig(formulaNs), pushOffPct: pct(pushNs / formulaNs - 1),
     badCells: blastBadCells(run.sim), worstCfl: +worstCfl.toFixed(3),
   };
@@ -1120,6 +1137,31 @@ export async function blastBudget(spec: EngineSpec, where: Where = 1000): Promis
     pushAtFinishNs: sig(pushes[2]),
     badCells: blastBadCells(run.sim),
   };
+}
+
+/**
+ * The push on the plate as a blast runs on: a row at every `every` of the formula's arrival times
+ * up to `upTo`, each checkpoint reached as `blastBudget` reaches its own. Against the formula's push
+ * and against the last row's, to read off how many arrival times a blast needs to finish pushing.
+ * If `ARRIVAL_STEP_CAP` steps stop the run early, the rows reached.
+ */
+export async function blastPushCurve(spec: EngineSpec, where: Where = 1000, upTo = 6, every = 0.5): Promise<{ arrivals: number; pushNs: number; ofFormulaPct: number; ofLastPct: number }[]> {
+  const cfg = engineConfig(spec);
+  const c = blastCase(cfg, where);
+  const arrival = blastArrival(cfg, c.result) / c.units.timeS;
+  const formulaNs = c.result.pulse!.impulse;
+  const run = blastRunner(c);
+  const points: { arrivals: number; push: number }[] = [];
+  for (let n = 1; n * every <= upTo + 1e-9; n++) {
+    const k = n * every;
+    // Reached once a frame cannot take another step without passing the checkpoint.
+    let reached = false;
+    while (!reached && run.steps < ARRIVAL_STEP_CAP) reached = (await run.frame(k * arrival, BLAST_STEPS_A_FRAME)) === 0;
+    if (!reached) break;
+    points.push({ arrivals: +k.toFixed(3), push: await run.pushNow() });
+  }
+  const last = points.length ? points[points.length - 1].push : NaN;
+  return points.map((p) => ({ arrivals: p.arrivals, pushNs: sig(p.push), ofFormulaPct: pct(p.push / formulaNs), ofLastPct: pct(p.push / last) }));
 }
 
 /**
