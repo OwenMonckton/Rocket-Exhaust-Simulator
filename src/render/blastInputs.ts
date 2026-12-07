@@ -55,13 +55,42 @@ export function blastGrid(across: number, up: number, standoff: number): BlastGr
 
 export interface BlastCells { state: Float32Array; scalar: Float32Array; ambient: { density: number; pressure: number }; maxSpeed: number }
 
-/** The fastest any part of the slug may start, in debris speeds. */
+/**
+ * The fastest any part of the slug may start, in debris speeds. An assumption, the build plan's: the
+ * debris speed is a mean, and a spread half as fast again keeps the solver's time step sensible.
+ */
 const SLUG_TOP_SPEED = 1.5;
-/** Speed of sound in the still, thin gas that stands in for a vacuum, in debris speeds. */
+/**
+ * Speed of sound in the still, thin gas that stands in for a vacuum, in debris speeds. An assumption,
+ * the build plan's: cold enough to be still beside debris more than thirty times faster.
+ */
 const VACUUM_SOUND = 0.03;
-/** The vacuum stand-in is at most this share of the debris' mass in the cone from the charge to the plate. */
+/**
+ * The vacuum stand-in is at most this share of the debris' mass in the cone from the charge to the
+ * plate. An assumption, the design's: under a hundredth, so it barely slows the debris.
+ */
 const VACUUM_SHARE = 0.01;
+/**
+ * The thinnest the vacuum stand-in may be, in units of the charge's mass over a cube one plate
+ * radius on a side. An assumption, the build plan's: the solver cannot hold an empty cell, and
+ * thinner gas than this, beside a slug some ten thousand times denser, gains nothing.
+ */
 const VACUUM_FLOOR = 1e-5;
+/**
+ * Fewest cells across the radius of the ball the slug and the rest start in. An assumption, the
+ * build plan's: enough cells for the slug's cone to be a shape on the grid and not a speck.
+ */
+const SLUG_MIN_CELLS = 6;
+/**
+ * Radius of that ball as a share of the standoff, when that is larger. An assumption, the build
+ * plan's: the charge's material starts well clear of the plate, a twelfth of the way there.
+ */
+const SLUG_STANDOFF_SHARE = 0.08;
+
+/** Radius of the ball round the charge that the slug and the rest of the charge start in, in plate radii. */
+export function slugReach(grid: BlastGrid): number {
+  return Math.max(SLUG_MIN_CELLS * grid.cell, SLUG_STANDOFF_SHARE * grid.standoff);
+}
 
 /** The starting cells of one blast, in solver units (see `BlastUnits`). */
 export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid): BlastCells {
@@ -86,8 +115,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
     pressure = (density * VACUUM_SOUND ** 2) / gamma;
   }
   const ambientEnergy = pressure / (gamma - 1);
-  // The slug and the rest of the charge start in a ball this big round the charge.
-  const reach = Math.max(6 * cell, 0.08 * standoff);
+  const reach = slugReach(grid);
   const tanCone = Math.tan(CONE_HALF);
 
   const xAt = (i: number) => (i + 0.5) * cell - upstream;
@@ -122,7 +150,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
   // energy from sums over the very cells they landed on. The ball is only a few cells across on a
   // coarse grid, so the sums of the smooth shapes miss the totals by several per cent; measured and
   // rescaled, the grid starts with what the charge carries, whatever the cell size.
-  let slugVolume = 0, slugReach = 0, restVolume = 0;
+  let slugVolume = 0, slugSpread = 0, restVolume = 0;
   for (let j = 0; j < SIM_NY; j++) {
     const r = rAt(j);
     if (r > reach) break;
@@ -133,7 +161,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
       // Inside the cone about the line from the charge to the plate.
       if (dx < 0 && r <= -dx * tanCone) {
         slugVolume += ring(j);
-        slugReach += (d / reach) * ring(j);
+        slugSpread += (d / reach) * ring(j);
       }
     }
   }
@@ -141,7 +169,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
   // out it starts, as debris from a point does once it is free. The top speed is set by the debris'
   // momentum; a smooth cone gives 4/3 of the mean speed, under the cap.
   const slugDensity = slugVolume > 0 ? debrisMass / slugVolume : 0;
-  const topSpeed = slugVolume > 0 ? Math.min(SLUG_TOP_SPEED, debrisMomentum / (slugDensity * slugReach)) : 0;
+  const topSpeed = slugVolume > 0 ? Math.min(SLUG_TOP_SPEED, debrisMomentum / (slugDensity * slugSpread)) : 0;
   const restDensity = restVolume > 0 ? restMass / restVolume : 0;
 
   const state = new Float32Array(SIM_NX * SIM_NY * 4);

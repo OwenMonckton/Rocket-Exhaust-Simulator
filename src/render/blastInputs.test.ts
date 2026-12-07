@@ -5,7 +5,7 @@ import { altitudeRange, rangesFor, sanitize, simulate } from '../physics/engine'
 import { getPreset } from '../physics/presets';
 import { CONE_HALF, KT_J, SIGMA } from '../physics/pulse';
 import type { WorldId } from '../physics/types';
-import { blastCells, blastGrid, blastUnits, platePush, type BlastCells, type BlastGrid } from './blastInputs';
+import { blastCells, blastGrid, blastUnits, platePush, slugReach, type BlastCells, type BlastGrid } from './blastInputs';
 import { SIM_NX, SIM_NY } from './fluidSim';
 
 const ten = getPreset('orion-10m')!.config;
@@ -103,7 +103,7 @@ describe('a blast on the grid', () => {
   }
   /** Whether the ball the X-rays heat lies wholly inside the grid and clear of the plate. */
   function ballInside(st: ReturnType<typeof blastStart>, grid: BlastGrid): boolean {
-    const radius = Math.max(st.fireballRadiusM / st.plateRadiusM, 6 * grid.cell, 0.08 * grid.standoff);
+    const radius = Math.max(st.fireballRadiusM / st.plateRadiusM, slugReach(grid));
     return grid.standoff - radius > 0 && grid.standoff + radius <= grid.span - grid.upstream && radius <= SIM_NY * grid.cell;
   }
 
@@ -113,7 +113,7 @@ describe('a blast on the grid', () => {
       const r = simulate(cfg, { altitudeKm: 0, throttle: 1, world });
       const st = blastStart(cfg, r.pulse!, r.pa);
       const grid = blastGrid(8, 3, st.standoffM / st.plateRadiusM);
-      expect(st.fireballRadiusM / st.plateRadiusM, world).toBeLessThan(0.08 * grid.standoff);
+      expect(st.fireballRadiusM / st.plateRadiusM, world).toBeLessThan(slugReach(grid));
       expect(ballInside(st, grid), world).toBe(true);
       expect(Math.abs(energyShare(st, blastCells(st, blastUnits(st), grid), grid) - 1), world).toBeLessThan(0.03);
     }
