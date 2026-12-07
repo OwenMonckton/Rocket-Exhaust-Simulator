@@ -17,29 +17,44 @@
 //   acc.edCase(0, 0.7);                  // an expansion-deflection nozzle lit from cold: its wake and its thrust
 //   console.table(acc.edProbe(0, 0.7));  // the flow across its bell at a few stations
 //
+// The blast of a nuclear pulse charge, in its own solver. These run a frame at a time, so wait for them:
+//
+//   console.table(await acc.blastSedov());                 // no plate, sea-level air: the blast wave against the point-blast law
+//   console.table(await acc.blastVacuum('orion-10m'));     // in a vacuum: arrival, what is conserved, the push
+//   console.table(await acc.blastBudget('orion-10m', 1000)); // steps to arrive and to finish, and the push on the way
+//   console.table(await acc.blastEnds());                  // every pulse slider at both ends on every world
+//   acc.blastCost(64);                                     // milliseconds a frame for 64 steps
+//
 // Anywhere it takes an engine, it takes an example engine's id or a whole configuration (see `built`).
 // Anywhere it takes an altitude in km, it takes a place on another world too: { km: 0, world: 'titan' }.
 //
 // docs/future-work.md records what it measured.
 
+import { blastStart, type BlastStart } from '../physics/blast';
 import { simulate } from '../physics/engine';
 import { ED_CAP_RADII, EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { machFromAreaRatio, pressureRatio } from '../physics/nozzle';
 import { getPreset } from '../physics/presets';
-import { sanitize } from '../physics/engine';
+import { altitudeRange, rangesFor, sanitize } from '../physics/engine';
+import { BLAST_SHARE, KT_J } from '../physics/pulse';
 import { starterEngine, withEnergy, withExhaust } from '../physics/reshape';
 import type { EnergyId, EngineConfig, ExhaustId, FlightState, SimResult, WorldId } from '../physics/types';
+import { WORLD_IDS } from '../physics/worlds';
+import { blastCells, blastGrid, blastUnits, platePush, type BlastCells, type BlastGrid, type BlastUnits } from '../render/blastInputs';
+import { createBlastSim, type BlastSim } from '../render/blastSim';
 import { ENGINE_NX, ENGINE_NY, createEngineSim, type EngineSim, type EngineSimInputs } from '../render/engineSim';
 import { SIM_NX, SIM_NY, createFluidSim, type FluidSim, type SimInputs, type SimWall } from '../render/fluidSim';
 import { stepGas } from '../render/gasSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt } from '../render/geometry';
 import { gridLength } from '../render/plume';
 import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
+import { blastArrival } from '../render/pulseView';
 
 interface Context {
   gl: WebGL2RenderingContext;
   engine: EngineSim;
   plume: FluidSim;
+  blast: BlastSim;
   fbo: WebGLFramebuffer;
 }
 let shared: Context | null = null;
@@ -55,8 +70,9 @@ function context(): Context {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const plume = createFluidSim(gl);
   const engine = createEngineSim(gl);
-  if (!plume || !engine) throw new Error('This browser cannot run the gas simulation');
-  return (shared = { gl, engine, plume, fbo: gl.createFramebuffer()! });
+  const blast = createBlastSim(gl);
+  if (!plume || !engine || !blast) throw new Error('This browser cannot run the gas simulation');
+  return (shared = { gl, engine, plume, blast, fbo: gl.createFramebuffer()! });
 }
 
 /**
@@ -790,4 +806,364 @@ export function engineFingerprint(spec: EngineSpec, altitudeKm: Where = 0, toget
     }
   }
   return `${sum.toPrecision(17)} ${squares.toPrecision(17)} bad=${bad}`;
+}
+
+// ---- The blast of a nuclear pulse charge, in its own solver ----
+//
+// The proving step of the blast simulation (docs/superpowers/specs/2026-12-07-orion-blast-simulation-design.md).
+// These tools run a blast a frame at a time and give the browser its turn between frames, as the app
+// will: WebGL only says a reading has come back once the script has let go, so in one long loop the
+// solver's time step would never follow the gas and the plate would never be read. So all but
+// `blastCost` return promises. Lengths on the grid are plate radii, speeds the debris speed, masses
+// the charge's mass; `BlastUnits` turns them into SI.
+
+/** Steps of the blast program in a frame, as the app may give it. */
+const BLAST_STEPS_A_FRAME = 64;
+/** Steps in a frame while timing the debris' arrival in a vacuum: one, so the arrival is known to the step, not the frame. */
+const ARRIVAL_STEPS_A_FRAME = 1;
+/**
+ * The running total of pressure at the centre of the face has risen once it is this many times what
+ * the gas there at the start would give: a margin over the rounding in a single-precision sum of
+ * thousands of steps.
+ */
+const ARRIVAL_RISE = 1.1;
+/** The solver's floors on density and pressure: RHO_MIN and P_MIN in fluidSim.ts's GLSL_STATE. */
+const SOLVER_RHO_MIN = 1e-6;
+const SOLVER_P_MIN = 1e-8;
+/** How long a blast is run for, in the formula's arrival times: the spec's starting figure for a blast to finish pushing. */
+const FINISH_ARRIVALS = 3;
+/**
+ * Steps after which a blast is taken never to arrive. Generous: about four and a half periods of
+ * the 10 m engine at 60 frames a second and 128 steps a frame, the most the app will give.
+ */
+const ARRIVAL_STEP_CAP = 30_000;
+/** Turns of the browser to wait for a reading of the plate before giving up. */
+const READING_WAIT = 60;
+/** The constant of the point-blast (Sedov-Taylor) law for air, as pulseView.ts has it. */
+const SEDOV_TAYLOR = 1.03;
+/** How far the grid reaches round the charge every way, in standoffs, for a blast with no plate. */
+const SEDOV_ROOM = 1.25;
+/** Where a blast wave is set against the law: its radius, in standoffs. */
+const SEDOV_RADII = [1 / 3, 1 / 2, 2 / 3, 5 / 6, 1];
+/** Where the stock engines are taken to be in a vacuum: 1,000 km above the Earth. */
+const IN_SPACE: Where = 1000;
+/** Frames `blastCost` times. */
+const COST_FRAMES = 120;
+
+const sig = (v: number) => +v.toPrecision(4);
+const nextTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** One charge's blast, set up as the app sets it up. */
+interface BlastCase { cfg: EngineConfig; result: SimResult; start: BlastStart; units: BlastUnits; grid: BlastGrid; cells: BlastCells }
+
+function engineConfig(spec: EngineSpec): EngineConfig {
+  if (typeof spec !== 'string') return spec.cfg;
+  const preset = getPreset(spec);
+  if (!preset) throw new Error(`No preset called ${spec}`);
+  return preset.config;
+}
+
+/** A charge's blast at a place. The grid is the one the app uses for a view 8 radii across and 3 up, unless `layout` gives another. */
+function blastCase(cfg: EngineConfig, where: Where, layout?: (standoff: number) => BlastGrid): BlastCase {
+  const result = simulate(cfg, flightAt(where));
+  if (!result.pulse) throw new Error('Not a nuclear pulse engine');
+  const start = blastStart(cfg, result.pulse, result.pa);
+  const units = blastUnits(start);
+  const standoff = start.standoffM / start.plateRadiusM;
+  const grid = layout ? layout(standoff) : blastGrid(8, 3, standoff);
+  return { cfg, result, start, units, grid, cells: blastCells(start, units, grid) };
+}
+
+/** Whether the cell in column i, row j is the plate's, by the rule blastInputs.ts and blastSim.ts use. */
+function plateHas(grid: BlastGrid, i: number, j: number): boolean {
+  const x = (i + 0.5) * grid.cell - grid.upstream;
+  return j < grid.plateCells && x >= -grid.plateThickness && x < 0;
+}
+
+/** The column just in front of the plate's face, whose running totals the solver reads back. */
+function faceColumn(grid: BlastGrid): number {
+  let i = 0;
+  while (i < SIM_NX - 1 && (i + 0.5) * grid.cell - grid.upstream <= 0) i++;
+  return i;
+}
+
+/** The gas in a cell of the blast's state, as the solver reads it, floors and all. */
+function blastGas(state: Float32Array, gamma: number, i: number, j: number) {
+  const n = (j * SIM_NX + i) * 4;
+  const rho = Math.max(state[n], SOLVER_RHO_MIN);
+  const u = state[n + 1] / rho;
+  const v = state[n + 2] / rho;
+  const p = Math.max((gamma - 1) * (state[n + 3] - 0.5 * rho * (u * u + v * v)), SOLVER_P_MIN);
+  return { rho, u, v, p };
+}
+
+/** Mass and energy on the grid, solver units, the plate's cells (still gas the solver never changes) left out. */
+function blastTotals(state: Float32Array, grid: BlastGrid): { mass: number; energy: number } {
+  let mass = 0;
+  let energy = 0;
+  for (let j = 0; j < SIM_NY; j++) {
+    const ring = 2 * Math.PI * (j + 0.5) * grid.cell ** 3;
+    for (let i = 0; i < SIM_NX; i++) {
+      if (plateHas(grid, i, j)) continue;
+      mass += state[(j * SIM_NX + i) * 4] * ring;
+      energy += state[(j * SIM_NX + i) * 4 + 3] * ring;
+    }
+  }
+  return { mass, energy };
+}
+
+/**
+ * The fastest gas on the grid, speed plus sound speed with the plate's cells left out, and whether
+ * gas at the grid's open edges (the left, the right and the top) has reached twice the still gas's
+ * pressure: the blast has begun to leave the grid.
+ */
+function blastSurvey(state: Float32Array, c: BlastCase): { fastest: number; atEdge: boolean } {
+  const g = c.start.gamma;
+  const stirred = 2 * Math.max(c.cells.ambient.pressure, SOLVER_P_MIN);
+  let fastest = 0;
+  let atEdge = false;
+  for (let j = 0; j < SIM_NY; j++) {
+    for (let i = 0; i < SIM_NX; i++) {
+      if (plateHas(c.grid, i, j)) continue;
+      const w = blastGas(state, g, i, j);
+      const s = Math.hypot(w.u, w.v) + Math.sqrt((g * w.p) / w.rho);
+      if (Number.isFinite(s)) fastest = Math.max(fastest, s);
+      if ((i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1) && w.p >= stirred) atEdge = true;
+    }
+  }
+  return { fastest, atEdge };
+}
+
+/** Numbers in the blast's two textures that are not finite, counted as `fingerprint` counts them. */
+function blastBadCells(sim: BlastSim): number {
+  let bad = 0;
+  for (const texture of [sim.texture, sim.scalarTexture]) {
+    const cells = read(texture, SIM_NX, SIM_NY);
+    for (let n = 0; n < cells.length; n++) if (!Number.isFinite(cells[n])) bad++;
+  }
+  return bad;
+}
+
+/**
+ * A blast started on the blast solver and run a frame at a time, as the app will run it. Each frame
+ * asks for the plate's running totals with the frame's number as its stamp; when a reading comes
+ * back, the solver's time and steps at that stamp say when it was taken. The blast has arrived at
+ * the first reading whose total at the centre of the face is above `ARRIVAL_RISE` times what the
+ * gas there at the start would have given by then.
+ */
+function blastRunner(c: BlastCase) {
+  const sim = begin().blast;
+  const { grid, cells, start } = c;
+  sim.start(cells, {
+    gamma: start.gamma, span: grid.span, upstream: grid.upstream,
+    plateThickness: grid.plateThickness, plateCells: grid.plateCells, maxSpeed: cells.maxSpeed,
+  });
+  const startPressure = blastGas(cells.state, start.gamma, faceColumn(grid), 0).p;
+  const asked = new Map<number, { time: number; steps: number }>();
+  let stamp = 0;
+  let steps = 0;
+  let arrival: { time: number; steps: number } | null = null;
+  const take = (reading: ReturnType<BlastSim['readPlate']>) => {
+    if (!reading || arrival) return;
+    const at = asked.get(reading.stamp);
+    if (at && reading.face[0] > ARRIVAL_RISE * startPressure * at.time) arrival = at;
+  };
+  return {
+    sim,
+    get steps() {
+      return steps;
+    },
+    /** Solver time and steps at the reading that first showed the blast at the face, or null. */
+    get arrival() {
+      return arrival;
+    },
+    /** One frame: up to `stepsAFrame` steps toward solver time `until`, then the browser's turn. Returns the step used, 0 for none. */
+    async frame(until: number, stepsAFrame: number): Promise<number> {
+      const before = sim.time;
+      sim.advance(until, stepsAFrame);
+      steps += sim.lastSteps;
+      asked.set(++stamp, { time: sim.time, steps });
+      take(sim.readPlate(stamp, true));
+      pace(stamp);
+      await nextTurn();
+      take(sim.readPlate(stamp, false));
+      return sim.lastSteps > 0 ? (sim.time - before) / sim.lastSteps : 0;
+    },
+    /** The push on the plate so far, N s, from a reading asked for now: waits a few turns for it. */
+    async pushNow(): Promise<number> {
+      asked.set(++stamp, { time: sim.time, steps });
+      for (let n = 0; n < READING_WAIT; n++) {
+        const reading = sim.readPlate(stamp, true);
+        take(reading);
+        if (reading && reading.stamp === stamp) return platePush(reading.face, reading.back, grid, c.units);
+        await nextTurn();
+      }
+      throw new Error('The plate was never read');
+    },
+  };
+}
+type BlastRunner = ReturnType<typeof blastRunner>;
+
+/** Run a blast on until it arrives or `ARRIVAL_STEP_CAP` steps have gone, then make sure of the last reading. */
+async function runToArrival(run: BlastRunner, stepsAFrame: number): Promise<void> {
+  while (!run.arrival && run.steps < ARRIVAL_STEP_CAP) if (!(await run.frame(Infinity, stepsAFrame))) break;
+  if (!run.arrival) await run.pushNow();
+}
+
+/**
+ * No plate, still air: the blast wave's radius against 1.03 x (energy x time² / density)^(1/5),
+ * energy BLAST_SHARE of the yield and density the air's. The charge is `yieldKt` on the stock 10 m
+ * engine. The wave's radius is the farthest cell up the charge's column (at right angles to the
+ * axis) whose pressure is twice the still air's; a row is taken at the first frame it reaches each
+ * of a handful of radii, simulation and law at the same moment.
+ */
+export async function blastSedov(yieldKt = 1, where: Where = 0): Promise<{ radiusOverStandoff: number; simulatedM: number; lawM: number; offPct: number }[]> {
+  const cfg = sanitize({ ...getPreset('orion-10m')!.config, pulseYieldKt: yieldKt });
+  const c = blastCase(cfg, where, (s) => ({ ...blastGrid((1 + SEDOV_ROOM) * s, SEDOV_ROOM * s, s), plateCells: 0, plateThickness: 0 }));
+  if (!(c.start.airDensity > 0)) throw new Error(`No air at ${placeName(where)}`);
+  const { grid, units, start } = c;
+  const standoff = grid.standoff;
+  const column = Math.floor((standoff + grid.upstream) / grid.cell);
+  const energy = BLAST_SHARE * cfg.pulseYieldKt * KT_J;
+  const front = 2 * Math.max(c.cells.ambient.pressure, SOLVER_P_MIN);
+  const run = blastRunner(c);
+  const rows: { radiusOverStandoff: number; simulatedM: number; lawM: number; offPct: number }[] = [];
+  while (rows.length < SEDOV_RADII.length && run.steps < ARRIVAL_STEP_CAP) {
+    if (!(await run.frame(Infinity, BLAST_STEPS_A_FRAME))) break;
+    const state = read(run.sim.texture, SIM_NX, SIM_NY);
+    let reach = -1;
+    for (let j = 0; j < SIM_NY; j++) if (blastGas(state, start.gamma, column, j).p >= front) reach = j;
+    const radius = (reach + 0.5) * grid.cell;
+    const t = run.sim.time * units.timeS;
+    while (rows.length < SEDOV_RADII.length && radius >= SEDOV_RADII[rows.length] * standoff) {
+      const simulatedM = radius * units.lengthM;
+      const lawM = SEDOV_TAYLOR * ((energy * t * t) / start.airDensity) ** 0.2;
+      rows.push({ radiusOverStandoff: +(radius / standoff).toFixed(3), simulatedM: sig(simulatedM), lawM: sig(lawM), offPct: pct(simulatedM / lawM - 1) });
+    }
+  }
+  return rows;
+}
+
+/**
+ * A stock engine in a vacuum: when the debris arrives, what is conserved, and the push against the
+ * formula's. The arrival is timed on a run of its own, a step a frame; then the blast runs again
+ * at the app's steps a frame to `FINISH_ARRIVALS` times the formula's arrival. Mass and energy drift
+ * are the largest change from the starting cells seen at any frame before gas reaches the grid's
+ * open edges. `worstCfl` is the largest (fastest gas on the grid after a frame) x (the step that frame
+ * used) / cell: above 1, a step outran the gas.
+ */
+export async function blastVacuum(preset = 'orion-10m'): Promise<{
+  arrivalS: number; formulaS: number; arrivalOffPct: number; massDriftPct: number; energyDriftPct: number;
+  pushNs: number; formulaNs: number; pushOffPct: number; badCells: number; worstCfl: number;
+}> {
+  const cfg = engineConfig(preset);
+  const c = blastCase(cfg, IN_SPACE);
+  const formulaS = blastArrival(cfg, c.result);
+  const timing = blastRunner(c);
+  await runToArrival(timing, ARRIVAL_STEPS_A_FRAME);
+  const arrivalS = timing.arrival ? timing.arrival.time * c.units.timeS : NaN;
+
+  const run = blastRunner(c);
+  const finish = (FINISH_ARRIVALS * formulaS) / c.units.timeS;
+  const before = blastTotals(c.cells.state, c.grid);
+  let massDrift = 0;
+  let energyDrift = 0;
+  let worstCfl = 0;
+  let left = false;
+  for (let dt: number; (dt = await run.frame(finish, BLAST_STEPS_A_FRAME)) > 0; ) {
+    const state = read(run.sim.texture, SIM_NX, SIM_NY);
+    const { fastest, atEdge } = blastSurvey(state, c);
+    worstCfl = Math.max(worstCfl, (fastest * dt) / c.grid.cell);
+    left ||= atEdge;
+    if (left) continue;
+    const now = blastTotals(state, c.grid);
+    const mass = now.mass / before.mass - 1;
+    const energy = now.energy / before.energy - 1;
+    if (Math.abs(mass) > Math.abs(massDrift)) massDrift = mass;
+    if (Math.abs(energy) > Math.abs(energyDrift)) energyDrift = energy;
+  }
+  const pushNs = await run.pushNow();
+  const formulaNs = c.result.pulse!.impulse;
+  return {
+    arrivalS: sig(arrivalS), formulaS: sig(formulaS), arrivalOffPct: pct(arrivalS / formulaS - 1),
+    massDriftPct: pct(massDrift), energyDriftPct: pct(energyDrift),
+    pushNs: sig(pushNs), formulaNs: sig(formulaNs), pushOffPct: pct(pushNs / formulaNs - 1),
+    badCells: blastBadCells(run.sim), worstCfl: +worstCfl.toFixed(3),
+  };
+}
+
+/**
+ * Steps for a blast to arrive and to run its course (three times its arrival), and the push at
+ * each. The course is counted in the formula's arrival times, as the app will count it; the arrival
+ * is the gas's own, measured at the face to the frame. A blast that has not arrived within
+ * `ARRIVAL_STEP_CAP` steps gives Infinity; one that has not run its course within them stops there.
+ */
+export async function blastBudget(spec: EngineSpec, where: Where = 1000): Promise<{
+  stepsToArrive: number; stepsToFinish: number; pushAtArrivalNs: number; pushAtTwiceNs: number; pushAtFinishNs: number; badCells: number;
+}> {
+  const cfg = engineConfig(spec);
+  const c = blastCase(cfg, where);
+  const arrival = blastArrival(cfg, c.result) / c.units.timeS;
+  const run = blastRunner(c);
+  const pushes: number[] = [];
+  for (const k of [1, 2, FINISH_ARRIVALS]) {
+    while (run.steps < ARRIVAL_STEP_CAP && (await run.frame(k * arrival, BLAST_STEPS_A_FRAME)) > 0);
+    pushes.push(await run.pushNow());
+  }
+  const stepsToFinish = run.steps;
+  await runToArrival(run, BLAST_STEPS_A_FRAME);
+  return {
+    stepsToArrive: run.arrival?.steps ?? Infinity,
+    stepsToFinish,
+    pushAtArrivalNs: sig(pushes[0]),
+    pushAtTwiceNs: sig(pushes[1]),
+    pushAtFinishNs: sig(pushes[2]),
+    badCells: blastBadCells(run.sim),
+  };
+}
+
+/**
+ * Every pulse slider at both ends (the engine's own ranges) on every world, at the surface and the
+ * top, on the stock 10 m engine: steps to arrive, and anything not a number. A blast that has not
+ * arrived within `ARRIVAL_STEP_CAP` steps reports the cap and says so in its case.
+ */
+export async function blastEnds(): Promise<{ case: string; stepsToArrive: number; badCells: number }[]> {
+  const stock = getPreset('orion-10m')!.config;
+  const R = rangesFor(stock.energy);
+  const ends = (k: 'pulseYieldKt' | 'pulseMassKg' | 'pulseStandoffM' | 'exitDia') => [R[k].min, R[k].max];
+  const rows: { case: string; stepsToArrive: number; badCells: number }[] = [];
+  for (const world of WORLD_IDS) {
+    for (const km of [0, altitudeRange(world).max]) {
+      for (const pulseYieldKt of ends('pulseYieldKt'))
+        for (const pulseMassKg of ends('pulseMassKg'))
+          for (const pulseStandoffM of ends('pulseStandoffM'))
+            for (const exitDia of ends('exitDia')) {
+              const cfg = sanitize({ ...stock, pulseYieldKt, pulseMassKg, pulseStandoffM, exitDia });
+              const run = blastRunner(blastCase(cfg, { km, world }));
+              await runToArrival(run, BLAST_STEPS_A_FRAME);
+              const name = `${world} ${km} km, ${pulseYieldKt} kt ${pulseMassKg} kg ${pulseStandoffM} m standoff ${exitDia} m plate`;
+              rows.push({
+                case: run.arrival ? name : `${name} (never arrived)`,
+                stepsToArrive: run.arrival?.steps ?? ARRIVAL_STEP_CAP,
+                badCells: blastBadCells(run.sim),
+              });
+            }
+    }
+  }
+  return rows;
+}
+
+/** Milliseconds a frame for `steps` steps of the blast program, timed over 120 frames with `gl.finish()`, on a stock 10 m blast in a vacuum. */
+export function blastCost(steps: number): number {
+  const { gl } = begin();
+  const run = blastRunner(blastCase(engineConfig('orion-10m'), IN_SPACE));
+  // One frame untimed, so nothing the driver does on first use is counted.
+  run.sim.advance(Infinity, steps);
+  gl.finish();
+  const t0 = performance.now();
+  for (let n = 0; n < COST_FRAMES; n++) {
+    run.sim.advance(Infinity, steps);
+    gl.finish();
+  }
+  return +((performance.now() - t0) / COST_FRAMES).toFixed(3);
 }
