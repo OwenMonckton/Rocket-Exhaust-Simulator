@@ -3087,3 +3087,36 @@ figures, as every other example is. The designs and figures named below are from
 
 The order is Claude's to choose. Number 10 is first, because it rests most nearly on what is
 already built.
+
+### Number 10 built: the Fusion Driven Rocket (7 December 2026)
+
+Owen approved the design. It is a third pellet for the magnetic pulse engine, **Lithium hoops
+round fusion plasma**, and a fourth magnetic pulse example, **Fusion Driven Rocket**, which makes
+twenty-six. Source: Slough and others, MSNW, NASA NIAC Phase I final report (2012), read directly
+(NTRS 20160010608). Tests are in `src/physics/magPulse.liner.test.ts`.
+
+**From the report:** a 0.365 kg lithium liner closing at up to 4 km/s (2.92 MJ); fusion gains of
+20, 40 (expected) and 200; 1,606 s, 2,435 s and 5,722 s (its Table 1); 300 kW of solar panels for
+the gain-40 ship and 1 MW for a 30-day trip; a driver coil 1 m in radius.
+
+**Not fitted.** The report's equation 13 takes the jet's energy as the fusion energy less the
+cost of ionising half the lithium. At lithium's 5.392 eV an atom that is 37.5 MJ/kg, 13.7 MJ a
+pulse, and the model then gives 1,596 s, 2,424 s and 5,700 s: within 0.7% of all three.
+
+**Worked out or assumed, and said so in the example's description:**
+- One pulse in 9.7 s (0.103 a second) is 300 kW over 2.92 MJ. The report gives no rate.
+- The thrust, 0.894 kN, follows from that. The report gives none, so the example's "published"
+  thrust is the model's own and is no check.
+- The nozzle is 2 m across and its coils carry 5 MA (field at 57%): assumptions.
+- The igniter gauge for this pellet is the solar power drawn against 1 MW. That 1 MW is the
+  report's largest array; treating it as a limit is an assumption.
+- The energy of a pulse stops at the report's highest gain, 200 (1.6 GJ/kg), not at a physical
+  limit: the report does not give the mass of fusion fuel.
+- At gain 200 the example's 5 MA field gives way; the coil current has to be raised to about
+  12 MA to run it.
+
+The lowest energy a magnetic pulse can be set to fell from 4.18 GJ to 42 MJ to make room, and
+energies under 1 GJ now read in megajoules.
+
+**Not done:** the picture is the magnetic pulse engine's own, a pellet fired down a tube into the
+hoops of coil. It does not show lithium hoops closing on a plasma.

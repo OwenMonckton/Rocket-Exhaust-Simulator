@@ -474,6 +474,12 @@ export const PROPELLANTS: Record<PropellantId, Propellant> = {
     energy: 'magpulse',
     oxidiser: 'beams of electrons to light it',
   },
+  'pellet-liner': {
+    ...beamPropellant('pellet-liner', 'Lithium hoops round fusion plasma',
+      'Hoops of lithium, driven inward by magnet coils at 4 km/s until they crush a small ball of deuterium and tritium plasma hard enough to fuse. The fusion turns the lithium to plasma, and that is the jet. The Fusion Driven Rocket’s.', 'lithium hoops and a puff of fusion fuel'),
+    energy: 'magpulse',
+    oxidiser: 'magnet coils to crush them',
+  },
 };
 
 export const PROPELLANT_IDS = Object.keys(PROPELLANTS) as PropellantId[];

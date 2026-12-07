@@ -300,6 +300,19 @@ const SPECS: Spec[] = [
     magPulse: { energyGJ: 13.5, massKg: 0.000288, rate: 250, nozzleDiaM: 40, currentMA: 12 },
     published: { thrustKN: 663, atVacuum: true, ispVac: 939000 },
   },
+  // The Fusion Driven Rocket: Slough and others, MSNW, NASA NIAC Phase I final report (2012),
+  // Table 1 at a gain of 40: a 0.365 kg lithium liner, 2,435 s. Each pulse takes 2.92 MJ (hoops at
+  // 4 km/s) and gives 40 times that, 117 MJ. The report gives no thrust: the 0.894 kN below is
+  // this model's, at the one pulse in 9.7 s that its 300 kW of solar panels can drive. Its driver
+  // coil is 1 m in radius; the 2 m nozzle and the 5 MA are assumptions.
+  {
+    id: 'fusion-driven-rocket',
+    name: 'Fusion Driven Rocket',
+    blurb: 'John Slough’s 2012 design for NASA: hoops of lithium crushed by magnets onto a small ball of fusion plasma, which turns them to a jet. One 365 g pulse every ten seconds, driven by 300 kW of solar panels, for a 90-day trip to Mars. The study gives the efficiency, 2,435 s, and this comes within half a percent of it with nothing fitted; it gives no thrust, so the thrust here is worked out. The nozzle’s size and current are assumptions.',
+    ...BEAM_SPEC, propellant: 'pellet-liner',
+    magPulse: { energyGJ: 0.117, massKg: 0.365, rate: 0.103, nozzleDiaM: 2, currentMA: 5 },
+    published: { thrustKN: 0.894, atVacuum: true, ispVac: 2435 },
+  },
 ];
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;

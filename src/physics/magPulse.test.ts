@@ -26,7 +26,7 @@ describe('what kind of engine it is', () => {
     expect(isBodiless('magpulse')).toBe(true);
     expect(isPulse('magpulse')).toBe(false);
     expect(isMagPulse('pulse')).toBe(false);
-    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion']);
+    expect(propellantsFor('magpulse')).toEqual(['pellet-fission', 'pellet-fusion', 'pellet-liner']);
   });
 
   it('starts as Mini-Mag Orion', () => {
@@ -143,9 +143,9 @@ describe('how it fails', () => {
 describe('every setting at its ends', () => {
   const R = rangesFor('magpulse');
   const keys = ['pulseYieldKt', 'pulseMassKg', 'pulseRate', 'exitDia', 'coilCurrentMA'] as const;
-  it('gives finite figures on every world, for both pellets', () => {
+  it('gives finite figures on every world, for every pellet', () => {
     for (const world of ['earth', 'venus', 'mars', 'titan'] as WorldId[]) {
-      for (const propellant of ['pellet-fission', 'pellet-fusion'] as const) {
+      for (const propellant of ['pellet-fission', 'pellet-fusion', 'pellet-liner'] as const) {
         for (const key of keys) {
           for (const end of ['min', 'max'] as const) {
             for (const altitudeKm of [0, 1000]) {
@@ -162,7 +162,7 @@ describe('every setting at its ends', () => {
     expect(R.pulseMassKg).toEqual({ min: 0.0001, max: 50, fallback: 11.2 });
     expect(R.pulseRate).toEqual({ min: 0.1, max: 500, fallback: 1 });
     expect(R.exitDia).toEqual({ min: 2, max: 200, fallback: 10 });
-    expect(R.pulseYieldKt.min).toBe(0.001);
+    expect(R.pulseYieldKt.min).toBe(0.00001);
     expect(R.pulseYieldKt.max).toBe(1);
     expect(RANGES.pulseMassKg).toEqual({ min: 20, max: 2000, fallback: 141 });
     expect(rangesFor('pulse').pulseRate).toEqual(RANGES.pulseRate);

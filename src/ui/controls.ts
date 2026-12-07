@@ -160,7 +160,8 @@ export function plateThicknessText(thicknessM: number, diaM: number): string {
 const three = (v: number) => Number(v.toPrecision(3)).toLocaleString('en-US');
 /** The energy of a magnetic pulse engine's pulse, which is kept in kilotons, in gigajoules. */
 export function formatPulseEnergy(kt: number): string {
-  return `${three((kt * KT_J) / 1e9)} GJ`;
+  const gj = (kt * KT_J) / 1e9;
+  return gj < 1 ? `${three(gj * 1000)} MJ` : `${three(gj)} GJ`;
 }
 /** That energy as the slider sets it: a round figure of gigajoules, kept in kilotons. */
 export function roundPulseEnergy(kt: number): number {

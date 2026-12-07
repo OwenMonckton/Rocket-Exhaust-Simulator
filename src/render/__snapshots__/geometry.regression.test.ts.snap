@@ -291,6 +291,39 @@ exports[`example engine shapes > shape of f-1 1`] = `
 }
 `;
 
+exports[`example engine shapes > shape of fusion-driven-rocket 1`] = `
+{
+  "exitX": 2.14,
+  "extension": null,
+  "frontSpace": 0,
+  "halfHeight": 1.08,
+  "length": 2.14,
+  "maxRadius": 1,
+  "offsets": [
+    0,
+  ],
+  "points": [
+    [
+      0,
+      0.32,
+    ],
+    [
+      0.7,
+      0.32,
+    ],
+    [
+      0.98,
+      0.52,
+    ],
+    [
+      2.14,
+      1,
+    ],
+  ],
+  "throatX": 2.14,
+}
+`;
+
 exports[`example engine shapes > shape of merlin-1d 1`] = `
 {
   "exitX": 1.721737011,

@@ -97,12 +97,12 @@ export const PULSE_DEFAULTS = {
 
 /**
  * A magnetic pulse engine keeps its pulse in the plate engine's settings, over spans of its own:
- * pellets of a tenth of a gram to tens of kilograms, releasing 4 to 4,000 GJ (kept in kilotons),
+ * pellets of a tenth of a gram to tens of kilograms, releasing 42 MJ to 4,000 GJ (kept in kilotons),
  * from one every ten seconds to hundreds a second, in a nozzle 2 to 200 m across (kept in
  * `exitDia`). The fallbacks are Mini-Mag Orion's: 280 GJ, 11.2 kg, one a second, 10 m.
  */
 const MAGPULSE: Partial<Record<keyof typeof RANGES, Range>> = {
-  pulseYieldKt: { min: 0.001, max: 1, fallback: 280e9 / KT_J },
+  pulseYieldKt: { min: 0.00001, max: 1, fallback: 280e9 / KT_J },
   pulseMassKg: { min: 0.0001, max: 50, fallback: 11.2 },
   pulseRate: { min: 0.1, max: 500, fallback: 1 },
   exitDia: { min: 2, max: 200, fallback: 10 },

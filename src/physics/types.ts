@@ -27,7 +27,8 @@ export type PropellantId =
   | 'lithium'
   | 'pulse-tungsten'
   | 'pellet-fission'
-  | 'pellet-fusion';
+  | 'pellet-fusion'
+  | 'pellet-liner';
 
 export type EnergyId = 'combustion' | 'solid' | 'reactor' | 'saltwater' | 'resistojet' | 'arcjet' | 'ion' | 'hall' | 'mpd' | 'vasimr' | 'pulse' | 'magpulse';
 export type ExhaustId = 'bell' | 'deployable' | 'cone' | 'dualBell' | 'none' | 'aerospike' | 'expansionDeflection';

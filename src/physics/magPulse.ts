@@ -15,6 +15,13 @@
 // 2.7 GJ of electron beams, in a molybdenum chamber of 50 m radius running at about 1,500 K.
 // Its second stage: 0.288 g pellets lit by 0.4 GJ, 0.133 of each burnt, 663 kN at 9,210 km/s.
 // That stage is the one check: with nothing fitted to it, the model gives 666 kN.
+//
+// The Fusion Driven Rocket (Slough, Pancotti, Kirtley and others, MSNW, NASA NIAC Phase I final
+// report, 2012): hoops of lithium, 0.365 kg in all, driven inward at up to 4 km/s (2.92 MJ) onto a
+// fusion plasma, which gives back 20, 40 or 200 times that. Its equation 13: the jet's energy is
+// the fusion energy less what it costs to ionise half the lithium. Its Table 1: 1,606 s, 2,435 s
+// and 5,722 s at those gains, which that equation gives back to within 0.7% with nothing fitted.
+// It gives no thrust, pulse rate, nozzle width or field.
 import { BEAM_VACUUM_PA } from './electric';
 import { KT_J } from './pulse';
 import type { EngineConfig, Failure, FlightState, PropellantId, SimResult } from './types';
@@ -24,14 +31,22 @@ const G0 = 9.80665;
 const MU0 = 4e-7 * Math.PI;
 const STEFAN = 5.670374e-8;
 
-export type PelletId = 'pellet-fission' | 'pellet-fusion';
+export type PelletId = 'pellet-fission' | 'pellet-fusion' | 'pellet-liner';
 
 /**
  * The share of a pulse's energy that ends up in the jet. Fitted, one figure for each pellet: the
  * paper's own jet power over its yield (54 / 280), and Daedalus's jet energy (159.8 GJ a pulse,
- * from its thrust and exhaust speed) over its 175 GJ.
+ * from its thrust and exhaust speed) over its 175 GJ. Lithium hoops are not fitted: the study
+ * takes all of the fusion energy, less the cost of ionising the lithium below.
  */
-export const JET_SHARE: Record<PelletId, number> = { 'pellet-fission': 0.193, 'pellet-fusion': 0.913 };
+export const JET_SHARE: Record<PelletId, number> = { 'pellet-fission': 0.193, 'pellet-fusion': 0.913, 'pellet-liner': 1 };
+
+/** What lithium hoops take from the jet, J/kg: half the lithium ionised once, at 5.392 eV an atom of 6.941 g/mol. */
+export const LINER_ION_J_PER_KG = (0.5 * 5.392 * 96485) / 0.006941;
+/** How fast the hoops close, m/s: the study's upper bound. Their energy of motion is what each pulse takes to set off. */
+const LINER_SPEED = 4000;
+/** The most solar power to drive the hoops, W: the 1 MW the study fits for its fastest trip. As a limit, an assumption. */
+export const LINER_SOLAR_W = 1e6;
 
 /**
  * How many times the energy stored in its field a nozzle can turn in one pulse. An assumption:
@@ -54,28 +69,31 @@ export const PICKUP_SHARE = 0.05;
 /**
  * The most energy a kilogram thrown can release, J/kg: every atom of it burnt. For a fusion
  * pellet, deuterium and helium-3; for a fission pulse, as if all its mass were curium, at
- * 200 MeV a fission. Past this the figures would be of a pellet that cannot exist.
+ * 200 MeV a fission. Past this the figures would be of a pellet that cannot exist. For lithium
+ * hoops it is the study's highest gain: 200 times the energy of hoops closing at 4 km/s.
  */
-export const PELLET_HOLDS: Record<PelletId, number> = { 'pellet-fission': 7.9e13, 'pellet-fusion': 3.53e14 };
+export const PELLET_HOLDS: Record<PelletId, number> = { 'pellet-fission': 7.9e13, 'pellet-fusion': 3.53e14, 'pellet-liner': 1.6e9 };
 
-/** Each pellet's own design, which a change of pellet moves the engine to: Mini-Mag Orion and Daedalus. */
+/** Each pellet's own design, which a change of pellet moves the engine to: Mini-Mag Orion, Daedalus and the Fusion Driven Rocket. */
 export const PELLET_DESIGN: Record<PelletId, { energyGJ: number; massKg: number; rate: number; nozzleDiaM: number; currentMA: number }> = {
   'pellet-fission': { energyGJ: 280, massKg: 11.2, rate: 1, nozzleDiaM: 10, currentMA: 50 },
   'pellet-fusion': { energyGJ: 175, massKg: 0.00284, rate: 250, nozzleDiaM: 100, currentMA: 27 },
+  'pellet-liner': { energyGJ: 0.117, massKg: 0.365, rate: 0.103, nozzleDiaM: 2, currentMA: 5 },
 };
 
 const FISSION_PINCH_J = 72e6;
 const FUSION_BEAM = { J: 2.7e9, massKg: 0.00284, power: 0.83 };
 
-export const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' ? 'pellet-fusion' : 'pellet-fission');
+export const pellet = (id: PropellantId): PelletId => (id === 'pellet-fusion' || id === 'pellet-liner' ? id : 'pellet-fission');
 
 /**
  * The energy it takes to set one pellet off, J. A fission pellet is squeezed by the same pinch
  * whatever is packed round it. A fusion pellet's beams grow with it: the power runs through
- * Daedalus's two stages.
+ * Daedalus's two stages. Lithium hoops take the energy of their own closing.
  */
 export function igniterEnergy(propellant: PropellantId, massKg: number): number {
   if (pellet(propellant) === 'pellet-fission') return FISSION_PINCH_J;
+  if (pellet(propellant) === 'pellet-liner') return 0.5 * massKg * LINER_SPEED ** 2;
   return FUSION_BEAM.J * (massKg / FUSION_BEAM.massKg) ** FUSION_BEAM.power;
 }
 
@@ -103,6 +121,7 @@ export interface MagPulseFigures {
   fieldEnergyJ: number;
   /** Seconds between pulses at this throttle */
   periodS: number;
+  pellet: PelletId;
 }
 
 /** A magnetic pulse engine's figures. `cfg` and `flight` are already sanitised. */
@@ -110,8 +129,10 @@ export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimRes
   const pa = worldOf(flight).pressure(flight.altitudeKm * 1000);
   const energyJ = cfg.pulseYieldKt * KT_J;
   const mass = cfg.pulseMassKg;
-  const jetShare = JET_SHARE[pellet(cfg.propellant)];
-  const jetJ = jetShare * energyJ;
+  const kind = pellet(cfg.propellant);
+  // Lithium hoops have to be ionised before they are a jet; where that costs more than the fusion gives, there is none.
+  const jetJ = Math.max(0, JET_SHARE[kind] * energyJ - (kind === 'pellet-liner' ? LINER_ION_J_PER_KG * mass : 0));
+  const jetShare = jetJ / energyJ;
   const kick = Math.sqrt(2 * jetJ * mass);
   const jetSpeed = kick / mass;
   const rate = cfg.pulseRate * flight.throttle;
@@ -122,7 +143,8 @@ export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimRes
   const limits = {
     structural: jetJ / (FIELD_HOLDS * fieldEnergyJ),
     heating: (NOZZLE_SOAK * energyJ * rate) / sheds,
-    instability: igniterJ / (PICKUP_SHARE * jetJ),
+    // Hoops are driven by solar panels; the others pick their power back up from the jet.
+    instability: kind === 'pellet-liner' ? (igniterJ * rate) / LINER_SOLAR_W : igniterJ / (PICKUP_SHARE * jetJ),
   };
   const inVacuum = pa < BEAM_VACUUM_PA;
   const failure: Failure = !inVacuum ? 'noVacuum'
@@ -164,6 +186,6 @@ export function simulateMagPulse(cfg: EngineConfig, flight: FlightState): SimRes
     notes: [],
     calculated: false,
     settled: true,
-    magPulse: { kick, jetSpeed, jetShare, energyJ, igniterJ, igniterW: igniterJ * rate, fieldEnergyJ, periodS: 1 / rate },
+    magPulse: { kick, jetSpeed, jetShare, energyJ, igniterJ, igniterW: igniterJ * rate, fieldEnergyJ, periodS: 1 / rate, pellet: kind },
   };
 }

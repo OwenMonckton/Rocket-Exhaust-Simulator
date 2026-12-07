@@ -105,6 +105,41 @@ exports[`example engines > figures for f-1 1`] = `
 }
 `;
 
+exports[`example engines > figures for fusion-driven-rocket 1`] = `
+{
+  "seaLevel": {
+    "exitMach": 0,
+    "failure": "noVacuum",
+    "heating": 0.0005322498461,
+    "instability": 0.30076,
+    "isp": 0,
+    "ispSeaLevel": 0,
+    "ispVacuum": 2426.288527,
+    "massFlow": 0,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.573622919,
+    "tc": 0,
+    "thrust": 0,
+  },
+  "vacuum": {
+    "exitMach": 0,
+    "failure": null,
+    "heating": 0.0005322498461,
+    "instability": 0.30076,
+    "isp": 2426.288527,
+    "ispSeaLevel": 0,
+    "ispVacuum": 2426.288527,
+    "massFlow": 0.037595,
+    "pe": 0,
+    "state": "ideal",
+    "structural": 0.573622919,
+    "tc": 0,
+    "thrust": 894.526497,
+  },
+}
+`;
+
 exports[`example engines > figures for merlin-1d 1`] = `
 {
   "seaLevel": {
