@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { sanitize, simulate } from '../physics/engine';
 import { getPreset } from '../physics/presets';
 import { engineProfile } from './geometry';
-import { ARRIVAL_S, absorberSleeve, blastArrival, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
+import { ARRIVAL_S, absorberSleeve, blastArrival, struckRegion, cyclePhase, plateOffset, pulseCaption, shellRadius, slowdown, thump } from './pulseView';
 import { silhouettePath } from '../ui/picker';
 import { simulationOffered, skyOnly } from '../sim/stageRules';
 
@@ -94,5 +94,17 @@ describe('the shock absorbers', () => {
     // Swung 12 m toward the ship, the rod ends at 7.8 m: the cylinder has closed up to there.
     expect(absorberSleeve(5, 20.5, 7.8)).toBe(7.8);
     expect(absorberSleeve(5, 20.5, 5.2)).toBe(5.2);
+  });
+});
+
+describe('the debris that strikes the plate', () => {
+  it('follows the plate in as it swings, no wider than the plate between where it stood and where it is', () => {
+    // Plate's face at rest at 300 px, swung in to 260 px; centre line 200 px, plate radius 50 px; stage 800 by 400.
+    expect(struckRegion(300, 260, 200, 50, 800, 400)).toEqual([
+      { x: 300, y: 0, w: 500, h: 400 },
+      { x: 260, y: 150, w: 40, h: 100 },
+    ]);
+    // At rest there is nothing between the two.
+    expect(struckRegion(300, 300, 200, 50, 800, 400)[1].w).toBe(0);
   });
 });

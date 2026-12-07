@@ -108,6 +108,18 @@ export function absorberSleeve(shipEnd: number, restPlate: number, rodEnd: numbe
   return Math.min(shipEnd + 0.55 * (restPlate - shipEnd), rodEnd);
 }
 
+/**
+ * Where the debris that struck the plate may be drawn, as rectangles in pixels: anywhere behind
+ * where the plate's face stood at rest, and, once the plate has swung in from there, the strip
+ * between the two, no wider than the plate. So it stays against the plate and none passes its rim.
+ */
+export function struckRegion(restFace: number, plateBack: number, cy: number, R: number, widthPx: number, heightPx: number): { x: number; y: number; w: number; h: number }[] {
+  return [
+    { x: restFace, y: 0, w: widthPx - restFace, h: heightPx },
+    { x: plateBack, y: cy - R, w: Math.max(0, restFace - plateBack), h: 2 * R },
+  ];
+}
+
 /** How loud the thump of a pulse still is, 0 to 1, `t` seconds after it struck. */
 export function thump(t: number): number {
   return Math.exp(-Math.max(0, t) / 0.11);
@@ -216,10 +228,9 @@ export function drawPulseEngine(
           wedge(Math.PI - CONE_HALF, Math.PI - struck);
           wedge(Math.PI + struck, Math.PI + CONE_HALF);
         }
-        // Stopped where the plate stood when it arrived, that is: the plate has swung forward since.
-        const face = X(profile.length);
+        // It is stopped by the plate, and follows it in as the plate swings toward the ship.
         ctx.beginPath();
-        ctx.rect(face, 0, widthPx - face, heightPx);
+        for (const r of struckRegion(X(profile.length), plateBack, cy, R, widthPx, heightPx)) ctx.rect(r.x, r.y, r.w, r.h);
         ctx.clip();
         wedge(Math.PI - struck, Math.PI + struck);
       }
