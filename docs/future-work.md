@@ -3244,3 +3244,124 @@ block down each side, a channel in each block and two exhaust streams: the layou
 card, drawn afresh. Turning fragments a quarter turn inside a few metres needs fields of several
 tesla (a rough sum, not from the paper). The disks are edge-on, so they do not visibly turn.
 The fuel's description says the stack is how it is drawn here.
+
+## Simulating the Orion blast (begun 7 December 2026)
+
+The two plate Orion engines draw each charge's blast from formulas. This piece puts the blast
+into a gas solver of its own (`src/render/blastSim.ts`, the plume solver's core with a plate, no
+housekeeping, and a time step that follows the gas). The readings stay on the formulas; the
+simulated push will sit beside them. Design: `docs/superpowers/specs/2026-12-07-orion-blast-simulation-design.md`.
+
+### The proving step: what was measured before any picture
+
+Measured 7 December 2026 with the tools in `src/dev/accuracy.ts` (`blastSedov`, `blastVacuum`,
+`blastBudget`, `blastPushCurve`, `blastEnds`, `blastCost`), on an NVIDIA GeForce RTX 3060 (ANGLE,
+Direct3D 11). The tools run the solver as the app will: 64 steps a frame, a pause between frames.
+Nothing was tuned afterwards; the misses below stand.
+
+**Words used below.** "Arrival" is the formula's: standoff over debris speed in a vacuum, longer
+in air. "Push" is the simulated impulse on the plate, face less back, in N s.
+
+**A blast wave in still air against the point-blast law** (`blastSedov()`: 1 kt at sea level, no
+plate; the law is 1.03 x (energy x time² / density)^(1/5) with half the yield). Aim: within 10%
+from a third of the standoff outward. Met.
+
+| Radius over standoff | Simulated, m | Law, m | Off |
+|---|---|---|---|
+| 0.342 | 7.928 | 8.076 | -1.82% |
+| 0.539 | 12.51 | 12.44 | +0.59% |
+| 0.679 | 15.76 | 15.64 | +0.75% |
+| 0.844 | 19.58 | 19.62 | -0.18% |
+| 1.001 | 23.21 | 23.25 | -0.19% |
+
+**The stock engines in a vacuum** (`blastVacuum`). The two give the same figures to four digits
+once scaled: the 20 m is the 10 m's blast at twice the size.
+
+| | Orion 10 m | Orion 20 m | Aim |
+|---|---|---|---|
+| First gas at the plate | 75.7 µs against 116 µs (-34.7%) | 105 µs against 160 µs (-34.7%) | within 5%: missed |
+| Half the push landed | 107 µs against 116 µs (-7.4%) | 148 µs against 160 µs (-7.4%) | (same aim): missed |
+| Mass drift until gas leaves the grid | 0.0000076% | 0.0000076% | within 2%: met |
+| Energy drift until then | 0.00022% | 0.00022% | within 2%: met |
+| Watched until | 92.9 µs | 128 µs | |
+| Push at three arrivals | 2.737 MN s against 3.010 (-9.1%) | 12.66 MN s against 13.92 (-9.1%) | no aim |
+| Cells not a number | 0 | 0 | |
+| Largest step against the gas (1 is the limit) | 0.618 | 0.618 | |
+
+The early arrival comes from how a blast is started, not from the solver: the slug begins as a
+ball 0.08 of the standoff across whose front edge moves at 4/3 of the debris speed
+(`SLUG_TOP_SPEED` in `src/render/blastInputs.ts`), so its first gas lands at about 0.65 of the
+formula's time. Half the push has landed 7% early. Left as measured.
+
+The push is 9% under the formula's, where the plan expected it over. The formula stops every
+bit of debris that strikes the plate dead; in the solver the gas piles up on the face and some
+of it slides off the rim before it has given up all its momentum, and none of it bounces hard.
+
+**How the push builds** (`blastPushCurve`, percent of the push at six arrivals):
+
+| Arrivals | 10 m, vacuum | 10 m, 0.15 kt, sea level | 10 m, 1 kt, sea level |
+|---|---|---|---|
+| 0.5 | 0 | 55.3 | 70.5 |
+| 1 | 63.0 | 93.2 | 100.0 |
+| 1.5 | 88.6 | 101.3 | 98.6 |
+| 2 | 95.8 | 99.0 | 98.4 |
+| 2.5 | 98.8 | 96.1 | 99.2 |
+| 3 | 99.6 | 94.2 | 99.4 |
+| 4 | 99.9 | 97.7 | 100.2 |
+| 6 | 100 | 100 | 100 |
+
+In a vacuum the push settles; in thick air it wanders by a few percent for as long as it was
+watched, as the blast wraps round the plate and pushes on its back.
+
+**The push against the formula's, by height** (`blastBudget` and `blastPushCurve`, at three
+arrivals):
+
+| Case | Simulated, MN s | Formula, MN s | Simulated over formula | Steps for three arrivals |
+|---|---|---|---|---|
+| 10 m, vacuum (1,000 km) | 2.734 | 3.010 | 91% | 2,123 |
+| 10 m, 80 km | 2.725 | 3.038 | 90% | 2,184 |
+| 10 m, 60 km | 2.733 | 3.140 | 87% | 2,112 |
+| 10 m, 40 km | 3.155 | 3.480 | 91% | 1,875 |
+| 10 m, 20 km | 4.298 | 5.071 | 85% | 3,519 |
+| 10 m, sea level | 4.614 | 11.81 | 39% | 5,887 |
+| 10 m at 0.15 kt, sea level | 1.647 | 4.526 | 36% | 6,273 |
+| 20 m, vacuum | 12.64 | 13.92 | 91% | 2,123 |
+| 20 m, sea level | 26.41 | 78.31 | 34% | 6,528 |
+
+At sea level the simulated push is a little over a third of the formula's. The formula's share
+from the air is itself "an estimate, good to a factor of two or three" (`AIR_KICK` in
+`src/physics/pulse.ts`), so the two do not contradict each other, but the gap is large and the
+row will show it. One part of it was looked at by hand (not a tool): for the 10 m at 1 kt at sea
+level the face alone takes 6.46 MN s above the still air's, and the back of the plate takes 1.85
+of that away again as the blast wraps round. The solver's plate is a bare disc with air behind
+it; the real engine has a ship there.
+
+**What a frame affords** (`blastCost`, milliseconds a frame, repeated; the readings wander
+because the page was in a hidden pane): 16 steps 0.6; 32 steps 0.04 to 1.9; 64 steps 1.2 to
+4.2; 128 steps 2.9 to 3.5; 256 steps 10.3.
+
+**Every pulse slider at both ends, on every world, at the surface and at the top of the air**
+(`blastEnds`, 128 cases, 146 s): no cell that is not a number anywhere. All 64 cases at the top
+of the air arrive in 64 to 1,088 steps. 15 cases never arrive within 30,000 steps, all with the
+150 m standoff at a surface: Earth at 0.01 kt (4), Titan at 0.01 kt (4), and Venus (7 of its 8;
+the one that arrives is 20 kt, 2,000 kg, 40 m plate, in 4,480 steps). In those the blast has
+faded to a sound wave before it reaches the plate. A further 13 need more than 1,920 steps
+(a quarter second at 128 a frame): Earth at 20 kt and 150 m (4,224 to 10,560), Mars at 150 m
+with a 20 kg charge (4,096 to 4,608), Titan at 20 kt and 150 m (5,120 to 20,096). These are the
+cases that fall back to the drawn picture.
+
+**The old gas, again**: `fingerprints()` and `engineFingerprint('f-1')` give the same strings
+as `docs/superpowers/plans/orion-blast-baseline.txt`, character for character, after the blast
+program and its tools went in.
+
+### Three numbers set from the measurements
+
+| Constant | Value | From |
+|---|---|---|
+| `MAX_BLAST_STEPS` | 128 | 128 steps cost about 3.5 ms a frame, under the 12 ms allowed; 128 is the plan's ceiling. |
+| `SIM_ARRIVAL_S` | 0.25 | Both stock engines in a vacuum need 708 steps for one arrival (2,123 for three); a quarter second at 128 a frame is 1,920. |
+| `RUN_ARRIVALS` | 3 | 98% of the final push is reached by 2.5 arrivals in a vacuum (98.8%; 95.8% at 2). Kept at 3 because the figure is only shown when the reading at 0.8 of the run is within 2% of the one at its end: at 2.5 those are 95.8% and 98.8%, 3% apart, and every blast would be thrown away; at 3 they are about 98.2% and 99.6%. |
+
+At sea level the stock engines need a little more than 128 steps a frame to keep up with the
+clock: 131 for the 10 m and 145 for the 20 m. Their gas runs a few percent behind, and the 20 m's
+three arrivals take 51 frames of the 52 between its charges.
