@@ -56,8 +56,12 @@ export function slowdown(cfg: EngineConfig, result: SimResult): number {
 
 /** The line under the blast that says how far it has been slowed, to two figures. */
 export function pulseCaption(cfg: EngineConfig, result: SimResult): string {
-  const slow = slowdown(cfg, result);
-  const air = result.pulse?.inAir ? ': a fireball in this air' : '';
+  return slowdownCaption(slowdown(cfg, result), result.pulse?.inAir === true);
+}
+
+/** The same line for a slowdown worked out some other way, such as the one the gas simulation achieved. */
+export function slowdownCaption(slow: number, inAir: boolean): string {
+  const air = inAir ? ': a fireball in this air' : '';
   // In thick air over a long standoff the fireball takes seconds to arrive, and is hurried instead.
   if (slow > 0 && slow < 1) return `Blast shown ${Number((1 / slow).toPrecision(2)).toLocaleString('en-US')} times faster than life${air}`;
   return `Blast slowed ${Number(slow.toPrecision(2)).toLocaleString('en-US')} times${air}`;
@@ -68,16 +72,17 @@ export function pulseCaption(cfg: EngineConfig, result: SimResult): string {
  * between charges. `charge` is how far the next charge has travelled out to its place (0 when
  * there is none on its way), `flash` how bright the flash still is, `shell` how far the blast has
  * got toward the plate (1 once it has arrived), and `sinceKick` the seconds since a blast last
- * struck the plate.
+ * struck the plate. `arrivalS` is the seconds on screen the blast takes to arrive (the drawn
+ * blast's, unless the gas simulation's is asked for).
  */
-export function cyclePhase(t: number, periodS: number): { charge: number; flash: number; shell: number; sinceKick: number } {
+export function cyclePhase(t: number, periodS: number, arrivalS = ARRIVAL_S): { charge: number; flash: number; shell: number; sinceKick: number } {
   const tau = ((t % periodS) + periodS) % periodS;
   const out = Math.min(CHARGE_S, 0.6 * periodS);
   return {
     charge: tau > periodS - out ? (tau - (periodS - out)) / out : 0,
     flash: Math.max(0, 1 - tau / FLASH_S),
-    shell: Math.min(1, tau / ARRIVAL_S),
-    sinceKick: tau >= ARRIVAL_S ? tau - ARRIVAL_S : tau + periodS - ARRIVAL_S,
+    shell: Math.min(1, tau / arrivalS),
+    sinceKick: tau >= arrivalS ? tau - arrivalS : tau + periodS - arrivalS,
   };
 }
 

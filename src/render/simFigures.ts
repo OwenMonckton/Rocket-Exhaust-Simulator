@@ -12,6 +12,8 @@ export interface SimulatedFigures {
   massFlow: number;
   /** s */
   isp: number;
+  /** What a figure is compared with, when that is not the reading now showing. */
+  against?: { thrust: number; isp: number };
 }
 
 export interface ExitConditions {

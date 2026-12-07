@@ -4,6 +4,7 @@ import { isBeam, isElectric, isBodiless, isMagPulse, isPulse } from '../physics/
 import { simulate } from '../physics/engine';
 import type { EngineConfig, EnergyId, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
+import type { PlumeMode } from './runtime';
 
 /**
  * True where the stage flashes and shakes as the engine lights. Not a beam thruster, which is
@@ -25,6 +26,20 @@ export function skyOnly(cfg: EngineConfig): boolean {
 /** False for a beam thruster: a beam of charged atoms is not a gas the simulation can follow. */
 export function simulationOffered(cfg: EngineConfig): boolean {
   return !isBodiless(cfg.energy);
+}
+
+/** True for a nuclear pulse engine (the plate Orion engines): its blast can be simulated. Not a magnetic pulse engine's. */
+export function blastOffered(cfg: EngineConfig): boolean {
+  return isPulse(cfg.energy);
+}
+
+/**
+ * Which picture a pulse engine gets: the gas simulation's only when it is offered, chosen, there
+ * is a solver to run it, the person has not asked for less motion, nothing has failed and the
+ * machine can keep up. Otherwise the drawn one.
+ */
+export function blastPicture(o: { offered: boolean; mode: PlumeMode; available: boolean; calm: boolean; failed: boolean; unaffordable: boolean }): 'sim' | 'drawn' {
+  return o.offered && o.mode === 'sim' && o.available && !o.calm && !o.failed && !o.unaffordable ? 'sim' : 'drawn';
 }
 
 /**

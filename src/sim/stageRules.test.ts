@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
 import { withExhaust } from '../physics/reshape';
-import { gasIdentity, lightsWithFlash } from './stageRules';
+import { blastOffered, blastPicture, gasIdentity, lightsWithFlash, simulationOffered } from './stageRules';
 
 describe('when the simulated gas has to start afresh', () => {
   const nerva = getPreset('nerva')!.config;
@@ -30,5 +30,30 @@ describe('the flash and the shake as an engine lights', () => {
     for (const energy of ['combustion', 'solid', 'reactor', 'saltwater', 'resistojet', 'arcjet'] as const) expect(lightsWithFlash(energy), energy).toBe(true);
     // A pulsed engine's first flash is its first charge or pellet, drawn in its own picture.
     for (const energy of ['pulse', 'magpulse', 'ion', 'hall', 'mpd', 'vasimr'] as const) expect(lightsWithFlash(energy), energy).toBe(false);
+  });
+});
+
+describe('the blast of a pulse charge', () => {
+  it('offers a blast to the plate engines only', () => {
+    expect(blastOffered(getPreset('orion-10m')!.config)).toBe(true);
+    expect(blastOffered(getPreset('orion-20m')!.config)).toBe(true);
+    for (const id of ['mini-mag-orion', 'merlin-1d', 'nstar']) {
+      const cfg = getPreset(id)!.config;
+      expect(blastOffered(cfg), id).toBe(false);
+    }
+    expect(simulationOffered(getPreset('orion-10m')!.config)).toBe(false);
+    expect(simulationOffered(getPreset('mini-mag-orion')!.config)).toBe(false);
+    expect(simulationOffered(getPreset('merlin-1d')!.config)).toBe(true);
+    expect(simulationOffered(getPreset('nstar')!.config)).toBe(false);
+  });
+  it('draws the blast for reduced motion, a failure, no solver, Drawn chosen, or a blast it cannot afford', () => {
+    const ok = { offered: true, mode: 'sim' as const, available: true, calm: false, failed: false, unaffordable: false };
+    expect(blastPicture(ok)).toBe('sim');
+    expect(blastPicture({ ...ok, offered: false })).toBe('drawn');
+    expect(blastPicture({ ...ok, mode: 'drawn' })).toBe('drawn');
+    expect(blastPicture({ ...ok, available: false })).toBe('drawn');
+    expect(blastPicture({ ...ok, calm: true })).toBe('drawn');
+    expect(blastPicture({ ...ok, failed: true })).toBe('drawn');
+    expect(blastPicture({ ...ok, unaffordable: true })).toBe('drawn');
   });
 });
