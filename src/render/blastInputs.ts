@@ -238,5 +238,10 @@ export function platePush(face: Float32Array, back: Float32Array, grid: BlastGri
   return (push / (plateCells * cell) ** 2) * units.impulseNs;
 }
 
-/** Fewest cells across the plate's radius for a push to be worth showing. */
-export const MIN_PLATE_CELLS = 12;
+/**
+ * Fewest cells across the plate's radius for a push to be worth showing. Measured, the push the
+ * solver gives scatters with how fine the grid is: from 24 cells it settles to about +-4% of where
+ * finer grids put it, and below that it is far worse. The table is in docs/future-work.md under
+ * "Simulating the Orion blast".
+ */
+export const MIN_PLATE_CELLS = 24;

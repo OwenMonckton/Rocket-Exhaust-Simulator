@@ -14,6 +14,12 @@ import {
 const CAUGHT_UP = 0.99;
 /** Seconds over which a run's gas fades once it has run its course, before the next charge. */
 const END_FADE_S = 0.1;
+/**
+ * Real seconds between two frames beyond which a run is interrupted: the tab was hidden or
+ * throttled, not the machine too slow. The simulated arrival takes as long, so such a gap is a
+ * whole arrival with no steps taken.
+ */
+export const INTERRUPTED_GAP_S = 0.25;
 
 /** Everything kept from frame to frame about the blasts. */
 export interface BlastTrack {
@@ -25,6 +31,8 @@ export interface BlastTrack {
   done: boolean;
   /** The run went off in air: for its caption */
   inAir: boolean;
+  /** A gap between frames longer than INTERRUPTED_GAP_S fell during the run in the grid */
+  interrupted: boolean;
   /** Blasts in a row whose gas had not arrived when the next charge went */
   lateArrivals: number;
   /** The settings (affordKey) for which blasts are drawn because they could not be afforded; null when they can be */
@@ -38,11 +46,13 @@ export interface BlastTrack {
 }
 
 export function newBlastTrack(): BlastTrack {
-  return { run: null, runs: 0, done: false, inAir: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null };
+  return { run: null, runs: 0, done: false, inAir: false, interrupted: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null };
 }
 
 export interface BlastFrameIn {
   nowS: number;
+  /** Real seconds since the frame before, before any clamping */
+  gapS: number;
   periodS: number;
   /** As `blastPicture` takes them */
   offered: boolean;
@@ -68,8 +78,11 @@ export interface BlastBegin {
 /** The run's course is over: its outcome is in, from the late push if there is one. */
 function finish(track: BlastTrack, late: number | null): void {
   if (!track.run || track.done) return;
-  track.outcome = blastOutcome(track.run, late);
+  const outcome = blastOutcome(track.run, late);
   track.done = true;
+  // An interrupted run never replaces figures with none: what it says is the stall's, not the blast's.
+  if (track.interrupted && !outcome.figures && track.outcome?.figures) return;
+  track.outcome = outcome;
 }
 
 /** Drop the run in the grid; true if there was one, so the grid has to be cleared. */
@@ -107,11 +120,14 @@ export function beginBlastFrame(track: BlastTrack, inp: BlastFrameIn): BlastBegi
   if (picture === 'drawn' || unlit) track.outcome = null;
   if (picture === 'drawn') return { picture, clear: drop(track) || clear, start: false };
 
+  // The gap before this frame fell during the run in the grid, even if a charge ends it now.
+  if (track.run && !track.done && inp.gapS > INTERRUPTED_GAP_S) track.interrupted = true;
   const fired = prevS !== null && inp.periodS > 0 && chargeFired(prevS, inp.nowS, inp.periodS);
   if (fired && track.run) {
-    // The run before has run its course, whether or not it had finished.
+    // The run before has run its course, whether or not it had finished. One a stalled tab
+    // interrupted says nothing about whether this machine can keep up: it is not counted.
     finish(track, null);
-    track.lateArrivals = track.run.arrivedAtS === null ? track.lateArrivals + 1 : 0;
+    if (!track.interrupted) track.lateArrivals = track.run.arrivedAtS === null ? track.lateArrivals + 1 : 0;
     if (cannotAfford(track.lateArrivals)) {
       track.fallbackKey = inp.affordKey;
       track.lateArrivals = 0;
@@ -128,6 +144,7 @@ export function blastStarted(track: BlastTrack, run: BlastRun, inAir: boolean): 
   track.runs++;
   track.done = false;
   track.inAir = inAir;
+  track.interrupted = false;
 }
 
 /** How far to ask the solver to go this frame: never more than a frame's steps, however long the frame took. */

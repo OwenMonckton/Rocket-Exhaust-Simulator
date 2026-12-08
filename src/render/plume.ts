@@ -1,5 +1,5 @@
 import type { BlastStart } from '../physics/blast';
-import { AIR_R, BLAST_FRAGMENT_SHADER, OPAQUE_DENSITY } from './blast.frag';
+import { AIR_R, BLAST_FRAGMENT_SHADER } from './blast.frag';
 import { blastCells, blastGrid, type BlastGrid, type BlastUnits } from './blastInputs';
 import { createBlastSim, type BlastSim, type PlateReading } from './blastSim';
 import { EMBER, FIREBALL, PLASMA } from './pulseView';
@@ -428,7 +428,7 @@ interface BlastSetupNow { grid: BlastGrid; gamma: number; ambient: { density: nu
 
 function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, solver: BlastSim, shader: WebGLProgram, lost: () => boolean): BlastLayer {
   const names = [
-    'uGas', 'uOwn', 'uGrid', 'uCell', 'uUp', 'uPlateT', 'uPlateR', 'uGamma', 'uAmb', 'uTempK', 'uOpaque',
+    'uGas', 'uOwn', 'uGrid', 'uCell', 'uUp', 'uPlateT', 'uPlateR', 'uGamma', 'uAmb', 'uTempK', 'uInAir',
     'uFace', 'uRadiusPx', 'uStandoffPx', 'uSwingPx', 'uFade', 'uPlasma', 'uFireball', 'uEmber',
   ] as const;
   const u: Record<string, WebGLUniformLocation | null> = {};
@@ -490,7 +490,7 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
       gl.uniform1f(u.uGamma, now.gamma);
       gl.uniform2f(u.uAmb, now.ambient.density, now.ambient.pressure);
       gl.uniform1f(u.uTempK, now.tempK);
-      gl.uniform1f(u.uOpaque, OPAQUE_DENSITY);
+      gl.uniform1f(u.uInAir, view.inAir ? 1 : 0);
       gl.uniform2f(u.uFace, view.faceX, view.centreY);
       gl.uniform1f(u.uRadiusPx, view.radiusPx);
       gl.uniform1f(u.uStandoffPx, grid.standoff * view.radiusPx);

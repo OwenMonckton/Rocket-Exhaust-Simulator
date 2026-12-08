@@ -1,7 +1,7 @@
 // Drawing a charge's blast from the gas solver's grid: where on the grid each pixel looks, the
 // colours it is drawn in, and how big a grid the view needs.
 import { describe, expect, it } from 'vitest';
-import { BLAST_FRAGMENT_SHADER, stretchedX } from './blast.frag';
+import { BLAST_FRAGMENT_SHADER, blastAlpha, stretchedX } from './blast.frag';
 import { blastGrid } from './blastInputs';
 import { blastGridFor, blastRegridNeeded, type BlastView } from './plume';
 import { EMBER, FIREBALL, PLASMA } from './pulseView';
@@ -67,5 +67,42 @@ describe("the blast grid's size", () => {
     expect(blastRegridNeeded(now, blastGrid(30, 8, 4))).toBe(true);
     expect(blastRegridNeeded(now, blastGrid(21, 8, 4))).toBe(false);
     expect(blastRegridNeeded(now, blastGrid(10, 4, 4))).toBe(true);
+  });
+});
+
+describe('what is visible', () => {
+  it('never shows the stand-in for a vacuum, however stirred, dense or hot', () => {
+    for (const air of [1e-5, 1e-3, 0.1, 10]) for (const heat of [0, 0.5, 1]) {
+      expect(blastAlpha({ own: 0, air, heat, stirred: 1, inAir: false })).toBe(0);
+    }
+  });
+  it("draws the charge's own material the same in air as out of it", () => {
+    for (const own of [1e-4, 0.005, 0.02, 0.1, 3]) for (const heat of [0, 0.3, 1]) {
+      const vacuum = blastAlpha({ own, air: 0.01, heat, stirred: 1, inAir: false });
+      expect(vacuum).toBeGreaterThan(0);
+      expect(blastAlpha({ own, air: 0, heat, stirred: 1, inAir: true })).toBeCloseTo(vacuum, 12);
+      expect(blastAlpha({ own, air: 0.5, heat, stirred: 0, inAir: true })).toBeCloseTo(vacuum, 12);
+    }
+  });
+  it('adds real air to it in air, only where the air is stirred', () => {
+    const own = blastAlpha({ own: 0.005, air: 0, heat: 0.5, stirred: 1, inAir: true });
+    expect(blastAlpha({ own: 0.005, air: 0.05, heat: 0.5, stirred: 1, inAir: true })).toBeGreaterThan(own);
+    expect(blastAlpha({ own: 0, air: 0.05, heat: 0.5, stirred: 0, inAir: true })).toBe(0);
+  });
+  it('fades out smoothly with the material, never cut off at full strength', () => {
+    const at = (own: number) => blastAlpha({ own, air: 0, heat: 1, stirred: 1, inAir: false });
+    expect(at(0)).toBe(0);
+    expect(at(100)).toBeLessThan(1);
+    // Halving the material from thick to thin dims it a little at a time, not in one step.
+    let prev = at(1);
+    for (let d = 0.5; d > 1e-4; d /= 2) {
+      const now = at(d);
+      expect(now).toBeLessThan(prev);
+      expect(prev - now).toBeLessThan(0.3);
+      prev = now;
+    }
+  });
+  it('is written in the shader as it is here', () => {
+    expect(BLAST_FRAGMENT_SHADER).toMatch(/float blastAlpha\(/);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
-import type { BlastUnits } from '../render/blastInputs';
+import { MIN_PLATE_CELLS, type BlastUnits } from '../render/blastInputs';
 import {
   MAX_BLAST_STEPS, RUN_ARRIVALS, SIM_ARRIVAL_S, FIRST_BLAST_NOTE, NOTE_VIEW_CHANGED, NOTE_PLATE_TOO_SMALL, NOTE_CUT_SHORT,
   achievedSlowdown, affordKey, blastCaption, blastOutcome, cannotAfford, chargeFired, readingDue, simTarget, type BlastRun,
@@ -11,7 +11,7 @@ function make(over: Partial<BlastRun> = {}): BlastRun {
   return {
     flashS: 0, periodS: 0.86, arrivalRealS: 1.16e-4, units,
     formula: { thrust: 3.5e6, isp: 2177, rate: 1.163, massKg: 141 },
-    regridded: false, plateCells: 20, arrivedAtS: null, early: null, ...over,
+    regridded: false, plateCells: 30, arrivedAtS: null, early: null, ...over,
   };
 }
 
@@ -76,7 +76,7 @@ describe("a blast's outcome", () => {
     expect(a.figures).toBeNull();
     expect(a.note).toBe(NOTE_VIEW_CHANGED);
     expect(a.note).toBe('view changed');
-    const b = blastOutcome(make({ plateCells: 11, early: 4e6 }), 4e6);
+    const b = blastOutcome(make({ plateCells: 23, early: 4e6 }), 4e6);
     expect(b.figures).toBeNull();
     expect(b.note).toBe('plate too small in this view');
     const c = blastOutcome(make({ early: 4e6 }), 4.1e6);
@@ -88,6 +88,11 @@ describe("a blast's outcome", () => {
     expect(d.note).toBe(NOTE_CUT_SHORT);
     expect(blastOutcome(make({ early: null }), 4e6).note).toBe(NOTE_CUT_SHORT);
     expect(NOTE_PLATE_TOO_SMALL).toBe('plate too small in this view');
+  });
+  it('needs 24 cells across the plate, where the push settles to within a few per cent', () => {
+    expect(MIN_PLATE_CELLS).toBe(24);
+    expect(blastOutcome(make({ plateCells: 24, early: 4e6 }), 4e6).figures).not.toBeNull();
+    expect(blastOutcome(make({ plateCells: 23, early: 4e6 }), 4e6).note).toBe(NOTE_PLATE_TOO_SMALL);
   });
   it('allows a late push up to 2% above the early one', () => {
     expect(blastOutcome(make({ early: 4.0e6 }), 4.07e6).figures).not.toBeNull();

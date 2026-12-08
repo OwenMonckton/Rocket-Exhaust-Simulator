@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlastUnits } from '../render/blastInputs';
 import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
 import {
-  beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
+  INTERRUPTED_GAP_S, beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
   type BlastFrameIn, type BlastTrack,
 } from './blastFrame';
 
@@ -15,7 +15,7 @@ const endSim = RUN_ARRIVALS * arrivalSim;
 
 function frame(over: Partial<BlastFrameIn> = {}): BlastFrameIn {
   return {
-    nowS: 0, periodS: PERIOD, offered: true, mode: 'sim', available: true, calm: false, failed: false,
+    nowS: 0, gapS: 0.016, periodS: PERIOD, offered: true, mode: 'sim', available: true, calm: false, failed: false,
     firing: true, fire: 1, engine: 'orion-10m', affordKey: 'k1', ...over,
   };
 }
@@ -23,7 +23,7 @@ function run(flashS: number): BlastRun {
   return {
     flashS, periodS: PERIOD, arrivalRealS: ARRIVAL, units,
     formula: { thrust: 3.5e6, isp: 2177, rate: 1 / PERIOD, massKg: 141 },
-    regridded: false, plateCells: 20, arrivedAtS: null, early: null,
+    regridded: false, plateCells: 30, arrivedAtS: null, early: null,
   };
 }
 /** A frame at `nowS`, starting a run when told to, as the frame loop does. */
@@ -227,5 +227,65 @@ describe('the picture', () => {
     expect(blastRunCaption(track, PERIOD + SIM_ARRIVAL_S + 0.05)).toMatch(/behind/);
     blastStepped(track, PERIOD + SIM_ARRIVAL_S + 0.1, arrivalSim, false);
     expect(blastRunCaption(track, PERIOD + SIM_ARRIVAL_S + 0.1)).toMatch(/^Blast slowed 3,000 times$/);
+  });
+});
+
+describe('a tab that stalls', () => {
+  /** Frames every `stepS` from `fromS` to `toS`, the blast stepping with the clock or never arriving. */
+  function frames(track: BlastTrack, fromS: number, toS: number, stepS: number, arrive: boolean) {
+    for (let t = fromS; t < toS; t += stepS) {
+      tick(track, t, { gapS: stepS });
+      const flash = track.run?.flashS ?? t;
+      const solver = arrive ? Math.min(endSim, ((t - flash) / SIM_ARRIVAL_S) * arrivalSim) : 0;
+      blastStepped(track, t, solver, false);
+    }
+  }
+  it('names the gap that interrupts a run', () => {
+    expect(INTERRUPTED_GAP_S).toBe(0.25);
+  });
+  it('falls back when two blasts in a row are late at a steady frame rate, as before', () => {
+    const track = firstCharge();
+    frames(track, PERIOD + 0.016, 3 * PERIOD + 0.01, 0.016, false);
+    expect(track.fallbackKey).toBe('k1');
+  });
+  it('does not fall back for runs a long gap between frames interrupted', () => {
+    const track = firstCharge();
+    // Each run has one frame a second after it, as a hidden or throttled tab gives.
+    tick(track, PERIOD + 0.2, { gapS: 0.016 });
+    expect(tick(track, PERIOD + 1.2, { gapS: 1 }).start).toBe(true);
+    tick(track, PERIOD + 1.3, { gapS: 0.1 });
+    expect(tick(track, PERIOD + 2.3, { gapS: 1 }).start).toBe(true);
+    expect(track.lateArrivals).toBe(0);
+    expect(track.fallbackKey).toBeNull();
+    expect(tick(track, PERIOD + 3.3, { gapS: 1 }).picture).toBe('sim');
+  });
+  it("keeps the last figures rather than replace them with an interrupted run's nothing", () => {
+    const track = firstCharge();
+    const figures = { figures: { thrust: 1, massFlow: 1, isp: 1 }, note: '' };
+    track.outcome = figures;
+    tick(track, PERIOD + 0.1, { gapS: 0.6 });
+    tick(track, 2 * PERIOD + 0.001, { gapS: 0.016 });
+    expect(track.outcome).toBe(figures);
+  });
+  it('gives an interrupted run with nothing before it the cut-short note', () => {
+    const track = firstCharge();
+    tick(track, PERIOD + 0.6, { gapS: 0.6 });
+    const begin = tick(track, 2 * PERIOD + 0.001);
+    expect(blastNote(track, begin, frame()).note).toBe(NOTE_CUT_SHORT);
+  });
+  it('gives figures as normal for a clean run after an interrupted one', () => {
+    const track = firstCharge();
+    tick(track, PERIOD + 0.6, { gapS: 0.6 });
+    expect(tick(track, 2 * PERIOD + 0.001).start).toBe(true);
+    const flash = track.run!.flashS;
+    const earlyAt = flash + 0.85 * RUN_ARRIVALS * SIM_ARRIVAL_S;
+    const early = blastStepped(track, earlyAt, 0.85 * endSim, false)!;
+    takeBlastReading(track, early, 4.0e6);
+    const endAt = flash + RUN_ARRIVALS * SIM_ARRIVAL_S + 0.01;
+    const late = blastStepped(track, endAt, endSim, false)!;
+    takeBlastReading(track, late, 4.02e6);
+    const out = blastNote(track, tick(track, endAt + 0.02), frame());
+    expect(out.note).toBe('');
+    expect(out.simulated!.thrust).toBeCloseTo(4.02e6 / PERIOD, 0);
   });
 });

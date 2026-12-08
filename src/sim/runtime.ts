@@ -174,14 +174,14 @@ export function createRuntime(
   let blastFallback = false;
 
   /** One frame of a plate engine's blast: start, step and read it, and say what to draw. */
-  const runBlast = (cfg: EngineConfig, flight: FlightState, result: SimResult, pulse: NonNullable<SimResult['pulse']>, faceX: number, centreY: number, ppm: number, timeS: number) => {
+  const runBlast = (cfg: EngineConfig, flight: FlightState, result: SimResult, pulse: NonNullable<SimResult['pulse']>, faceX: number, centreY: number, ppm: number, timeS: number, gapS: number) => {
     const layer = plume?.blast ?? null;
     if (layer !== blastLayer) {
       blastLayer = layer;
       blastLayers++;
     }
     const inp = {
-      nowS: timeS, periodS: pulse.periodS, offered: true, mode: plumeMode, available: layer !== null, calm: prefersCalm(),
+      nowS: timeS, gapS, periodS: pulse.periodS, offered: true, mode: plumeMode, available: layer !== null, calm: prefersCalm(),
       failed: failure !== null, firing, fire, engine: `${gasIdentity(cfg)}|${blastLayers}`, affordKey: affordKey(cfg, flight),
     };
     const begin = beginBlastFrame(blasts, inp);
@@ -235,7 +235,9 @@ export function createRuntime(
   let frameCount = 0;
 
   const frame = (now: number) => {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    // The real gap since the last frame; the clamped one drives everything but the blast's bookkeeping.
+    const gapS = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.1, gapS);
     last = now;
     if (!failure) lastGood.tick(performance.now());
     const timeS = now / 1000;
@@ -499,7 +501,7 @@ export function createRuntime(
     // A plate engine's blast, simulated: stepped before the sky is drawn, drawn over it after.
     const pulse = blastOffered(state.config) && result.pulse ? result.pulse : null;
     const blast = pulse
-      ? runBlast(state.config, state.flight, result, pulse, (view.originX + profile.length * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS)
+      ? runBlast(state.config, state.flight, result, pulse, (view.originX + profile.length * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS, gapS)
       : null;
     if (!pulse && blasts.run) {
       // Another engine is on the stand: its grid starts afresh if a plate engine comes back.
