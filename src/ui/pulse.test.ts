@@ -127,5 +127,8 @@ describe('the Blast menu and the simulated row', () => {
   });
   it('words the row for a blast', () => {
     expect(SIMULATED_BLAST_TIP).toMatch(/zoom in on the plate/);
+    expect(SIMULATED_BLAST_TIP).toMatch(
+      /when the plate is too small in the view to measure \(zoom in on the plate\), or when the charge is too far from the plate for any view to show both finely enough\.$/,
+    );
   });
 });

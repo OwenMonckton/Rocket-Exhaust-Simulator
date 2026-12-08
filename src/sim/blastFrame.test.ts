@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlastUnits } from '../render/blastInputs';
 import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_PLATE_TOO_SMALL, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
 import {
-  INTERRUPTED_GAP_S, beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
+  INTERRUPTED_GAP_S, beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
   type BlastFrameIn, type BlastTrack,
 } from './blastFrame';
 
@@ -23,13 +23,13 @@ function run(flashS: number): BlastRun {
   return {
     flashS, periodS: PERIOD, arrivalRealS: ARRIVAL, units,
     formula: { thrust: 3.5e6, isp: 2177, rate: 1 / PERIOD, massKg: 141 },
-    regridded: false, plateCells: 30, arrivedAtS: null, early: null,
+    regridded: false, plateCells: 30, standoff: 4.64, arrivedAtS: null, early: null,
   };
 }
-/** A frame at `nowS`, starting a run when told to, as the frame loop does. */
+/** A frame at `nowS`, starting a run when told to, as the frame loop does: its flash on the last whole period. */
 function tick(track: BlastTrack, nowS: number, over: Partial<BlastFrameIn> = {}) {
   const begin = beginBlastFrame(track, frame({ nowS, ...over }));
-  if (begin.start) blastStarted(track, run(nowS), false);
+  if (begin.start) blastStarted(track, run(Math.floor(nowS / PERIOD) * PERIOD), false);
   return begin;
 }
 /** A track whose first charge went off at 0.86 s. */
@@ -163,6 +163,91 @@ describe('a machine that cannot keep up', () => {
     expect(tick(track, 3 * PERIOD + 0.001).picture).toBe('sim');
     expect(tick(track, 4 * PERIOD + 0.001).picture).toBe('sim');
     expect(tick(track, 5 * PERIOD + 0.001).picture).toBe('drawn');
+  });
+});
+
+describe('a period that moves under the blasts', () => {
+  /**
+   * One drag of the pulse rate (or the throttle, which moves it too): the period goes from `fromS`
+   * to `toS` over `dragS` seconds, then holds for a few more, frame by frame as the loop runs it,
+   * with a solver that always keeps up. True if it fell back to the drawn blast.
+   */
+  function drag(fromS: number, toS: number, dragS: number, startS: number): boolean {
+    const track = newBlastTrack();
+    const frameS = 1 / 60;
+    for (let t = startS; t < startS + dragS + 4; t += frameS) {
+      const share = Math.min(1, (t - startS) / dragS);
+      const periodS = fromS + (toS - fromS) * share;
+      const begin = beginBlastFrame(track, frame({ nowS: t, periodS }));
+      if (begin.start) blastStarted(track, { ...run(Math.floor(t / periodS) * periodS), periodS }, false);
+      const r = track.run;
+      if (r) blastStepped(track, t, Math.min(endSim, Math.max(0, ((t - r.flashS) / SIM_ARRIVAL_S) * arrivalSim)), false);
+      if (track.fallbackKey !== null) return true;
+    }
+    return false;
+  }
+  it('never falls back for a solver that keeps up, however the period is dragged', () => {
+    let drags = 0, fellBack = 0;
+    for (const dragS of [1, 2, 3, 4, 5])
+      for (const [fromS, toS] of [[0.86, 0.3], [0.3, 0.86], [0.86, 2], [2, 0.86], [0.5, 1.5], [1.5, 0.4], [0.86, 0.6]])
+        for (const startS of [10, 10.13, 10.41, 10.77]) {
+          drags++;
+          if (drag(fromS, toS, dragS, startS)) fellBack++;
+        }
+    expect(drags).toBe(140);
+    expect(fellBack).toBe(0);
+  });
+  it('does not count a run cut off by a charge less than its own period after its flash, and that breaks the streak', () => {
+    const track = newBlastTrack();
+    tick(track, 0.8);
+    tick(track, PERIOD + 0.001); // run 1, flash at PERIOD
+    // The rate is raised: with a period of 0.6 s a charge falls at 1.2 s, a third of a period after run 1's flash.
+    const begin = beginBlastFrame(track, frame({ nowS: 1.201, periodS: 0.6 }));
+    expect(begin.start).toBe(true);
+    expect(track.lateArrivals).toBe(0);
+    expect(blastNote(track, begin, frame()).note).toBe(NOTE_CUT_SHORT);
+    // A late run after it is the first of a streak, not the second.
+    blastStarted(track, { ...run(1.2), periodS: 0.6 }, false);
+    beginBlastFrame(track, frame({ nowS: 1.801, periodS: 0.6 }));
+    expect(track.lateArrivals).toBe(1);
+    expect(track.fallbackKey).toBeNull();
+  });
+});
+
+describe('an engine that has stopped', () => {
+  it('counts nothing as late at however many charge times after, and ends the run under way without a count', () => {
+    const track = firstCharge(); // its gas never arrives
+    tick(track, 2 * PERIOD + 0.001); // that run is late: one
+    expect(track.lateArrivals).toBe(1);
+    // The engine stops with the second run under way, and runs down.
+    for (let k = 3; k <= 8; k++) {
+      const begin = tick(track, k * PERIOD + 0.001, { firing: false, fire: 0.5 });
+      expect(begin.start).toBe(false);
+      expect(begin.picture).toBe('sim');
+    }
+    expect(track.lateArrivals).toBe(0);
+    expect(track.fallbackKey).toBeNull();
+    expect(track.done).toBe(true);
+    // Fired again, one late run is not a fallback.
+    expect(tick(track, 9 * PERIOD + 0.001).start).toBe(true);
+    tick(track, 10 * PERIOD + 0.001);
+    expect(track.lateArrivals).toBe(1);
+    expect(track.fallbackKey).toBeNull();
+  });
+});
+
+describe('trying the simulated blast again', () => {
+  it('forgets a fallback when Simulated is chosen again', () => {
+    const track = firstCharge();
+    tick(track, 2 * PERIOD + 0.001);
+    tick(track, 3 * PERIOD + 0.001);
+    expect(track.fallbackKey).toBe('k1');
+    expect(tick(track, 3 * PERIOD + 0.1, { mode: 'drawn' }).picture).toBe('drawn');
+    blastSimChosen(track);
+    expect(track.fallbackKey).toBeNull();
+    expect(track.lateArrivals).toBe(0);
+    expect(tick(track, 3 * PERIOD + 0.2).picture).toBe('sim');
+    expect(tick(track, 4 * PERIOD + 0.001).start).toBe(true);
   });
 });
 

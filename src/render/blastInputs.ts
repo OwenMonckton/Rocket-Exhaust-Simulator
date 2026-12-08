@@ -46,7 +46,8 @@ export function blastGrid(across: number, up: number, standoff: number): BlastGr
     span,
     upstream: UPSTREAM_SHARE * span,
     cell,
-    plateCells: Math.floor(1 / cell),
+    // From the span, with room for rounding: floor(1 / cell) is right on the spans of a whole number of cells per radius only by the luck of rounding.
+    plateCells: Math.floor(SIM_NX / span + 1e-9),
     // The solver's rule for a wall gas must not leak through.
     plateThickness: Math.max(3 * cell, 0.05),
     standoff,
@@ -150,7 +151,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
   // energy from sums over the very cells they landed on. The ball is only a few cells across on a
   // coarse grid, so the sums of the smooth shapes miss the totals by several per cent; measured and
   // rescaled, the grid starts with what the charge carries, whatever the cell size.
-  let slugVolume = 0, slugSpread = 0, restVolume = 0;
+  let slugVolume = 0, slugSpread = 0, slugFar = 0, restVolume = 0;
   for (let j = 0; j < SIM_NY; j++) {
     const r = rAt(j);
     if (r > reach) break;
@@ -162,14 +163,31 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
       if (dx < 0 && r <= -dx * tanCone) {
         slugVolume += ring(j);
         slugSpread += (d / reach) * ring(j);
+        slugFar = Math.max(slugFar, d / reach);
       }
     }
   }
   // Every part of the slug flies straight away from the charge at a speed in proportion to how far
   // out it starts, as debris from a point does once it is free. The top speed is set by the debris'
-  // momentum; a smooth cone gives 4/3 of the mean speed, under the cap.
+  // momentum; a smooth cone gives 4/3 of the mean speed, under the cap. On a coarse grid, or where
+  // the plate cuts into the ball, the cells can ask for more than the cap: then the fastest cell
+  // goes at the cap and the speeds are made more even, part in proportion to the distance and part
+  // the same everywhere, just enough that the slug still carries the debris' momentum exactly. Its
+  // mean speed is the debris speed, under the cap, so there is always room; were there ever not,
+  // momentum would win and every part would go at the mean, over the cap, as maxSpeed would say.
   const slugDensity = slugVolume > 0 ? debrisMass / slugVolume : 0;
-  const topSpeed = slugVolume > 0 ? Math.min(SLUG_TOP_SPEED, debrisMomentum / (slugDensity * slugSpread)) : 0;
+  const proportional = slugVolume > 0 ? debrisMomentum / (slugDensity * slugSpread) : 0;
+  // `even` is the share of each cell's speed that is the same everywhere; 0 leaves the cells exactly
+  // as they were before the cap was made to keep the momentum (the stock engines' recorded
+  // measurements were taken on those cells).
+  let topSpeed = proportional, even = 0;
+  if (proportional * slugFar > SLUG_TOP_SPEED) {
+    // momentum = density x cap x ((1 - even) x spread / far + even x volume), for the share that is even.
+    const mean = debrisMomentum / (slugDensity * slugVolume);
+    const shaped = slugSpread / slugFar;
+    even = slugVolume > shaped ? Math.min(1, ((mean / SLUG_TOP_SPEED) * slugVolume - shaped) / (slugVolume - shaped)) : 1;
+    topSpeed = even < 1 ? SLUG_TOP_SPEED : mean;
+  }
   const restDensity = restVolume > 0 ? restMass / restVolume : 0;
 
   const state = new Float32Array(SIM_NX * SIM_NY * 4);
@@ -188,7 +206,7 @@ export function blastCells(start: BlastStart, units: BlastUnits, grid: BlastGrid
           own = restDensity;
           if (dx < 0 && r <= -dx * tanCone) {
             own += slugDensity;
-            const speed = topSpeed * (d / reach);
+            const speed = even > 0 ? topSpeed * ((1 - even) * (d / reach / slugFar) + even) : topSpeed * (d / reach);
             mu = (slugDensity * speed * dx) / d;
             mv = (slugDensity * speed * r) / d;
           }

@@ -97,11 +97,19 @@ function drop(track: BlastTrack): boolean {
 }
 
 /**
+ * Share of a run's own period under which the next charge counts as having come early: the period
+ * moved (the pulse rate or the throttle was changed) and the charges fell anew. Just under 1, so a
+ * period that stayed the same never trips it by rounding.
+ */
+const REPHASED = 1 - 1e-6;
+
+/**
  * The start of a frame. A failure, a different engine, or the drawn picture (chosen, for reduced
  * motion, without a solver, or because the blast could not be afforded) drops the run and clears
  * the grid. A charge going off ends the run before it, counting it late if its gas had not arrived;
  * two in a row and the blast is drawn until the settings change. A new run starts only while
- * firing: with the engine stopped the last one plays out. A gap of many periods is one charge.
+ * firing: with the engine stopped the last one plays out, and nothing is counted late. A gap of
+ * many periods is one charge.
  */
 export function beginBlastFrame(track: BlastTrack, inp: BlastFrameIn): BlastBegin {
   const prevS = track.prevS;
@@ -129,12 +137,29 @@ export function beginBlastFrame(track: BlastTrack, inp: BlastFrameIn): BlastBegi
   track.startStalled = stalled;
   if (track.run && !track.done && stalled) track.interrupted = true;
   const fired = prevS !== null && inp.periodS > 0 && chargeFired(prevS, inp.nowS, inp.periodS);
-  if (fired && track.run) {
+  if (fired && track.run && !inp.firing) {
+    // The engine has stopped: the run under way ends with this charge time, and says nothing about
+    // whether this machine can keep up. Nor does any later charge time, with no charge going off.
+    finish(track, null);
+    track.lateArrivals = 0;
+  } else if (fired && track.run) {
+    // A run already over (read, or ended when the engine stopped) has been judged.
+    const judged = track.done;
+    // A charge that came less than the run's own period after its flash fell where it did because
+    // the period moved, not because the solver was slow: like a stall, it says nothing about this
+    // machine, so it is not counted and breaks the streak. Its run was cut short.
+    const flashS = Math.floor(inp.nowS / inp.periodS) * inp.periodS;
+    const rephased = !judged && flashS - track.run.flashS < REPHASED * track.run.periodS;
+    if (rephased && !track.interrupted) {
+      track.outcome = { figures: null, note: NOTE_CUT_SHORT };
+      track.done = true;
+    }
     // The run before has run its course, whether or not it had finished. One a stalled tab
     // interrupted says nothing about whether this machine can keep up, and breaks the streak:
     // falling back takes two late runs in a row with no stall in or between them.
     finish(track, null);
-    track.lateArrivals = !track.interrupted && track.run.arrivedAtS === null ? track.lateArrivals + 1 : 0;
+    const late = !judged && !track.interrupted && !rephased && track.run.arrivedAtS === null;
+    track.lateArrivals = late ? track.lateArrivals + 1 : 0;
     if (cannotAfford(track.lateArrivals)) {
       track.fallbackKey = inp.affordKey;
       track.lateArrivals = 0;
@@ -168,6 +193,15 @@ export function blastNotOffered(track: BlastTrack): boolean {
   const had = track.run !== null;
   Object.assign(track, newBlastTrack());
   return had;
+}
+
+/**
+ * Simulated has been chosen again from the menu: forget a fallback, so the blast is tried afresh.
+ * It is what someone would do on reading that the blast is drawn because it cannot be afforded.
+ */
+export function blastSimChosen(track: BlastTrack): void {
+  track.fallbackKey = null;
+  track.lateArrivals = 0;
 }
 
 /** How far to ask the solver to go this frame: never more than a frame's steps, however long the frame took. */

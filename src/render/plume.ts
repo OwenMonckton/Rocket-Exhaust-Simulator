@@ -106,6 +106,8 @@ export interface BlastLayer {
   draw(view: BlastView): void;
   plate(stamp: number, ask: boolean): PlateReading | null;
   clear(): void;
+  /** The length in plate radii of the grid this view would get with the charge at `standoff` plate radii (see `blastGridFor`). */
+  span(view: Pick<BlastView, 'faceX' | 'centreY' | 'radiusPx'>, standoff: number): number;
   readonly time: number;
 }
 
@@ -439,6 +441,9 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
   return {
     get time() {
       return solver.time;
+    },
+    span(view, standoff) {
+      return blastGridFor(view, canvas.width, canvas.height, standoff).span;
     },
     start(start, units, view) {
       const grid = blastGridFor(view, canvas.width, canvas.height, start.standoffM / units.lengthM);

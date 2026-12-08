@@ -106,7 +106,7 @@ export const SIMULATED_TIP =
 
 /** Tooltip for the simulated row on a nuclear pulse engine. */
 export const SIMULATED_BLAST_TIP =
-  "The push the simulated blast gave the plate, as thrust and efficiency, and how far each is from the figure above, which comes from a formula fitted to General Atomic's published thrust. In space the simulated push comes out about a tenth under the formula's, and it moves by a few percent with how closely the view is zoomed, because the grid is finer close in. In thick air it comes out far lower, and why is not yet known. It is measured once a blast, for the settings that blast went off with. There is none with Blast set to Drawn, when the next charge comes before the push is over, when the view changes or the tab is hidden during a blast, or when the plate is too small in the view to measure: zoom in on the plate.";
+  "The push the simulated blast gave the plate, as thrust and efficiency, and how far each is from the figure above, which comes from a formula fitted to General Atomic's published thrust. In space the simulated push comes out about a tenth under the formula's, and it moves by a few percent with how closely the view is zoomed, because the grid is finer close in. In thick air it comes out far lower, and why is not yet known. It is measured once a blast, for the settings that blast went off with. There is none with Blast set to Drawn, when the next charge comes before the push is over, when the view changes or the tab is hidden during a blast, when the plate is too small in the view to measure (zoom in on the plate), or when the charge is too far from the plate for any view to show both finely enough.";
 
 export const STATE_COPY: Record<ExpansionState, { label: string; text: string }> = {
   ideal: {

@@ -21,7 +21,7 @@ import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
 import {
-  beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
+  beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
 } from './blastFrame';
 import { starterEngine } from '../physics/reshape';
 
@@ -180,9 +180,12 @@ export function createRuntime(
       blastLayer = layer;
       blastLayers++;
     }
+    // The grid this view would get: how fine it is goes into what a blast costs.
+    const plateRadiusM = cfg.exitDia / 2;
+    const span = layer ? layer.span({ faceX, centreY, radiusPx: plateRadiusM * ppm }, cfg.pulseStandoffM / plateRadiusM) : 0;
     const inp = {
       nowS: timeS, gapS, periodS: pulse.periodS, offered: true, mode: plumeMode, available: layer !== null, calm: prefersCalm(),
-      failed: failure !== null, firing, fire, engine: `${gasIdentity(cfg)}|${blastLayers}`, affordKey: affordKey(cfg, flight),
+      failed: failure !== null, firing, fire, engine: `${gasIdentity(cfg)}|${blastLayers}`, affordKey: affordKey(cfg, flight, span),
     };
     const begin = beginBlastFrame(blasts, inp);
     blastFallback = begin.picture === 'drawn' && blasts.fallbackKey !== null;
@@ -205,6 +208,7 @@ export function createRuntime(
           formula: { thrust: result.thrust, isp: result.isp, rate: 1 / pulse.periodS, massKg: cfg.pulseMassKg },
           regridded: false,
           plateCells: blastGrid.plateCells,
+          standoff: blastGrid.standoff,
           arrivedAtS: null,
           early: null,
         }, pulse.inAir);
@@ -682,6 +686,8 @@ export function createRuntime(
     },
     setPlumeMode(mode) {
       if (mode === 'sim' && plumeMode !== 'sim') plume?.resetSim();
+      // Choosing Simulated again tries a blast that could not be afforded afresh.
+      if (mode === 'sim') blastSimChosen(blasts);
       plumeMode = mode;
     },
     setEngineGas(mode) {

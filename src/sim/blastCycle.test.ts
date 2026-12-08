@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
-import { MIN_PLATE_CELLS, type BlastUnits } from '../render/blastInputs';
+import { MIN_PLATE_CELLS, blastGrid, type BlastUnits } from '../render/blastInputs';
 import {
-  MAX_BLAST_STEPS, RUN_ARRIVALS, SIM_ARRIVAL_S, FIRST_BLAST_NOTE, NOTE_VIEW_CHANGED, NOTE_PLATE_TOO_SMALL, NOTE_CUT_SHORT,
+  MAX_BLAST_STEPS, RUN_ARRIVALS, SIM_ARRIVAL_S, FIRST_BLAST_NOTE, NOTE_VIEW_CHANGED, NOTE_PLATE_TOO_SMALL, NOTE_CUT_SHORT, NOTE_TOO_FAR,
   achievedSlowdown, affordKey, blastCaption, blastOutcome, cannotAfford, chargeFired, readingDue, simTarget, type BlastRun,
 } from './blastCycle';
 
@@ -11,7 +11,7 @@ function make(over: Partial<BlastRun> = {}): BlastRun {
   return {
     flashS: 0, periodS: 0.86, arrivalRealS: 1.16e-4, units,
     formula: { thrust: 3.5e6, isp: 2177, rate: 1.163, massKg: 141 },
-    regridded: false, plateCells: 30, arrivedAtS: null, early: null, ...over,
+    regridded: false, plateCells: 30, standoff: 4.64, arrivedAtS: null, early: null, ...over,
   };
 }
 
@@ -93,6 +93,20 @@ describe("a blast's outcome", () => {
     expect(MIN_PLATE_CELLS).toBe(24);
     expect(blastOutcome(make({ plateCells: 24, early: 4e6 }), 4e6).figures).not.toBeNull();
     expect(blastOutcome(make({ plateCells: 23, early: 4e6 }), 4e6).note).toBe(NOTE_PLATE_TOO_SMALL);
+  });
+  it('says the charge is too far from the plate where no zoom could give the plate enough cells', () => {
+    expect(NOTE_TOO_FAR).toBe('charge too far from the plate to measure');
+    // The grid always holds the charge, so beyond about 11.2 plate radii even the closest view is too coarse.
+    expect(blastGrid(0, 0, 11.1).plateCells).toBeGreaterThanOrEqual(MIN_PLATE_CELLS);
+    expect(blastGrid(0, 0, 11.3).plateCells).toBeLessThan(MIN_PLATE_CELLS);
+    expect(blastOutcome(make({ plateCells: 23, standoff: 11.1, early: 4e6 }), 4e6).note).toBe(NOTE_PLATE_TOO_SMALL);
+    expect(blastOutcome(make({ plateCells: 20, standoff: 11.3, early: 4e6 }), 4e6).note).toBe(NOTE_TOO_FAR);
+    // The 10 m engine just past 56 m (at 56 m exactly the closest view still gives 24), and a 4 m plate at the stock 23.2 m.
+    expect(blastGrid(0, 0, 56 / 5).plateCells).toBe(MIN_PLATE_CELLS);
+    expect(blastOutcome(make({ plateCells: 22, standoff: 57 / 5, early: 4e6 }), 4e6).note).toBe(NOTE_TOO_FAR);
+    expect(blastOutcome(make({ plateCells: 5, standoff: 23.2 / 2, early: 4e6 }), 4e6).note).toBe(NOTE_TOO_FAR);
+    // The view changing still outranks it.
+    expect(blastOutcome(make({ regridded: true, plateCells: 5, standoff: 30 }), 4e6).note).toBe(NOTE_VIEW_CHANGED);
   });
   it('allows a late push up to 2% above the early one', () => {
     expect(blastOutcome(make({ early: 4.0e6 }), 4.07e6).figures).not.toBeNull();
@@ -178,14 +192,20 @@ describe('affording a blast', () => {
   });
   const cfg = getPreset('orion-10m')!.config;
   it('is the same key for settings that only differ by the altitude within 5 km, and another for a real change', () => {
-    const k = affordKey(cfg, { altitudeKm: 10, throttle: 1 });
-    expect(affordKey(cfg, { altitudeKm: 11, throttle: 0.5 })).toBe(k);
-    expect(affordKey(cfg, { altitudeKm: 20, throttle: 1 })).not.toBe(k);
-    expect(affordKey({ ...cfg, pulseYieldKt: cfg.pulseYieldKt * 2 }, { altitudeKm: 10, throttle: 1 })).not.toBe(k);
-    expect(affordKey({ ...cfg, pulseMassKg: cfg.pulseMassKg * 2 }, { altitudeKm: 10, throttle: 1 })).not.toBe(k);
-    expect(affordKey({ ...cfg, pulseStandoffM: cfg.pulseStandoffM * 2 }, { altitudeKm: 10, throttle: 1 })).not.toBe(k);
-    expect(affordKey({ ...cfg, exitDia: cfg.exitDia * 2 }, { altitudeKm: 10, throttle: 1 })).not.toBe(k);
-    expect(affordKey(cfg, { altitudeKm: 10, throttle: 1, world: 'mars' })).not.toBe(k);
+    const k = affordKey(cfg, { altitudeKm: 10, throttle: 1 }, 8);
+    expect(affordKey(cfg, { altitudeKm: 11, throttle: 0.5 }, 8)).toBe(k);
+    expect(affordKey(cfg, { altitudeKm: 20, throttle: 1 }, 8)).not.toBe(k);
+    expect(affordKey({ ...cfg, pulseYieldKt: cfg.pulseYieldKt * 2 }, { altitudeKm: 10, throttle: 1 }, 8)).not.toBe(k);
+    expect(affordKey({ ...cfg, pulseMassKg: cfg.pulseMassKg * 2 }, { altitudeKm: 10, throttle: 1 }, 8)).not.toBe(k);
+    expect(affordKey({ ...cfg, pulseStandoffM: cfg.pulseStandoffM * 2 }, { altitudeKm: 10, throttle: 1 }, 8)).not.toBe(k);
+    expect(affordKey({ ...cfg, exitDia: cfg.exitDia * 2 }, { altitudeKm: 10, throttle: 1 }, 8)).not.toBe(k);
+    expect(affordKey(cfg, { altitudeKm: 10, throttle: 1, world: 'mars' }, 8)).not.toBe(k);
+  });
+  it("is another key for another of the grid's span steps, so zooming out tries again", () => {
+    const flight = { altitudeKm: 10, throttle: 1 };
+    const near = blastGrid(8, 3, 4.64).span, far = blastGrid(40, 20, 4.64).span;
+    expect(affordKey(cfg, flight, near)).toBe(affordKey(cfg, flight, near));
+    expect(affordKey(cfg, flight, far)).not.toBe(affordKey(cfg, flight, near));
   });
 });
 

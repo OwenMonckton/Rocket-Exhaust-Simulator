@@ -3,8 +3,9 @@ import { isBeam, isBodiless, isMagPulse, isPulse } from './physics/parts';
 import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
+import { prefersCalm } from './render/pulseView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, blastOffered, lightsWithFlash, noSimulationNote, plumeMenuLabel, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
+import { blastOffered, lightsWithFlash, noSimulationNote, plumeMenu, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -354,17 +355,23 @@ const syncGasMenus = () => {
     m.el.disabled = !offered || !m.able;
     m.el.title = offered ? m.title : noSimulationNote(cfg.energy);
   }
-  // hasBlast builds the blast solver, so it is only read for an engine that has a blast.
-  const blast = blastOffered(cfg);
-  const plumeAble = blast ? runtime.hasBlast : offered && runtime.hasSim;
-  plumeMode.disabled = !plumeAble;
-  plumeLabel.textContent = plumeMenuLabel(cfg);
-  plumeMode.title = plumeAble ? '' : blast ? "This browser can't run the gas simulation, so the blast is drawn instead." : offered ? plumeNoSim : noSimulationNote(cfg.energy);
-  const tip = blast ? BLAST_MENU_TIP + (runtime.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '') : plumeTitle;
-  if (plumeField.title !== tip) plumeField.title = tip;
+  // hasBlast builds the blast solver, so plumeMenu only reads it for an engine that has a blast.
+  const menu = plumeMenu(cfg, {
+    hasSim: runtime.hasSim,
+    hasBlast: () => runtime.hasBlast,
+    blastFallback: runtime.blastFallback,
+    calm: prefersCalm(),
+    plumeTip: plumeTitle,
+    noSimTitle: plumeNoSim,
+  });
+  plumeMode.disabled = menu.disabled;
+  plumeLabel.textContent = menu.label;
+  plumeMode.title = menu.title;
+  if (plumeField.title !== menu.tip) plumeField.title = menu.tip;
 };
 store.subscribe(syncGasMenus);
-// A blast that cannot be afforded is found out while it runs, not when a setting changes.
+// A blast that cannot be afforded is found out while it runs, not when a setting changes; and
+// reduced motion can be turned on or off in the device's settings at any time.
 setInterval(() => {
   if (blastOffered(store.get().config)) syncGasMenus();
 }, 500);

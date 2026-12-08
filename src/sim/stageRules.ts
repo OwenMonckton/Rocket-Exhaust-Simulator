@@ -72,6 +72,38 @@ export const BLAST_MENU_TIP =
   'Simulated: the gas solver works out each blast, from the charge to the plate and round it. Drawn: the blast is shaped by formulas, which is lighter on your graphics card.';
 /** Added to that tooltip while a blast is drawn because it cannot be afforded. */
 export const BLAST_UNAFFORDABLE_NOTE = 'This blast needs more steps than there is time for between charges, so it is drawn.';
+/** Added to that tooltip while a blast is drawn because the person has asked for less motion. */
+export const BLAST_CALM_NOTE = 'Your device asks for reduced motion, so the blast is drawn.';
+/** The menu's title for a plate engine when this browser cannot run the blast solver. */
+const NO_BLAST_SOLVER_TITLE = "This browser can't run the gas simulation, so the blast is drawn instead.";
+
+/** What the Display menu's first choice (the plume, or a plate engine's blast) shows. */
+export interface PlumeMenu {
+  label: string;
+  disabled: boolean;
+  /** The menu's own title: why it cannot be used, or nothing */
+  title: string;
+  /** The tooltip of the field round it */
+  tip: string;
+}
+
+/**
+ * The Display menu's first choice for `cfg`. `hasBlast` builds the blast solver the first time it
+ * is asked, so it is only asked for an engine that has a blast. `plumeTip` and `noSimTitle` are
+ * the page's own words for an ordinary engine's plume, and for a browser that cannot simulate one.
+ */
+export function plumeMenu(
+  cfg: EngineConfig,
+  o: { hasSim: boolean; hasBlast: () => boolean; blastFallback: boolean; calm: boolean; plumeTip: string; noSimTitle: string },
+): PlumeMenu {
+  const offered = simulationOffered(cfg);
+  const blast = blastOffered(cfg);
+  const able = blast ? o.hasBlast() : offered && o.hasSim;
+  const title = able ? '' : blast ? NO_BLAST_SOLVER_TITLE : offered ? o.noSimTitle : noSimulationNote(cfg.energy);
+  // Why a blast that could be simulated is drawn: reduced motion while it is asked for, else the cost.
+  const why = !able ? '' : o.calm ? ` ${BLAST_CALM_NOTE}` : o.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '';
+  return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? BLAST_MENU_TIP + why : o.plumeTip };
+}
 
 /**
  * True when picking a thruster has just taken the altitude up to a vacuum: a beam thruster is on

@@ -5,7 +5,7 @@ import { altitudeRange, rangesFor, sanitize, simulate } from '../physics/engine'
 import { getPreset } from '../physics/presets';
 import { CONE_HALF, KT_J, SIGMA } from '../physics/pulse';
 import type { WorldId } from '../physics/types';
-import { blastCells, blastGrid, blastUnits, platePush, slugReach, type BlastCells, type BlastGrid } from './blastInputs';
+import { MIN_PLATE_CELLS, blastCells, blastGrid, blastUnits, platePush, slugReach, type BlastCells, type BlastGrid } from './blastInputs';
 import { SIM_NX, SIM_NY } from './fluidSim';
 
 const ten = getPreset('orion-10m')!.config;
@@ -37,6 +37,15 @@ function volumeOf(grid: BlastGrid): number {
 }
 const gridVolume = volumeOf(g);
 
+/** Sum and sum of squares of the state, then of the scalar, then the top speed, of the stock engines' starting cells. */
+const STOCK_CHECKSUMS: Record<string, number[]> = {
+  'orion-10m 0 km': [80284.72575018981, 216200.7621010633, 2508.557189464569, 60061.165474357855, 1.2653173067871657],
+  'orion-10m 1000 km': [2338.6622162831777, 112945.85346920368, 2508.557189464569, 60061.165474357855, 1.329658359408045],
+  'orion-20m 0 km': [197598.29328373747, 739899.755244235, 2508.557189464569, 60061.165474357855, 1.220801923421024],
+  // The same cells as the 10 m engine's in space: in its own units, the 20 m engine is the 10 m one scaled up.
+  'orion-20m 1000 km': [2338.6622162831777, 112945.85346920368, 2508.557189464569, 60061.165474357855, 1.329658359408045],
+};
+
 describe('a blast on the grid', () => {
   it('measures in plate radii, debris speeds and charge masses', () => {
     expect(u.lengthM).toBe(5); expect(u.speed).toBeCloseTo(2e5, 6); expect(u.impulseNs).toBeCloseTo(141 * 2e5, 3);
@@ -50,6 +59,23 @@ describe('a blast on the grid', () => {
       expect(g.span - g.upstream).toBeGreaterThanOrEqual(standoff + Math.max(1, 0.25 * standoff));
       expect(SIM_NY * g.cell).toBeGreaterThanOrEqual(1.5);
     }
+  });
+
+  it('counts the cells across the plate the same as ever, on every span a view can ask for', () => {
+    // The count used to be floor(1 / cell), which is right for these spans only because the rounding
+    // happens to fall the right way; it is now worked out from the span with room for rounding.
+    const seen = new Map<number, number>();
+    for (let across = 4; across <= 200; across += 0.05)
+      for (const standoff of [0.5, 2.32, 4.64, 30]) {
+        const grid = blastGrid(across, 0, standoff);
+        seen.set(grid.span, grid.plateCells);
+        expect(grid.plateCells, `span ${grid.span}`).toBe(Math.floor(1 / grid.cell));
+      }
+    expect(seen.size).toBeGreaterThan(30);
+    // The exact spans, a power of two radii, hold whole numbers of cells per radius.
+    expect(blastGrid(7, 0, 2).plateCells).toBe(48);
+    expect(blastGrid(14, 0, 2).plateCells).toBe(24);
+    expect(blastGrid(28, 0, 2).plateCells).toBe(12);
   });
 
   it('regrids in steps, not on every frame of a zoom', () => {
@@ -154,6 +180,83 @@ describe('a blast on the grid', () => {
       }
     }
     expect(inside).toBeGreaterThan(0);
+    // About a second and a half alone, and more under a full parallel run.
+  }, 20_000);
+
+  it("starts the slug with the formula's momentum, none of it faster than the top speed, on every grid and standoff", () => {
+    let capped = 0;
+    for (const id of ['orion-10m', 'orion-20m']) {
+      const stock = getPreset(id)!.config;
+      for (const pulseStandoffM of [5, 10, 11.5, 15, 23.2, 46.4, 80]) {
+        const cfg = sanitize({ ...stock, pulseStandoffM });
+        for (const altitudeKm of [0, 1000]) {
+          const r = simulate(cfg, { altitudeKm, throttle: 1 });
+          const st = blastStart(cfg, r.pulse!, r.pa);
+          const un = blastUnits(st);
+          // Every grid a view can ask for, from the closest to one 60 radii across.
+          const grids = new Map<number, BlastGrid>();
+          for (let across = 0; across <= 60; across += 0.25) {
+            const grid = blastGrid(across, 0, st.standoffM / st.plateRadiusM);
+            grids.set(grid.span, grid);
+          }
+          for (const grid of grids.values()) {
+            const cells = blastCells(st, un, grid);
+            const why = `${id} ${pulseStandoffM} m ${altitudeKm} km, span ${grid.span}: ${grid.plateCells} plate cells`;
+            // The rest starts still, so every cell that moves is the slug's; its own density is what
+            // the charge's material there weighs less the rest's.
+            let rest = Infinity;
+            for (let n = 0; n < SIM_NX * SIM_NY; n++) {
+              if (cells.scalar[n] > 0 && cells.state[n * 4 + 1] === 0 && cells.state[n * 4 + 2] === 0) rest = Math.min(rest, cells.scalar[n]);
+            }
+            let momentum = 0, fastest = 0;
+            for (let j = 0; j < SIM_NY; j++)
+              for (let i = 0; i < SIM_NX; i++) {
+                const n = j * SIM_NX + i;
+                const m = Math.hypot(cells.state[n * 4 + 1], cells.state[n * 4 + 2]);
+                if (m === 0) continue;
+                momentum += m * ring(grid, j);
+                fastest = Math.max(fastest, m / (cells.scalar[n] - rest));
+              }
+            if (momentum === 0) {
+              // With the charge closer to the plate than a cell or two, no cell's centre lies in the
+              // cone between them and the slug has nowhere to start. Only on grids far too coarse to
+              // give a figure, and left as it was: the slug is then missing from the picture.
+              expect(grid.plateCells, why).toBeLessThan(MIN_PLATE_CELLS);
+              continue;
+            }
+            expect(Math.abs(momentum / (st.debrisMomentumNs / un.impulseNs) - 1), why).toBeLessThan(1e-5);
+            expect(fastest, why).toBeLessThanOrEqual(1.5 * (1 + 1e-5));
+            if (fastest > 1.5 * (1 - 1e-5)) capped++;
+          }
+        }
+      }
+    }
+    // Some of these grids put the top speed at its cap, so the sweep tests the flattened speeds.
+    expect(capped).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('starts the stock engines from the very cells their recorded measurements were taken on', () => {
+    // Pinned before the slug's speeds were flattened where the top speed would bite: where it does
+    // not, the starting cells must not move by a bit.
+    const sums = (a: Float32Array) => {
+      let sum = 0, squares = 0;
+      for (let n = 0; n < a.length; n++) {
+        sum += a[n];
+        squares += a[n] * a[n];
+      }
+      return [sum, squares];
+    };
+    const got: Record<string, number[]> = {};
+    for (const id of ['orion-10m', 'orion-20m']) {
+      const cfg = getPreset(id)!.config;
+      for (const altitudeKm of [0, 1000]) {
+        const r = simulate(cfg, { altitudeKm, throttle: 1 });
+        const st = blastStart(cfg, r.pulse!, r.pa);
+        const cells = blastCells(st, blastUnits(st), blastGrid(8, 3, st.standoffM / st.plateRadiusM));
+        got[`${id} ${altitudeKm} km`] = [...sums(cells.state), ...sums(cells.scalar), cells.maxSpeed];
+      }
+    }
+    expect(got).toEqual(STOCK_CHECKSUMS);
   });
 
   it('turns a steady pressure on the face into force times time', () => {

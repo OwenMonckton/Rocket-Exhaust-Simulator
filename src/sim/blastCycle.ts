@@ -1,7 +1,7 @@
 // What the frame loop decides about one nuclear pulse charge's simulated blast: when it starts,
 // how far its gas should have got, when its push is read and what that says. Plain arithmetic,
 // kept apart from the frame loop so it can be tested without a canvas or a GPU.
-import { MIN_PLATE_CELLS, type BlastUnits } from '../render/blastInputs';
+import { MIN_PLATE_CELLS, blastGrid, type BlastUnits } from '../render/blastInputs';
 import { slowdownCaption } from '../render/pulseView';
 import type { SimulatedFigures } from '../render/simFigures';
 import type { EngineConfig, FlightState } from '../physics/types';
@@ -19,6 +19,8 @@ export const FIRST_BLAST_NOTE = 'first blast running';
 export const NOTE_VIEW_CHANGED = 'view changed';
 export const NOTE_PLATE_TOO_SMALL = 'zoom in on the plate to measure';
 export const NOTE_CUT_SHORT = 'blast cut short';
+/** Where even the closest view cannot give the plate enough cells: the grid has to hold the charge too. */
+export const NOTE_TOO_FAR = 'charge too far from the plate to measure';
 
 const G0 = 9.80665;
 /** The share of the run at which the early reading of the push is taken. */
@@ -39,6 +41,8 @@ export interface BlastRun {
   /** The view changed while it ran */
   regridded: boolean;
   plateCells: number;
+  /** How far the charge went off from the plate, in plate radii (the grid's `standoff`) */
+  standoff: number;
   /** Clock time the solver's clock passed the formula's arrival */
   arrivedAtS: number | null;
   /** The push at the first reading, N s */
@@ -86,7 +90,11 @@ export function readingDue(nowS: number, run: BlastRun): 'early' | 'late' | null
 /** The figures from a finished blast, or the note that says why there are none. */
 export function blastOutcome(run: BlastRun, late: number | null): { figures: SimulatedFigures | null; note: string } {
   if (run.regridded) return { figures: null, note: NOTE_VIEW_CHANGED };
-  if (run.plateCells < MIN_PLATE_CELLS) return { figures: null, note: NOTE_PLATE_TOO_SMALL };
+  if (run.plateCells < MIN_PLATE_CELLS) {
+    // The closest view the grid allows: zooming in only helps if that gives the plate enough cells.
+    const closest = blastGrid(0, 0, run.standoff).plateCells;
+    return { figures: null, note: closest < MIN_PLATE_CELLS ? NOTE_TOO_FAR : NOTE_PLATE_TOO_SMALL };
+  }
   // With no early reading there is nothing to judge the late one by, so that is cut short too.
   // One-sided on purpose: in thick air the blast wraps round the plate and the late push can fall below the early one.
   if (late === null || run.early === null || !positive(late) || !Number.isFinite(run.early) || late - run.early > STILL_RISING * late) {
@@ -122,7 +130,11 @@ export function cannotAfford(lateArrivals: number): boolean {
   return lateArrivals >= 2;
 }
 
-/** What makes a blast's settings different enough to try simulating again after falling back. */
-export function affordKey(cfg: EngineConfig, flight: FlightState): string {
-  return [cfg.pulseYieldKt, cfg.pulseMassKg, cfg.pulseStandoffM, cfg.exitDia, flight.world ?? 'earth', Math.round(flight.altitudeKm / 5) * 5].join('|');
+/**
+ * What makes a blast's settings different enough to try simulating again after falling back. The
+ * cost of a blast goes with how fine its grid is, so `span`, the grid's length in plate radii for
+ * the view now (it moves in steps), is part of it: zooming in or out tries again.
+ */
+export function affordKey(cfg: EngineConfig, flight: FlightState, span: number): string {
+  return [cfg.pulseYieldKt, cfg.pulseMassKg, cfg.pulseStandoffM, cfg.exitDia, flight.world ?? 'earth', Math.round(flight.altitudeKm / 5) * 5, span].join('|');
 }
