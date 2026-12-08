@@ -3738,3 +3738,231 @@ reads underneath "The plate is on its way back out when each blast turns it roun
 and the Absorber travel gauge's tip say the plate never comes to rest between blasts. Not done:
 a line on the picture itself, where the motion is seen; the row is only on show with Engineer's
 numbers open. This was on a machine whose solver kept up, not on Owen's.
+
+## Simulating the magnetic pulse engines: the proving step (8 December 2026)
+
+The six magnetic pulse engines are still drawn from formulas. This step built a solver that
+follows the plasma and the magnetic field together, with nothing in the app using it yet, and
+measured it against things with known answers before any picture is built on it. The design is
+in `docs/superpowers/specs/2026-12-08-magpulse-plasma-field-simulation-design.md`.
+
+**The short of it: the solver runs and does not blow up, and it passes the one check that has
+a textbook answer, but it does not pass the gate.** It costs too much on the machine it was
+measured on, and the push it gives a stock engine is about nothing, where the formula says
+1,100 kN s for Mini-Mag Orion. That figure is the solver's error and not a finding about the
+engines: most of the field's push is being taken up by the edges of the grid, which should
+take none. Nothing was tuned to make it look better.
+
+**What was built** (branch `magpulse-plasma-sim`, not merged):
+
+- `src/physics/loopField.ts`: the exact field of a circular current loop.
+- `src/physics/pulsePlasma.ts`: what a pulse starts with: mass, energy, the hoops' currents.
+- `src/render/plasmaInputs.ts`: the starting cells, and the rule empty space settles to.
+- `src/render/plasmaSim.ts`: the solver, on the graphics card.
+- `src/render/plasmaEdges.ts`: what the field does at the edges of the grid.
+- Measuring tools in `src/dev/accuracy.ts`, all named `plasma...`.
+
+**How it works, and what each choice assumes:**
+
+- The engine is taken as round about its axis. The plasma is one gas that carries the field
+  with it perfectly (no resistance). Empty space carries no current.
+- A cell counts as plasma from 2% of the densest cell's share of pellet up to 20%, and as empty
+  space below (`PLASMA_FROM`, `PLASMA_FULL`). Assumed, not from a source.
+- In very thin plasma the field's waves would run many times faster than the plasma and force
+  tiny steps. Their speed is capped at 4 times the pulse's own speed (`ALFVEN_CAP`), a standard
+  trick (Boris's). With the first value tried the solver blew up within 8 steps.
+- Empty space is settled 8 sweeps a step (`PLASMA_FIELD_SOLVE`), chosen by measurement below.
+- The hoops hold the flux through them, as superconducting hoops would, so their currents rise
+  when the plasma squeezes the field. Assumed for all six engines.
+- The grid's edges follow the hoops' currents, by the loop formula. Edges held still, half a
+  nozzle radius from the hoops, acted as walls and turned the push on the hoops backwards
+  (-244 kN s on Mini-Mag Orion). The plasma's own currents do not move the edges: counting them
+  was tried and ran away late in the pulse. So the edges are a little wrong for the plasma's
+  part of the field.
+- Before a pulse the field is settled on the grid and then scaled so the hoops carry the
+  slider's current. Unscaled they carried 93.8% of it.
+
+**Machine.** Every figure here is from the app's own browser pane, which runs on Intel UHD
+Graphics 730 (integrated graphics, through Direct3D), not the RTX 3060 earlier records name.
+Each tool was run twice and the two runs agreed to every digit shown.
+
+**Check 1, the field with no plasma** (`plasmaField`, edges held, 2,000 sweeps):
+
+| Measure | Result |
+|---|---|
+| Loop formula's field, relaxed: furthest any cell moved | 7.76% of the largest flux |
+| A rough field, relaxed as long: furthest from the loop formula | 7.76% |
+| The field a pulse starts from: furthest from the loop formula | 6.21% |
+| Share of the slider's current the hoops carried before scaling | 93.79% |
+
+The worst cells are the ones beside the wires, where a wire a few cells across cannot match a
+thin loop.
+
+**Check 2, flux is kept** (`plasmaFlux`, stock Mini-Mag Orion): the hoops' flux did not move
+at all, the plasma's moved 1.45% of the largest held, no bad cells.
+
+**Check 3, a hot ball in an even field** (`plasmaBall`). The textbook says it stops at 0.6 in
+the solver's units and bounces.
+
+| Sweeps a step | Stopped at | Against textbook | Bounced | Field lags by | Steps |
+|---|---|---|---|---|---|
+| 8 | 0.5417 | -9.72% | yes | 30 steps | 5,296 |
+| 16 | 0.5417 | -9.72% | yes | 9 steps | 5,240 |
+| 32 | 0.5417 | -9.72% | yes | 1 step | 5,200 |
+| 64 | 0.5417 | -9.72% | yes | -3 steps | 5,184 |
+
+No bad cells. The stopping place does not move with the sweeps, so 8 was chosen. This is the
+check the solver passes.
+
+**Check 4, energy** (`plasmaEnergy`, stock Mini-Mag Orion). The gas's and the field's energy
+together, against what the solver started with, up to the moment 1% of the pellet had left the
+grid:
+
+| Edges | Fell by | Off the grid at the end of the pulse |
+|---|---|---|
+| Open, as a pulse runs | 15.1% | 16.29% |
+| Held, which lets no field energy across | 9.45% | 5.68% |
+
+The field is 12% of the starting total. With held edges nothing can leave while the pellet is
+on the grid, so the 9.45% is the solver's own loss. Its sources, from reading the code and not
+measured apart: the capped force in thin plasma does less work on the gas than the field
+gives up; settling cells that are part plasma takes energy out of the field; and so does the
+limiter that carries the field with the plasma. None of them heats the gas, as it would in
+life.
+
+**Check 5, the push of one stock pulse** (`plasmaPush`, 5 pulse-times long), N s:
+
+| Engine | On the hoops | On the ship's face | Field on plasma, as applied | Field on everything but the hoops | Formula | Hoops + ship, of formula | Hoops' peak current / slider |
+|---|---|---|---|---|---|---|---|
+| Mini-Mag Orion | -97,900 | 90,230 | 128,100 | 149,900 | 1,100,000 | -0.7% | 125.8 / 50 MA |
+| Daedalus stage 1 | -2,179 | 2,481 | 3,702 | 4,375 | 30,130 | 1.0% | 68.19 / 27 MA |
+| Daedalus stage 2 | -239.2 | 214.7 | 301.4 | 349.5 | 2,664 | -0.92% | 30.1 / 12 MA |
+| Fusion Driven Rocket | -842.1 | 700 | 905.2 | 996.5 | 8,685 | -1.64% | 12.42 / 5 MA |
+| Z-pinch | -709.5 | 300.3 | 407.6 | 42.98 | 3,812 | -10.73% | 10.21 / 4 MA |
+| VISTA | -16,510 | 3,763 | -623.9 | -19,480 | 7,703 | -165.51% | 23.85 / 16.8 MA |
+
+The push on the hoops is shown as thrust, so a negative figure means the field pushed the hoops
+aft. Whatever the field pushes on, the hoops should get the equal and opposite push. They do
+not. On Mini-Mag Orion the field pushed everything that is not a hoop aft by 149,900 N s and
+pushed the hoops aft as well, by 97,900. The solver's sums are exact on this point (the
+reviewer checked the arithmetic), so the 247,800 N s between them went through the edges of the
+grid. The edges are behaving as something solid that the field leans on. They follow the
+hoops' currents but know nothing of the plasma's, and they sit half a nozzle radius from the
+hoops.
+
+The speed cap is a smaller part: the plasma was given 128,100 of the 149,900 the field put on
+it, so 21,800 N s was dropped there.
+
+Early in the pulse the two nearly agree: a tenth of the way through, the hoops had 25 kN s of
+thrust and the plasma 22. They part as the plasma swells toward the edges. With the edges held
+and the grid 5, 6 and 12 nozzle radii long the parting came later but still came. So the push
+cannot be believed until the edges are right, which means either a much longer and taller grid
+for the field, or edges that answer to the plasma's currents without running away. Neither
+was done.
+
+Even the field's whole push on the plasma, 150 kN s, is 14% of the formula's. About half the
+pellet had passed the last hoop by the end and almost none had left any other way, but the
+plasma swells past the hoops, bulges between the first two, and reaches forward past the ship;
+it is not turned into a tidy jet. How much of that is the edges' doing is not known. For four
+of the five pellets the starting energy is itself an assumption, so the formula's figure is no
+firmer than that.
+
+The hoops' peak current is read a few times a second, not every step, so it moved in the
+last figure between runs (125.8 and 125.6 MA); every other figure repeated exactly.
+
+**Sliders at their ends** (`plasmaEnds`, Mini-Mag Orion: pulse energy, pellet mass, nozzle and
+coil current each at both ends, 16 pulses and the stock one; run twice, the same both times):
+
+| Energy, nozzle, current | Steps for the pulse | Bad cells | Left other than through the last hoop | Through the last hoop |
+|---|---|---|---|---|
+| Stock | 6,618 | 0 | 0% | 50.06% |
+| 0.042 GJ, 2 m, 1 MA | 8,098 | 0 | 0% | 42.19% |
+| 0.042 GJ, 2 m, 500 MA | over 40,000, stopped | 0 | 3.19% | 48.79% |
+| 0.042 GJ, 200 m, 1 MA | over 40,000, stopped | 0 | 0.01% | 47.16% |
+| 0.042 GJ, 200 m, 500 MA | over 40,000, stopped | 0 | 2.16% | 23.28% |
+| 4,184 GJ, 2 m, 1 MA | 2,465 | 0 | 65.35% | 22.83% |
+| 4,184 GJ, 2 m, 500 MA | 6,727 | 0 | 0% | 51.47% |
+| 4,184 GJ, 200 m, 1 MA | 4,384 | 0 | 6.99% | 31.57% |
+| 4,184 GJ, 200 m, 500 MA | over 40,000, stopped | 0 | 0% | 22.22% |
+
+The pellet's mass changes nothing here (0.0001 kg and 50 kg gave the same rows), because the
+solver works in units of the pulse's own mass and speed. No cell went bad anywhere. Where the
+field is strong for the pulse's energy the steps get very short and the pulse was stopped
+unfinished at 40,000 steps: that is over a minute of this machine's time for one pulse. A weak
+field round a big pulse (4,184 GJ, 1 MA) lets two thirds of the pellet out past the hoops,
+which is the right way for it to go. The same sweep on the Fusion Driven Rocket and VISTA was
+not finished: it would have taken most of an hour more and the gate had already failed.
+
+**Check 6, VISTA against its paper** (`plasmaVista`): no usable answer. The push came out
+backwards (-12,750 N s against the formula's 7,703), so the share of energy turned into the jet
+(88% by the sum, against the paper's 32%) means nothing. A VISTA pulse also took 33,580 steps.
+
+**Check 7, cost** (`plasmaCost`, 16 steps a frame, each frame ended by reading a cell back):
+
+| Field solve | A frame of 16 steps |
+|---|---|
+| 8 sweeps | 30.2 ms |
+| 16 sweeps | 37.3 ms |
+| 32 sweeps | 52.4 ms |
+| 64 sweeps | 81 ms |
+| The Orion blast's solver, timed the same way | 16 ms |
+
+That is about 1.4 ms for the gas's part of a step and 0.07 ms a sweep. A stock pulse takes
+6,500 to 8,500 steps (VISTA's 33,600), so at 6 ms a frame the gas's part alone would allow four
+steps a frame and a pulse would take about half a minute to play. No field solve fits. More
+sweeps or a cleverer field solve would not help: the gas's part is already over.
+
+Found on the way: `gl.finish()`, which `blastCost` waits on, returns before the card has done
+the work on this machine, so it reads about eight times too low here. The Orion blast's cost
+figures in this file were taken on an RTX 3060 and were not re-taken; on this machine the
+blast's solver really costs about 1 ms a step. `blastCost` was left as it is.
+
+**The old engines.** Nothing they use was changed: against `main` the branch only adds files,
+and adds to `src/dev/accuracy.ts` (2,800 lines in, none out). Their fingerprints on this
+machine are not the recorded ones, which were taken on the RTX 3060; they agree to four or
+five figures, which is what a different graphics card gives:
+
+```
+bell             1331615.2336383837 14719143.300430520 bad=0
+aerospike        913172.13179015939 7488637.5402121069 bad=0
+extensionSeated  227148.29683684430 1114933.1577383839 bad=0
+extensionHalf    213964.51868783979 987623.04732703161 bad=0
+engineFingerprint('f-1')  30859.780180882641 84204.141750134848 bad=0
+```
+
+Each repeated itself exactly. They were not compared on the RTX 3060.
+
+**The gate.**
+
+| Test | Result |
+|---|---|
+| No cell goes bad at a stock setting | Passed |
+| The ball stops within a factor of two of the textbook | Passed, 9.7% short |
+| A field solve fits the cost | Failed on this machine |
+
+And beyond the gate's own tests, the push is not believable yet, because of the edges. So the
+work stops here, with nothing merged, for Owen to choose what comes next. The design's fallback is to keep the gas
+solver the Orion blast uses and apply the field's push to it from the loop formula, without
+following the field as it is squeezed.
+
+**The review.** One fresh reviewer read the whole branch. It found the signs, the factors of
+the radius, the centreline and the units right, and four faults in the measuring, all fixed
+and the figures above taken again afterwards:
+
+- The count of bad cells could never be anything but nought, because the solver quietly puts a
+  bad cell back to still gas. The solver now counts each cell it puts back and the tools count
+  those. Still none at stock settings.
+- The energy check started from the loop formula's field, not the settled and scaled field the
+  pulse starts from.
+- The flux check counted the scaling at the start as the hoops' flux moving (it read 6.62%).
+- The cross-check on the push compared the hoops' whole push with only the part the plasma was
+  given. The whole is now added up too, which is how the edges were found out.
+
+Left as they are, for the next step to settle: the edges are moved and the time step chosen
+once a frame, not once a step, so a slower machine gets slightly different answers; the
+reading of the plasma's currents that the edges no longer use is still taken; a few comments
+are out of date.
+
+**Not checked:** the sliders' ends on the Fusion Driven Rocket and VISTA; a second pulse into what the first left; whether 5 pulse-times is long enough
+(the push was still changing in the last fifth); any machine but this one; anything by eye
+beyond a debug picture of the stock Mini-Mag Orion pulse.
