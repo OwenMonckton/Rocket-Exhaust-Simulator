@@ -4046,3 +4046,74 @@ field stops holding it. So the 65% comes from the early, dense part of the pulse
 much the late part would add or take away is not known.
 
 **Not done:** the other five engines, the sliders' ends, the cost a frame, anything in the app.
+
+**The rest measured, at Owen's word** (same rule, speed cap on, each stock pulse run twice):
+
+| Engine | Field's push | Gas on the ship's face | Formula | Together, of formula | Out through the last hoop | Out any other way | Steps |
+|---|---|---|---|---|---|---|---|
+| Mini-Mag Orion | 610,000 | 105,400 | 1,100,000 | 65.02% | 47.63% | 53.09% | 10,258 |
+| Daedalus stage 1 | 16,440 | 2,840 | 30,130 | 64.01% | 46.92% | 53.56% | 10,438 |
+| Daedalus stage 2 | 1,507 | 236.7 | 2,664 | 65.43% | 46.99% | 52.86% | 10,299 |
+| Fusion Driven Rocket | 5,095 | 765.2 | 8,685 | 67.48% | 48.28% | 52.31% | 10,305 |
+| Z-pinch | 2,032 | 371.1 | 3,812 | 63.03% | 46.45% | 53.9% | 10,400 |
+| VISTA | 12,160 | 1,544 | 7,703 | 177.85% | 56.88% | 46.5% | 10,148 |
+
+Pushes in N s. No bad cells; every pulse finished; the squeeze reached its cap (12.76) on all
+six.
+
+- **Five engines come out alike,** 63% to 67% of the formula's push with about half the pellet
+  leaking. They are nearly the same pulse in the solver's own units, so this is one result
+  seen five times, not five confirmations.
+- **VISTA fails its paper.** Its ball starts with all 1,840 MJ of the charged debris, of which
+  the paper says the magnet turns 32% into the jet. The simulated push works out at 101% of
+  that energy turned, which is more than all of it. So on VISTA the model is plainly wrong, by
+  a factor of three in energy, and slightly makes energy. Not run down.
+- **One pulse did not repeat.** Daedalus stage 1 gave 64.01% and then 64.52% (10,438 and
+  10,517 steps). The other five repeated exactly. The time step is chosen once a frame from a
+  reading that comes back when the card is ready, so timing can change the answer a little;
+  the review of the first solver had flagged this.
+- **Cost:** 21.4 ms for a frame of 16 steps, twice (21.387, 21.527), against 30.2 ms for the
+  full solver and a budget of 6 ms. A pulse of about 10,300 steps took 14 seconds.
+
+**Sliders at their ends** (`plasmaEnds(preset, true)`: Mini-Mag Orion, the Fusion Driven Rocket
+and VISTA; pulse energy, pellet mass, nozzle and coil current each at both ends; run once). 47
+pulses ran; four of the Fusion Driven Rocket's have no jet to simulate (its heaviest pellet at
+its lowest energy). No bad cells in any. Every pulse finished, the longest in 10,433 steps.
+Mini-Mag Orion's rows (the pellet's mass changes nothing, as before):
+
+| Energy, nozzle, current | Steps | Out through the last hoop | Out any other way |
+|---|---|---|---|
+| Stock | 10,258 | 47.63% | 53.09% |
+| 0.042 GJ, 2 m, 1 MA | 10,217 | 45.3% | 56.26% |
+| 0.042 GJ, 2 m, 500 MA | 8,185 | 34.09% | 65.49% |
+| 0.042 GJ, 200 m, 1 MA | 10,235 | 29.44% | 69.95% |
+| 0.042 GJ, 200 m, 500 MA | 7,573 | 23.39% | 73.12% |
+| 4,184 GJ, 2 m, 1 MA | 2,336 | 22.79% | 72.34% |
+| 4,184 GJ, 2 m, 500 MA | 10,214 | 53.51% | 47.25% |
+| 4,184 GJ, 200 m, 1 MA | 5,088 | 22.82% | 73.27% |
+| 4,184 GJ, 200 m, 500 MA | 9,782 | 34.99% | 64.16% |
+
+The other two engines' rows follow the same pattern.
+
+**The sliders answer the wrong way at one end.** A huge pulse in a weak field (4,184 GJ, 1 MA)
+gives exactly the plain gas's figures (72.34% and 22.79%, 2,336 steps): the field does nothing,
+which is right. But the smallest pulse in the strongest field (0.042 GJ, 500 MA) leaks 65% to
+73%, nearly as much as with no field at all, where it ought to be held hardest. That is the
+rule's flaw again: the stronger the field, the denser the plasma must be before it counts as
+plasma, so a strong field round a small pulse lets it straight through. Turning the coil
+current up would be seen to hold the plasma less.
+
+**Where this leaves the fallback.** It is steady (no bad cell in 60-odd pulses), every pulse
+finishes in about 10,000 steps, and on five stock engines it gives a push of about 65% of the
+formula's with half the plasma leaking, which looks sensible. Against that:
+
+- the hot ball check fails (the ball does not stop);
+- VISTA comes out at 101% of its energy turned, against its paper's 32%;
+- the coil current slider answers the wrong way for a small pulse in a strong field;
+- a pulse takes 14 seconds on integrated graphics, and 21 ms for a frame of 16 steps against
+  a budget of 6;
+- one stock pulse did not repeat to the last figure.
+
+All but the cost come from the speed cap, the same thing that sank the full solver: with it,
+thin plasma is not held; without it, a pulse cannot be played. The picture and the app were not
+started.
