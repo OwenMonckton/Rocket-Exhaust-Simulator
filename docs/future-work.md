@@ -3256,7 +3256,9 @@ simulated push will sit beside them. Design: `docs/superpowers/specs/2026-12-07-
 
 Measured 7 December 2026 with the tools in `src/dev/accuracy.ts` (`blastSedov`, `blastVacuum`,
 `blastBudget`, `blastPushCurve`, `blastEnds`, `blastCost`), on an NVIDIA GeForce RTX 3060 (ANGLE,
-Direct3D 11). The tools run the solver as the app will: 64 steps a frame, a pause between frames.
+Direct3D 11). The tools run the solver a frame at a time with a pause between frames, 64 steps a frame. The
+app, as later built, takes up to 128 a frame with the time step held for the whole frame; the
+largest step against the gas was not measured again at 128.
 Nothing was tuned afterwards; the misses below stand.
 
 **Words used below.** "Arrival" is the formula's: standoff over debris speed in a vacuum, longer
@@ -3286,7 +3288,7 @@ once scaled: the 20 m is the 10 m's blast at twice the size.
 | Watched until | 92.9 µs | 128 µs | |
 | Push at three arrivals | 2.737 MN s against 3.010 (-9.1%) | 12.66 MN s against 13.92 (-9.1%) | no aim |
 | Cells not a number | 0 | 0 | |
-| Largest step against the gas (1 is the limit) | 0.618 | 0.618 | |
+| Largest step against the gas (the solver aims for 0.45; 1 is the limit for flow in one direction) | 0.618 | 0.618 | |
 
 The early arrival most likely comes from how a blast is started, not from the solver; no tool
 separates the two. The slug begins as a ball 0.08 of the standoff across whose front edge moves
@@ -3344,7 +3346,8 @@ because the page was in a hidden pane): 16 steps 0.6; 32 steps 0.04 to 1.9; 64 s
 but the choice below does not lean on that: even 256 steps came in under 12 ms.
 
 **Every pulse slider at both ends, on every world, at the surface and at the top of the air**
-(`blastEnds`, 128 cases, 146 s): no cell that is not a number anywhere. All 64 cases at the top
+(`blastEnds`, 128 cases, 146 s): no cell that is not a number anywhere (the check cannot see a
+cell the solver's own guard had already reset to still gas). All 64 cases at the top
 of the air arrive in 64 to 1,088 steps. 15 cases never arrive within 30,000 steps, all with the
 150 m standoff at a surface: Earth at 0.01 kt (4), Titan at 0.01 kt (4), and Venus (7 of its 8;
 the one that arrives is 20 kt, 2,000 kg, 40 m plate, in 4,480 steps). "Never arrives" means
@@ -3356,7 +3359,8 @@ with a 20 kg charge (4,096 to 4,608), Titan at 20 kt and 150 m (5,120 to 20,096)
 cases that fall back to the drawn picture.
 
 **The old gas, again**: `fingerprints()` and `engineFingerprint('f-1')` give the same strings
-as `docs/superpowers/plans/orion-blast-baseline.txt`, character for character, after the blast
+as were taken before the work began (they are under "The old engines, at the end" below; the
+file that held them has been removed), character for character, after the blast
 program and its tools went in.
 
 ### Three numbers set from the measurements
@@ -3396,10 +3400,16 @@ Measured by hand, Orion 10 m, push at three arrivals as a share of the formula's
 | 32 | 10 | 0.74 | 0.355 |
 | 48 | 6 | 0.93 | 0.351 |
 
-The plate sat on the same columns in every case and the gas started with the same momentum, so
-this is the solver's own scatter with the grid, not a mistake in the set-up. In a vacuum it is
-about ±4% at 24 plate cells or more and much worse below, and it does not shrink steadily as the
-grid gets finer.
+The plate sat on the same columns in every case. Why the push moves is not known. It does not
+shrink steadily as the grid gets finer, so it is not simply the solver's error falling with cell
+size. A candidate, found in review and not tested: the thrown debris starts as only a handful of
+cells (8 cells in two rows at 24 plate cells, 3 or 4 at short standoffs), and how its momentum is
+shared between those rows jumps from one grid to the next, roughly in step with the push among
+the finer grids. Two rows of the table (18 and 10 plate cells) also started 3.6 to 3.9% short of
+the formula's momentum, through a cap on the debris's fastest speed that has since been made to
+keep the momentum exact (see the review, below). In a vacuum the scatter is about ±4% at 24
+plate cells or more and much worse below. The 24-cell row is itself the highest of the four that
+give that figure.
 
 What follows from it:
 
@@ -3474,7 +3484,9 @@ does to the gap between the simulated push and the formula's.
 | `FIREBALL_HEAT_J_KG` | 1e9 J/kg | `src/physics/blast.ts` | Heat that brings air to about 300,000 K. An order of magnitude; no table was read. Zel'dovich and Raizer, or Glasstone and Dolan, would settle it. |
 | Ratio of specific heats | 5/3 to 1.4 | `src/physics/blast.ts` | One value for all the gas in a blast: 5/3 (a plasma) in a vacuum, moving toward 1.4 (air) as the air in a ball of the standoff's radius outweighs the charge. The real gas is neither. |
 | `SLUG_TOP_SPEED` | 1.5 | `src/render/blastInputs.ts` | The fastest any part of the thrown debris starts, in debris speeds. |
-| `SLUG_MIN_CELLS`, `SLUG_STANDOFF_SHARE` | 6, 0.08 | same | The size of the ball the charge starts as. |
+| `SLUG_MIN_CELLS`, `SLUG_STANDOFF_SHARE` | 6, 0.08 | same | The size of the ball the charge starts as. The cone of debris inside it is only a cell or two wide on most grids. |
+| The rest of the charge | | same | What is not thrown at the plate starts still and hot in the same ball, carrying the rest of the charge's energy of motion as heat, and flies apart from there. The design left the shape to the builder. |
+| X-rays the plate shadows | | same | In air, the X-rays' heat goes into the air the charge can see. The air in the plate's shadow gets none, and that heat is not handed to other air to make up for it, so the air's energy is a little under the formula's share. |
 | `VACUUM_SOUND`, `VACUUM_SHARE`, `VACUUM_FLOOR` | 0.03, 0.01, 1e-5 | same | The solver cannot hold an empty cell, so a vacuum is a still, cold, very thin gas: under a hundredth of the debris's mass in the cone from the charge to the plate. It is never drawn. |
 | `MIN_PLATE_CELLS` | 24 | same | Fewest cells across the plate's radius for a figure to be shown (see the grid table above). |
 | `EARLY_AT`, `STILL_RISING` | 0.8, 0.02 | `src/sim/blastCycle.ts` | A figure is shown only if the push at the end of the run is no more than 2% above the push at 0.8 of it. |
@@ -3555,6 +3567,42 @@ engineFingerprint('f-1')  30858.662506896679 84203.274433448983 bad=0
 `npx vitest run` (76 files, 1,213 tests), `npx tsc --noEmit -p .` and `npm run build` pass. The
 build warns that a chunk is over 500 kB; whether it did before this work was not checked.
 
+### The review at the end, and what it changed (8 December 2026)
+
+An independent review of the whole branch found no fault that touched an existing engine, and
+these, which were fixed with a test each:
+
+- **Dragging the pulse rate or the throttle could switch the blast to Drawn, and it stayed
+  there.** Charges fall on multiples of the period, so moving the rate could set one off moments
+  after the last; the run it cut off was counted as too slow, and two in a row brought the
+  fallback. A run cut off by a charge that came sooner than its own period is no longer counted.
+  Nor is anything counted while the engine is not firing.
+- **The fallback outlived the things a user would try.** It now lifts when the view's grid
+  changes size (a zoom) or when Simulated is chosen again.
+- **The debris did not always start with the formula's momentum.** The cap on its fastest speed
+  was being compared with a speed no cell reaches, and cut the start short by 0.6 to 2.8% at
+  some standoffs other than the stock ones. The momentum is now exact wherever the debris has
+  any cells, and nothing starts faster than 1.5 debris speeds. The stock engines' starting cells
+  are unchanged to the last bit (pinned by a test), so every table above stands.
+- **"Zoom in on the plate to measure" was shown where no zoom could help.** The grid must hold
+  both the charge and the plate, so beyond a standoff of about 11 plate radii (56 m behind a
+  10 m plate) the plate never has 24 cells. The row now says "charge too far from the plate to
+  measure".
+- **Reduced motion drew the blast without saying so.** The menu's tip now says "Your device asks
+  for reduced motion, so the blast is drawn."
+- The record said the grid scatter was "the solver's own, not a mistake in the set-up". That was
+  not shown, and the passage above now says what is known.
+
+Checked in the app afterwards: the stock figure is as before (-9.5%); four passes of the rate
+slider back and forth mid-firing gave figures or "blast cut short" and no fallback; the 150 m
+standoff gave "charge too far from the plate to measure" and the figures came back with the
+standoff.
+
+Found by the fix and left: with the charge within about 0.85 plate radii of the plate on a very
+coarse grid (3 to 11 plate cells, for example a 40 m plate at 5 m standoff zoomed far out), no
+cell lies inside the debris's cone, and the blast starts with no debris at all. No figure is
+ever shown on such a grid, but the picture there is missing its jet.
+
 ### Not checked, or known to be rough
 
 - Why the simulated push is about a third of the formula's at sea level. The formula's air term
@@ -3566,6 +3614,20 @@ build warns that a chunk is over 500 kB; whether it did before this work was not
   cells.
 - `KINETIC_SHARE` and `FIREBALL_HEAT_J_KG` against a source.
 - A visible browser window at its real frame rate; other graphics cards; a phone.
+- A slow machine. The blast takes up to 128 steps every frame with none of the pacing the plume
+  solver has. It only gives way to the drawn blast when the gas has not reached the plate by
+  the next charge, which at 10 frames a second it still does, and a frame gap over a quarter
+  of a second is taken for a hidden tab and does not count. So on a slow machine or a phone
+  the simulated blast, which is the default, may drag the frame rate until the user picks
+  Drawn. Pacing the steps by the frame's time would fix it; it changes the three measured
+  numbers and was not built or measured.
+- The two readings of the push are taken when the clock says the run is 0.8 and all the way
+  through, not when the solver is. A solver 2 or 3% behind at the 0.8 mark loses that blast's
+  figure, and the row says "blast cut short", which is not quite what happened.
+- A page opened on an Orion link never takes the wider view the plume gets, so a Merlin picked
+  afterwards starts with a narrower simulated view than it used to.
+- At the fastest pulse rate (one every 0.8 s) the 0.75 s run and its read-back race the next
+  charge.
 - One open choice: the figure moves a few percent with zoom and is blank at the default zoom
   until the user zooms in. Measuring always on one fixed grid would stop both, at the cost of
   cutting the picture off about 40 m from a 10 m plate.
