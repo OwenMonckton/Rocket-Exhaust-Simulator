@@ -55,10 +55,23 @@ export function gasIdentity(cfg: EngineConfig): string {
 
 /** Why the gas simulation is not on offer, for the menus that would switch it on. */
 export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simulation can follow.';
-/** The same for a pulse engine. */
-export const NO_PULSE_SIMULATION_NOTE = 'A blast is not a steady flow the simulation can follow.';
+/** The same for a nuclear pulse engine, whose blast has its own choice under Blast. */
+export const NO_PULSE_SIMULATION_NOTE = 'A pulse engine has no inside: its blast is simulated under Blast.';
+/** The same for a magnetic pulse engine. */
+export const NO_MAGPULSE_SIMULATION_NOTE = 'A magnetic nozzle shapes its blast with magnetic forces, which the gas simulation does not have.';
 /** Why an engine built round `energy` is offered no gas simulation. */
-export const noSimulationNote = (energy: EnergyId) => (isPulse(energy) || isMagPulse(energy) ? NO_PULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE);
+export const noSimulationNote = (energy: EnergyId) =>
+  isPulse(energy) ? NO_PULSE_SIMULATION_NOTE : isMagPulse(energy) ? NO_MAGPULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE;
+
+/** The label of the Display menu's first choice: "Blast" for a nuclear pulse engine, "Plume" otherwise. */
+export function plumeMenuLabel(cfg: EngineConfig): string {
+  return blastOffered(cfg) ? 'Blast' : 'Plume';
+}
+/** Tooltip of that choice for a nuclear pulse engine. */
+export const BLAST_MENU_TIP =
+  'Simulated: the gas solver works out each blast, from the charge to the plate and round it. Drawn: the blast is shaped by formulas, which is lighter on your graphics card.';
+/** Added to that tooltip while a blast is drawn because it cannot be afforded. */
+export const BLAST_UNAFFORDABLE_NOTE = 'This blast needs more steps than there is time for between charges, so it is drawn.';
 
 /**
  * True when picking a thruster has just taken the altitude up to a vacuum: a beam thruster is on

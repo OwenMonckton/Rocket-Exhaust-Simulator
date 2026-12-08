@@ -78,7 +78,7 @@ describe("a blast's outcome", () => {
     expect(a.note).toBe('view changed');
     const b = blastOutcome(make({ plateCells: 23, early: 4e6 }), 4e6);
     expect(b.figures).toBeNull();
-    expect(b.note).toBe('plate too small in this view');
+    expect(b.note).toBe('zoom in on the plate to measure');
     const c = blastOutcome(make({ early: 4e6 }), 4.1e6);
     expect(c.figures).toBeNull();
     expect(c.note).toBe(NOTE_CUT_SHORT);
@@ -87,7 +87,7 @@ describe("a blast's outcome", () => {
     expect(d.figures).toBeNull();
     expect(d.note).toBe(NOTE_CUT_SHORT);
     expect(blastOutcome(make({ early: null }), 4e6).note).toBe(NOTE_CUT_SHORT);
-    expect(NOTE_PLATE_TOO_SMALL).toBe('plate too small in this view');
+    expect(NOTE_PLATE_TOO_SMALL).toBe('zoom in on the plate to measure');
   });
   it('needs 24 cells across the plate, where the push settles to within a few per cent', () => {
     expect(MIN_PLATE_CELLS).toBe(24);

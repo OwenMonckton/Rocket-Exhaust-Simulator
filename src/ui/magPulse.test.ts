@@ -119,6 +119,7 @@ describe('the lines under the parts and in the log', () => {
     expect(skyOnly(mini)).toBe(true);
     expect(simulationOffered(mini)).toBe(false);
     expect(noSimulationNote('magpulse')).toMatch(/blast/);
+    expect(noSimulationNote('magpulse')).toMatch(/magnetic/);
     expect(rumbleShare(mini)).toBe(0);
     expect(vacuumEngineLine({ maxAltitudeKm: 100 })).toBe('Altitude set to 100 km: this engine only runs in a vacuum.');
   });

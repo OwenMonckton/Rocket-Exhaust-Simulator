@@ -7,7 +7,7 @@ import type { SimulatedFigures } from '../render/simFigures';
 import { colourNote } from '../physics/plumeLook';
 import { FROZEN_RUN_LINE, pairLabel } from './runState';
 import { worldOf, type World } from '../physics/worlds';
-import { LIMIT_COPY, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, realFigures, showsFigures } from './copy';
+import { LIMIT_COPY, SIMULATED_BLAST_TIP, SIMULATED_TIP, STATE_COPY, expansionText, exhaustLine, limitCopy, limitNote, realFigures, showsFigures } from './copy';
 
 export interface ReadoutInfo {
   result: SimResult;
@@ -49,8 +49,8 @@ export function gaugesFor(energy: EnergyId): (keyof Limits)[] {
 
 /** The rows of the panel an engine built round `energy` leaves out: a beam thruster has no hot gas, nozzle or sea-level figure. */
 export function rowsHidden(energy: EnergyId): string[] {
-  // A pulse engine has no nozzle or gas either, but it does run in air, after a fashion.
-  if (energy === 'pulse') return ['nozzleRow', 'pressRow', 'simRow'];
+  // A pulse engine has no nozzle or gas either, but it does run in air, after a fashion, and its blast is simulated.
+  if (energy === 'pulse') return ['nozzleRow', 'pressRow'];
   // A magnetic pulse engine, like a beam thruster, does not run in air at all.
   const kind = ENERGY_SOURCES[energy].kind;
   return kind === 'beam' || kind === 'magpulse' ? ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'] : [];
@@ -182,6 +182,16 @@ function fmtPressure(pa: number): string {
   if (bar >= 0.1) return `${bar.toFixed(2)} bar`;
   if (bar >= 0.001) return `${(bar * 1000).toFixed(1)} mbar`;
   return `${(bar * 1000).toFixed(3)} mbar`;
+}
+
+/** The formula's figures a simulated figure's gap is taken against: its own blast's where it carries them, else the reading showing. */
+export function simulatedAgainst(sim: SimulatedFigures, r: Pick<SimResult, 'thrust' | 'isp'>): { thrust: number; isp: number } {
+  return sim.against ?? { thrust: r.thrust, isp: r.isp };
+}
+
+/** False for a pulse engine, whose flow is its charges and is not simulated. */
+export function simulatedFlowShown(energy: EnergyId): boolean {
+  return energy !== 'pulse';
 }
 
 /** A figure from the simulated gas, with how far it is from the formula's. */
@@ -358,6 +368,7 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
   const pulseRow = get('pulseRow');
   const TEMP_TIP = tempRow.title;
   const PULSE_TIP = pulseRow.title;
+  const simRow = get('simRow');
   const hideable = ['ispBothRow', 'nozzleRow', 'pressRow', 'simRow'];
 
   // The figures change many times a second, so a screen reader is not pointed at them. It is
@@ -396,6 +407,8 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     if (pulseRow.title !== pulseTip) pulseRow.title = pulseTip;
     const hidden = rowsHidden(energy);
     for (const name of hideable) get(name).hidden = hidden.includes(name);
+    const simTip = energy === 'pulse' ? SIMULATED_BLAST_TIP : SIMULATED_TIP;
+    if (simRow.title !== simTip) simRow.title = simTip;
     voltsRow.hidden = !beam && !mag;
     if (mag) {
       set('voltsLabel', 'Igniter');
@@ -456,9 +469,10 @@ export function createReadouts(root: HTMLElement): (info: ReadoutInfo) => void {
     set('ispBothSub', stock ? `stock ${fmtSeconds(stock.ispSeaLevel)} / ${fmtSeconds(stock.ispVacuum)}` : '');
     set('flow', fmtFlow(r.massFlow));
     // Each line is the figure from the gas and how far it is from the calculated one.
-    set('thrustSim', sim ? `Thrust ${simulatedLine(fmtThrust(sim.thrust), sim.thrust, r.thrust)}` : `No figures yet: ${simulatedNote || 'nothing to measure'}`);
-    set('ispSim', sim ? `Efficiency ${simulatedLine(fmtSeconds(sim.isp), sim.isp, r.isp)}` : '');
-    set('flowSim', sim ? `Flow ${simulatedLine(fmtFlow(sim.massFlow), sim.massFlow, r.massFlow)}` : '');
+    const against = sim ? simulatedAgainst(sim, r) : null;
+    set('thrustSim', sim && against ? `Thrust ${simulatedLine(fmtThrust(sim.thrust), sim.thrust, against.thrust)}` : `No figures yet: ${simulatedNote || 'nothing to measure'}`);
+    set('ispSim', sim && against ? `Efficiency ${simulatedLine(fmtSeconds(sim.isp), sim.isp, against.isp)}` : '');
+    set('flowSim', sim && simulatedFlowShown(energy) ? `Flow ${simulatedLine(fmtFlow(sim.massFlow), sim.massFlow, r.massFlow)}` : '');
     set('flowSub', stock ? delta(r.massFlow, stock.massFlow) : `chamber at ${(r.pc / 1e5).toFixed(r.pc < 1e6 ? 1 : 0)} bar`);
     set('temp', `${fmtKelvin(r.tc)} / ${(r.exitVelocity / 1000).toFixed(2)} km/s`);
     set('tempSub', `Mach ${r.exitMach.toFixed(1)} at the exit`);

@@ -6,8 +6,9 @@ import { formatRate, formatYield, hiddenFor, plateThicknessText, throttleTip, tu
 import { TIPS, limitCopy } from './copy';
 import { partEffect } from './partEffect';
 import { putBackLine } from './putBack';
-import { gaugesFor, pulseReadout, rowsHidden } from './readouts';
-import { NO_PULSE_SIMULATION_NOTE, NO_SIMULATION_NOTE, noSimulationNote } from '../sim/stageRules';
+import { gaugesFor, pulseReadout, rowsHidden, simulatedAgainst, simulatedFlowShown } from './readouts';
+import { SIMULATED_BLAST_TIP } from './copy';
+import { BLAST_MENU_TIP, NO_PULSE_SIMULATION_NOTE, NO_SIMULATION_NOTE, noSimulationNote, plumeMenuLabel } from '../sim/stageRules';
 
 const ten = getPreset('orion-10m')!.config;
 const space = { altitudeKm: 100, throttle: 1 };
@@ -57,8 +58,8 @@ describe('the readings', () => {
     expect(limitCopy('instability', 'pulse').tip).toMatch(/further apart/);
   });
 
-  it('leaves out the nozzle and the simulated gas, and keeps the surface and vacuum figures', () => {
-    expect(rowsHidden('pulse')).toEqual(['nozzleRow', 'pressRow', 'simRow']);
+  it('leaves out the nozzle, and keeps the surface and vacuum figures and the simulated blast', () => {
+    expect(rowsHidden('pulse')).toEqual(['nozzleRow', 'pressRow']);
   });
 
   it('says what each pulse does, in a vacuum', () => {
@@ -97,5 +98,34 @@ describe('the log and the menus', () => {
   it('says why there is no gas simulation', () => {
     expect(noSimulationNote('pulse')).toBe(NO_PULSE_SIMULATION_NOTE);
     expect(noSimulationNote('ion')).toBe(NO_SIMULATION_NOTE);
+  });
+});
+
+describe('the Blast menu and the simulated row', () => {
+  const mini = getPreset('mini-mag-orion')!.config;
+  it('calls the first Display choice Blast on a plate engine and Plume elsewhere', () => {
+    expect(plumeMenuLabel(ten)).toBe('Blast');
+    expect(plumeMenuLabel(getPreset('merlin-1d')!.config)).toBe('Plume');
+    expect(plumeMenuLabel(mini)).toBe('Plume');
+    expect(BLAST_MENU_TIP).toMatch(/Simulated: the gas solver works out each blast/);
+  });
+  it('no longer says a blast cannot be simulated', () => {
+    expect(NO_PULSE_SIMULATION_NOTE).not.toMatch(/not a steady flow/);
+    expect(NO_PULSE_SIMULATION_NOTE).toBe('A pulse engine has no inside: its blast is simulated under Blast.');
+    expect(noSimulationNote('pulse')).toBe(NO_PULSE_SIMULATION_NOTE);
+    expect(noSimulationNote('magpulse')).toMatch(/magnetic/);
+    expect(noSimulationNote('magpulse')).not.toBe(NO_PULSE_SIMULATION_NOTE);
+  });
+  it('sets a simulated figure against the formula it was measured beside', () => {
+    const sim = { thrust: 4.2e6, isp: 2600, massFlow: 164, against: { thrust: 3.5e6, isp: 2177 } };
+    expect(simulatedAgainst(sim, { thrust: 3.0e6, isp: 1900 })).toEqual({ thrust: 3.5e6, isp: 2177 });
+    expect(simulatedAgainst({ thrust: 1, isp: 1, massFlow: 1 }, { thrust: 3.0e6, isp: 1900 })).toEqual({ thrust: 3.0e6, isp: 1900 });
+  });
+  it('shows no flow line for a pulse engine', () => {
+    expect(simulatedFlowShown('pulse')).toBe(false);
+    expect(simulatedFlowShown('combustion')).toBe(true);
+  });
+  it('words the row for a blast', () => {
+    expect(SIMULATED_BLAST_TIP).toMatch(/zoom in on the plate/);
   });
 });

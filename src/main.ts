@@ -4,7 +4,7 @@ import type { Failure } from './physics/types';
 import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { lightsWithFlash, noSimulationNote, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
+import { BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, blastOffered, lightsWithFlash, noSimulationNote, plumeMenuLabel, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -310,7 +310,8 @@ const applyPlumeMode = (mode: PlumeMode) => {
   plumeMode.value = mode;
   runtime.setPlumeMode(mode);
   // Real shock diamonds sit several nozzle widths apart, so the simulated plume needs a wider view.
-  runtime.setZoom(mode === 'sim' ? 0.5 : 1);
+  // A blast has none, and its figure depends on how closely the plate is seen, so its zoom is left.
+  if (!blastOffered(store.get().config)) runtime.setZoom(mode === 'sim' ? 0.5 : 1);
 };
 if (runtime.hasSim) {
   // The simulated plume is the default wherever the browser can run it.
@@ -338,18 +339,35 @@ engineGas.addEventListener('change', () => runtime.setEngineGas(engineGas.value 
 // while one is on the stand, and say why. They come back as they were with any other engine.
 const overlayMenu = $<HTMLSelectElement>('overlay');
 const gasMenus = [
-  { el: plumeMode, able: runtime.hasSim, title: plumeMode.title },
   { el: engineGas, able: runtime.hasEngineSim, title: engineGas.title },
   { el: overlayMenu, able: true, title: overlayMenu.title },
 ];
+// The first choice is the plume, or on a plate engine the blast, which has its own solver.
+const plumeField = $('plume-field');
+const plumeLabel = $('plume-label');
+const plumeTitle = plumeField.title;
+const plumeNoSim = plumeMode.title;
 const syncGasMenus = () => {
-  const offered = simulationOffered(store.get().config);
+  const cfg = store.get().config;
+  const offered = simulationOffered(cfg);
   for (const m of gasMenus) {
     m.el.disabled = !offered || !m.able;
-    m.el.title = offered ? m.title : noSimulationNote(store.get().config.energy);
+    m.el.title = offered ? m.title : noSimulationNote(cfg.energy);
   }
+  // hasBlast builds the blast solver, so it is only read for an engine that has a blast.
+  const blast = blastOffered(cfg);
+  const plumeAble = blast ? runtime.hasBlast : offered && runtime.hasSim;
+  plumeMode.disabled = !plumeAble;
+  plumeLabel.textContent = plumeMenuLabel(cfg);
+  plumeMode.title = plumeAble ? '' : blast ? "This browser can't run the gas simulation, so the blast is drawn instead." : offered ? plumeNoSim : noSimulationNote(cfg.energy);
+  const tip = blast ? BLAST_MENU_TIP + (runtime.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '') : plumeTitle;
+  if (plumeField.title !== tip) plumeField.title = tip;
 };
 store.subscribe(syncGasMenus);
+// A blast that cannot be afforded is found out while it runs, not when a setting changes.
+setInterval(() => {
+  if (blastOffered(store.get().config)) syncGasMenus();
+}, 500);
 syncGasMenus();
 
 // Arriving on another world ends the test that was running, and the log says where the engine now is.

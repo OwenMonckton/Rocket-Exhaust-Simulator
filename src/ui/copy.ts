@@ -104,6 +104,10 @@ export const COUNT_COPY = {
 export const SIMULATED_TIP =
   'The same figure worked out from the simulated gas, and how far it is from the one above, which comes from a formula. Thrust is measured where the gas leaves the nozzle and propellant flow at the throat. It needs the engine firing with Engine gas set to Simulated, and Plume set to Simulated too while the jet has left the wall, torn off or held at a dual bell\'s kink. There is none for an aerospike, for a nuclear engine whose jet has left the wall, or with a nozzle extension partly seated.';
 
+/** Tooltip for the simulated row on a nuclear pulse engine. */
+export const SIMULATED_BLAST_TIP =
+  "The push the simulated blast gave the plate, as thrust and efficiency, and how far each is from the figure above, which comes from a formula fitted to General Atomic's published thrust. In space the simulated push comes out about a tenth under the formula's, and it moves by a few percent with how closely the view is zoomed, because the grid is finer close in. In thick air it comes out far lower, and why is not yet known. It is measured once a blast, for the settings that blast went off with. There is none with Blast set to Drawn, when the next charge comes before the push is over, when the view changes or the tab is hidden during a blast, or when the plate is too small in the view to measure: zoom in on the plate.";
+
 export const STATE_COPY: Record<ExpansionState, { label: string; text: string }> = {
   ideal: {
     label: 'Ideally expanded',

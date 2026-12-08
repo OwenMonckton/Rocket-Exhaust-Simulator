@@ -17,7 +17,7 @@ export const RUN_ARRIVALS = 3;
 export const FIRST_BLAST_NOTE = 'first blast running';
 /** The notes that say why a finished blast gave no figures. */
 export const NOTE_VIEW_CHANGED = 'view changed';
-export const NOTE_PLATE_TOO_SMALL = 'plate too small in this view';
+export const NOTE_PLATE_TOO_SMALL = 'zoom in on the plate to measure';
 export const NOTE_CUT_SHORT = 'blast cut short';
 
 const G0 = 9.80665;
