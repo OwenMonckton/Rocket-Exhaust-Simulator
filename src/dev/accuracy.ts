@@ -1344,7 +1344,13 @@ function plasmaTotals(sim: PlasmaSim, setup: PlasmaSetup) {
   const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
   const psi = read(sim.psiTexture, SIM_NX, SIM_NY);
   let gas = 0, field = 0, pellet = 0, psiMass = 0, bad = 0;
-  for (let n = 0; n < state.length; n++) if (!Number.isFinite(state[n]) || !Number.isFinite(scalar[n]) || !Number.isFinite(psi[n])) bad++;
+  // A cell that went bad is put back to still gas by the solver, which counts it in the scalar's
+  // fourth number; so a bad cell is one that was ever put back, or is not a number now.
+  for (let n = 0; n < state.length; n += 4) {
+    let wrong = scalar[n + 3] > 0;
+    for (let m = 0; m < 4; m++) if (!Number.isFinite(state[n + m]) || !Number.isFinite(scalar[n + m]) || !Number.isFinite(psi[n + m])) wrong = true;
+    if (wrong) bad++;
+  }
   for (let j = 0; j < SIM_NY; j++) {
     const r = (j + 0.5) * cell;
     const ring = 2 * Math.PI * r * cell * cell;
@@ -1405,8 +1411,9 @@ function plasmaCrossings(c: PlasmaCase, sim: PlasmaSim, span: number): { through
  * A whole pulse: frames until `PLASMA_PULSE_TIME` or the step cap. Counts the pellet's mass out
  * through the last hoop's opening and out any other way, and gives `watch` each frame.
  */
-async function runPulse(c: PlasmaCase, fieldSolve?: FieldSolve, watch?: (run: PlasmaRunner) => void, stepsAFrame = PLASMA_STEPS_A_FRAME) {
+async function runPulse(c: PlasmaCase, fieldSolve?: FieldSolve, watch?: (run: PlasmaRunner) => void, stepsAFrame = PLASMA_STEPS_A_FRAME, atStart?: (run: PlasmaRunner) => void) {
   const run = plasmaRunner(c.cells, c.setup, fieldSolve);
+  atStart?.(run);
   let through = 0, leaked = 0;
   let pushAtFourFifths: PushReading | null = null;
   while (run.sim.time < PLASMA_PULSE_TIME && run.steps < PLASMA_STEP_CAP) {
@@ -1491,6 +1498,7 @@ export async function plasmaFlux(preset = 'mini-mag-orion'): Promise<{ hoopDrift
   let first: number | null = null;
   let drift = 0;
   let frame = 0;
+  let began: Float32Array | null = null;
   const { run } = await runPulse(c, undefined, (r) => {
     if (frame++ % 4 && first !== null) return;
     const t = plasmaTotals(r.sim, c.setup);
@@ -1498,10 +1506,15 @@ export async function plasmaFlux(preset = 'mini-mag-orion'): Promise<{ hoopDrift
     const mean = t.psiMass / t.pellet;
     if (first === null) first = mean;
     drift = Math.max(drift, Math.abs(mean - first));
+  }, undefined, (r) => {
+    // The field the pulse starts from, settled and scaled: not the loop formula's.
+    began = plasmaTotals(r.sim, c.setup).psi;
+    held = 0;
+    for (let k = 0; k < c.cells.hold.length; k++) if (c.cells.hold[k]) held = Math.max(held, Math.abs(began[4 * k]));
   });
   const end = plasmaTotals(run.sim, c.setup);
   let hoop = 0;
-  for (let k = 0; k < c.cells.hold.length; k++) if (c.cells.hold[k]) hoop = Math.max(hoop, Math.abs(end.psi[4 * k] - c.cells.psi[k]));
+  for (let k = 0; k < c.cells.hold.length; k++) if (c.cells.hold[k]) hoop = Math.max(hoop, Math.abs(end.psi[4 * k] - began![4 * k]));
   return { hoopDriftPct: pct(hoop / held), plasmaFluxDriftPct: pct(drift / held), badCells: end.bad };
 }
 
@@ -1616,8 +1629,9 @@ export async function plasmaBallTrack(fieldSolve: FieldSolve = PLASMA_FIELD_SOLV
  * pellet had left the grid (`heldUntilS`, seconds of the pulse); `leftGridPct` is how much of
  * the starting total was no longer on the grid at the end.
  */
-export async function plasmaEnergy(preset = 'mini-mag-orion'): Promise<{ driftPct: number; leftGridPct: number; heldUntilS: number; fieldSharePct: number }> {
-  const c = plasmaCase(engineConfig(preset));
+export async function plasmaEnergy(preset = 'mini-mag-orion', edges: 'open' | 'held' = 'open'): Promise<{ driftPct: number; leftGridPct: number; heldUntilS: number; fieldSharePct: number }> {
+  const stock = plasmaCase(engineConfig(preset));
+  const c: PlasmaCase = { ...stock, setup: { ...stock.setup, edges } };
   let first: { gas: number; field: number } | null = null;
   let drift = 0;
   let heldUntil: number | null = null;
@@ -1626,18 +1640,17 @@ export async function plasmaEnergy(preset = 'mini-mag-orion'): Promise<{ driftPc
     if (frame++ % 4 && first !== null) return;
     if (heldUntil !== null) return;
     const t = plasmaTotals(r.sim, c.setup);
-    if (first === null) {
-      // The start itself: the ball's half and the loops' field, before anything has moved.
-      const cellsField = plasmaFieldEnergy(c.cells.psi, c.grid.cell);
-      first = { gas: 0.5 + plasmaAmbientEnergy(c), field: cellsField };
-    }
     if (t.pellet < 0.99) {
       heldUntil = r.sim.time;
       return;
     }
-    const whole = first.gas + first.field;
+    const whole = first!.gas + first!.field;
     const now = t.gas + t.field - whole;
     if (Math.abs(now) > Math.abs(drift)) drift = now;
+  }, undefined, (r) => {
+    // The start itself, as the solver holds it: the field settled and scaled, before a step.
+    const t = plasmaTotals(r.sim, c.setup);
+    first = { gas: t.gas, field: t.field };
   });
   const end = plasmaTotals(run.sim, c.setup);
   const whole = first!.gas + first!.field;
@@ -1647,32 +1660,6 @@ export async function plasmaEnergy(preset = 'mini-mag-orion'): Promise<{ driftPc
     heldUntilS: sig((heldUntil ?? run.sim.time) * c.units.timeS),
     fieldSharePct: pct(first!.field / whole),
   };
-}
-
-/** The field's energy in a grid of psi, one number a cell, as `plasmaTotals` counts it. */
-function plasmaFieldEnergy(psi: Float32Array, cell: number): number {
-  let field = 0;
-  for (let j = 0; j < SIM_NY - 1; j++) {
-    const r = (j + 0.5) * cell;
-    for (let i = 1; i < SIM_NX - 1; i++) {
-      const k = j * SIM_NX + i;
-      const gx = (psi[k + 1] - psi[k - 1]) / (2 * cell);
-      const gr = (psi[k + SIM_NX] - psi[j > 0 ? k - SIM_NX : k]) / (2 * cell);
-      field += (0.5 * (gx * gx + gr * gr) / (r * r)) * 2 * Math.PI * r * cell * cell;
-    }
-  }
-  return field;
-}
-
-/** The energy of the thin gas standing in for the vacuum at the start, the ship's cells left out. */
-function plasmaAmbientEnergy(c: PlasmaCase): number {
-  let energy = 0;
-  const each = c.cells.ambient.pressure / (c.start.gamma - 1);
-  for (let j = 0; j < SIM_NY; j++) {
-    const ring = 2 * Math.PI * (j + 0.5) * c.grid.cell ** 3;
-    for (let i = 0; i < SIM_NX; i++) if (!plasmaSolid(c.setup, i, j)) energy += each * ring;
-  }
-  return energy;
 }
 
 /**
@@ -1726,16 +1713,18 @@ export async function plasmaEnds(only?: string): Promise<{ case: string; stepsFo
  * formula's. The coils' peak is the hoops' summed current at its most, beside the slider's.
  */
 export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
-  hoopsNs: number; shipNs: number; gridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; endCoilMA: number; sliderMA: number;
+  hoopsNs: number; shipNs: number; gridNs: number; wholeGridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; endCoilMA: number; sliderMA: number;
   lastFifthAddedPct: number; leakedPct: number; throughPct: number; steps: number;
 }> {
   const c = plasmaCase(engineConfig(preset));
   const pulse = await runPulse(c, fieldSolve);
+  // The same pulse again, the grid adding up the field's whole push on everything but the hoops.
+  const whole = await runPulse({ ...c, setup: { ...c.setup, gridPush: 'whole' } }, fieldSolve);
   const si = c.units.impulseNs;
   const total = pulse.push.hoopsNs + pulse.push.shipNs;
   const before = pulse.pushAtFourFifths ? pulse.pushAtFourFifths.hoopsNs + pulse.pushAtFourFifths.shipNs : NaN;
   return {
-    hoopsNs: sig(pulse.push.hoopsNs * si), shipNs: sig(pulse.push.shipNs * si), gridNs: sig(pulse.push.gridNs * si),
+    hoopsNs: sig(pulse.push.hoopsNs * si), shipNs: sig(pulse.push.shipNs * si), gridNs: sig(pulse.push.gridNs * si), wholeGridNs: sig(whole.push.gridNs * si),
     formulaNs: sig(c.start.formulaKickNs), ofFormulaPct: pct((total * si) / c.start.formulaKickNs),
     peakCoilMA: sig((pulse.push.peakHoopCurrent * c.units.currentA) / 1e6),
     endCoilMA: sig((pulse.push.hoopCurrent * c.units.currentA) / 1e6), sliderMA: c.cfg.coilCurrentMA,

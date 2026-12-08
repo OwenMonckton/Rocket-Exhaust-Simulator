@@ -7,7 +7,7 @@
 //   - where there is no plasma there is no current, so psi settles to the current-free rule
 //     (plasmaInputs.ts, `relaxStencil`), solved after every step by red-black over-relaxation;
 //   - the hoops hold the psi they started with, their currents rising to do so;
-//   - the grid's edges follow the currents on the grid, as open space would (plasmaEdges.ts).
+//   - the grid's edges follow the hoops' currents, as open space would (plasmaEdges.ts).
 // Where psi departs from the current-free rule there is a current round the axis, and the field
 // pushes on it. That push goes on the plasma, in proportion to how much of a cell is the
 // pellet's own material, and is measured where it lands on the engine: on the hoops and, as
@@ -53,6 +53,13 @@ export interface PlasmaSetup {
    * and nothing is settled, for measuring the field solve by itself.
    */
   edges?: 'open' | 'held';
+  /**
+   * What the grid's cross-check of the push adds up. 'applied' (the default): the field's push
+   * as the plasma was given it, scaled back in thin plasma. 'whole': the field's whole push on
+   * every cell that is not a hoop's, scaled back or not, which is what the hoops feel the other
+   * end of. The plasma moves the same either way; only the total differs. For measuring.
+   */
+  gridPush?: 'applied' | 'whole';
 }
 
 /** Sweeps of the field solve in each round of settling the starting field onto the grid, and the rounds. */
@@ -163,6 +170,7 @@ uniform sampler2D uCurS;
 uniform sampler2D uPrevP;   // psi, same two roles
 uniform sampler2D uCurP;
 uniform int uStage;
+uniform int uWholePush;    // 1: the grid's total takes the field's whole push, not what the plasma was given
 uniform float uDt;
 uniform float uGamma;
 uniform vec2 uAmb;          // density, pressure
@@ -265,7 +273,7 @@ void main() {
   // mirror images in place of them. The field passes through them as through empty space.
   if (solid(c)) {
     outU = toCons(ambient());
-    outS = vec4(0.0, 0.0, 0.0, 1.0);
+    outS = vec4(0.0);
     outP = vec4(field.x, held ? -1.0 : (edge ? 0.0 : 1.0), 0.0, 1.0);
     return;
   }
@@ -348,7 +356,9 @@ void main() {
   // on the ship's face; the axial force, on the plasma, or on a hoop turned round into thrust.
   vec4 totals = texelFetch(uCurS, c, 0);
   float pressure = totals.y + uDt * w0.w;
-  float axial = totals.z + uDt * (held ? -force.x : push.x);
+  float axial = totals.z + uDt * (held ? -force.x : (uWholePush == 1 ? force.x : push.x));
+  // How many times this cell has had to be put back to still gas.
+  float resets = totals.w;
 
   if (uStage == 1) {
     vec4 before = texelFetch(uPrevS, c, 0);
@@ -367,13 +377,14 @@ void main() {
     U1 = toCons(ambient());
     S1 = 0.0;
     w = ambient();
+    resets += 1.0;
   }
-  if (isnan(psi1) || isinf(psi1)) psi1 = field.x;
+  if (isnan(psi1) || isinf(psi1)) { psi1 = field.x; resets += 1.0; }
   if (isnan(pressure) || isinf(pressure)) pressure = totals.y;
   if (isnan(axial) || isinf(axial)) axial = totals.z;
 
   outU = U1;
-  outS = vec4(S1, pressure, axial, 1.0);
+  outS = vec4(S1, pressure, axial, resets);
   // How far the cell is empty space, for the field solve that follows.
   outP = vec4(psi1, held ? -1.0 : (edge ? 0.0 : 1.0 - plasmaShare(clamp(S1 / w.x, 0.0, 1.0))), 0.0, 1.0);
 }
@@ -516,7 +527,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   const u = where(program);
   const loc = {
     prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), prevP: u('uPrevP'), curP: u('uCurP'),
-    stage: u('uStage'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
+    stage: u('uStage'), wholePush: u('uWholePush'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
   };
   const x = where(relaxer);
   const xloc = { psi: x('uPsi'), colour: x('uColour'), omega: x('uOmega'), scale: x('uScale'), grid: x('uGrid'), dx: x('uDx'), ship: x('uShip') };
@@ -584,6 +595,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   let currentsPending: { sync: WebGLSync; pulse: number } | null = null;
   let edges: { model: EdgeModel; base: Float32Array; start: Float32Array; shift: Float32Array; now: Float32Array } | null = null;
   let settledFrom: number | null = null;
+  let wholePush = false;
   // A pulse's settled starting field, kept for the next pulse from the same cells.
   const settled = new WeakMap<PlasmaCells, { psi: Float32Array; base: Float32Array; start: Float32Array; from: number | null }>();
   const leftStrip = new Float32Array(2 * SIM_NY);
@@ -788,6 +800,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       cell = setup.span / SIM_NX;
       ship = [setup.shipCols, setup.shipRows];
       fastest = Math.max(SLOWEST, setup.maxFast);
+      wholePush = setup.gridPush === 'whole';
       const n = SIM_NX * SIM_NY;
       const scalar = new Float32Array(4 * n);
       const psi = new Float32Array(2 * n);
@@ -906,6 +919,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
           common(loc.grid, loc.dx, loc.ship);
           gl.uniform1f(loc.dt, dt);
           gl.uniform1f(loc.gamma, gamma);
+          gl.uniform1i(loc.wholePush, wholePush ? 1 : 0);
           gl.uniform2f(loc.amb, ambient.density, ambient.pressure);
           gl.uniform1i(loc.prev, 0);
           gl.uniform1i(loc.cur, 1);
