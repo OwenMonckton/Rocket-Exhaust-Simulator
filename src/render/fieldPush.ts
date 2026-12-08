@@ -80,3 +80,24 @@ export function fieldPushOf(shareSlopeX: number, shareSlopeR: number, density: n
   const weight = (pressure * density) / (density + (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP));
   return { x: shareSlopeX * weight, r: shareSlopeR * weight };
 }
+
+/**
+ * The pellet's density at which a cell starts to count as plasma for the field's pressure, and
+ * at which it counts in full, each as a multiple of what the speed cap adds to the gas's weight
+ * there (twice the pressure over the cap squared).
+ */
+export const HEAVY_FROM = 1;
+export const HEAVY_FULL = 4;
+
+/**
+ * How far a cell is plasma for the field's pressure to bear on, 0 to 1. Counting a cell by the
+ * share of its gas that is the pellet's put the pressure on the thin gas at the plasma's very
+ * edge, where the speed cap threw most of it away (measured: the field then hardly held the
+ * plasma at all). So the pressure bears where the pellet is dense enough to be moved nearly in
+ * full under the cap. An assumption of the method, not of the engines.
+ */
+export function heavyShare(pelletDensity: number, pressure: number): number {
+  const capMass = Math.max((2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP), 1e-12);
+  const t = Math.min(1, Math.max(0, (pelletDensity / capMass - HEAVY_FROM) / (HEAVY_FULL - HEAVY_FROM)));
+  return t * t * (3 - 2 * t);
+}

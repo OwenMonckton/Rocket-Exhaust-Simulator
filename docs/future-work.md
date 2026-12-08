@@ -4015,3 +4015,34 @@ force into, but it is not yet a simulation of a magnetic nozzle.
 **Not tried:** a cap between the two; putting the pressure on plasma that is dense enough for
 the cap not to bite (counting a cell as plasma by its density, not by what share of its gas is
 the pellet's); the other five engines; the sliders' ends; the cost a frame.
+
+**Tried next, at Owen's word: the pressure put on denser plasma.** A cell now counts as plasma
+for the field's pressure by how dense the pellet is in it, from once to four times what the
+speed cap adds to the gas's weight there (`heavyShare`, `HEAVY_FROM`, `HEAVY_FULL` in
+`src/render/fieldPush.ts`), so the pressure lands where the cap lets it move the gas. The
+squeeze rule still counts plasma as before. Stock Mini-Mag Orion, run twice, the same both
+times, speed cap on:
+
+| Measure | Result |
+|---|---|
+| The field's push on the plasma | 610,000 N s |
+| The gas's push on the ship's face | 105,400 N s |
+| The two together, of the formula's 1,100,000 | 65.02% |
+| Pellet out through the last hoop | 47.63% |
+| Pellet out any other way | 53.09% |
+| The squeeze at its most | 12.76 times (its cap) |
+| Steps, seconds, bad cells | 10,258, 14 s, none |
+
+That is the first run of either solver to give a push that is in the right direction, under
+what the pulse's energy allows, and finished in bearable time. It shows the plasma leaking:
+about half of it leaves between the hoops or forward, not out of the back.
+
+**But the check with a textbook answer fails.** The hot ball in an even field did not stop
+(it ran to the edge of the grid, 1.688 against the textbook's 0.6, no bounce, 5,359 steps, no
+bad cells). The reason is the rule itself: by the time the ball has swelled it is thinner than
+the cap's weight, so it no longer counts as plasma and the field lets it through. In the
+engine the same thing must be happening late in the pulse, when the plasma has thinned: the
+field stops holding it. So the 65% comes from the early, dense part of the pulse, and how
+much the late part would add or take away is not known.
+
+**Not done:** the other five engines, the sliders' ends, the cost a frame, anything in the app.

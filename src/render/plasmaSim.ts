@@ -14,7 +14,7 @@
 // pressure, on the end of the ship.
 //
 // In the solver's units the magnetic constant is 1.
-import { SQUEEZE_FILL_MAX, nozzleLine } from './fieldPush';
+import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, nozzleLine } from './fieldPush';
 import { EDGE_BLOCK, EDGE_EASE, blockCurrents, edgeModel, edgeShift, type EdgeModel } from './plasmaEdges';
 import { ALFVEN_CAP, fastSpeed } from './plasmaInputs';
 import type { PlasmaCells } from './plasmaInputs';
@@ -234,6 +234,11 @@ float rawOf(float across, float outward, float r) {
   return (across * across + outward * outward) / (4.0 * uDx * uDx * r * r);
 }
 
+// As heavyShare in fieldPush.ts.
+float heavyOf(float pellet, float pressure) {
+  return smoothstep(${HEAVY_FROM.toFixed(1)}, ${HEAVY_FULL.toFixed(1)}, pellet / max(2.0 * pressure / CAP2, 1e-12));
+}
+
 // The flux code's Riemann solver with the field in its wave speeds: a twin of riemann() in
 // fluidSim.ts, which has only the speed of sound. bL and bR are fieldOf() either side.
 vec4 riemannB(vec4 L, vec4 R, float bL, float bR) {
@@ -360,8 +365,13 @@ void main() {
     // The field not solved: as fieldPressure and fieldPushOf in fieldPush.ts. The field's
     // pressure, B²/2 times the column's squeeze squared, bears on the plasma where it ends.
     float k2 = texelFetch(uSqueeze, ivec2(c.x, 0), 0).x;
+    float k2m = texelFetch(uSqueeze, ivec2(max(c.x - 1, 0), 0), 0).x;
+    float k2p = texelFetch(uSqueeze, ivec2(min(c.x + 1, uGrid.x - 1), 0), 0).x;
     float pressure = 0.5 * k2 * rawOf(pxp1 - pxm1, pyp1 - pym1, rC);
-    vec2 shareSlope = vec2(plasmaShare(fxp1) - plasmaShare(fxm1), plasmaShare(fyp1) - plasmaShare(fym1)) / (2.0 * uDx);
+    // How far each neighbour is plasma heavy enough to push: heavyShare, by its own pressure.
+    vec2 shareSlope = vec2(
+      heavyOf(fxp1 * xp1.x, 0.5 * k2p * rawOf(pxp2 - p0, ppp - ppm, rC)) - heavyOf(fxm1 * xm1.x, 0.5 * k2m * rawOf(p0 - pxm2, pmp - pmm, rC)),
+      heavyOf(fyp1 * yp1.x, 0.5 * k2 * rawOf(ppp - pmp, pyp2 - p0, radiusOf(c.y + 1))) - heavyOf(fym1 * ym1.x, 0.5 * k2 * rawOf(ppm - pmm, p0 - pym2, radiusOf(c.y - 1)))) / (2.0 * uDx);
     force = (edge || held) ? vec2(0.0) : pressure * shareSlope;
     push = force * w0.x / (w0.x + 2.0 * pressure / CAP2);
   }

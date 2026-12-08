@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_NX, SIM_NY } from './fluidSim';
 import { ALFVEN_CAP } from './plasmaInputs';
-import { SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
+import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, heavyShare, filledShare, nozzleLine, squeezeOf } from './fieldPush';
 
 describe('the squeeze rule: the field crowded into what the plasma leaves', () => {
   it('leaves the field alone with no plasma and doubles it with half the circle filled', () => {
@@ -85,5 +85,25 @@ describe('the field’s push on a cell', () => {
     const pressure = fieldPressure(2, 3);
     const heavier = density + (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP);
     expect(fieldPushOf(1, 0, density, pressure).x).toBeCloseTo((pressure * density) / heavier, 12);
+  });
+});
+
+describe('which plasma the field’s pressure bears on: plasma heavy enough to be moved under the speed cap', () => {
+  const pressure = 0.8;
+  const capMass = (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP);
+
+  it('is none of a cell with less pellet than the cap adds, and all of one with four times that', () => {
+    expect(HEAVY_FROM).toBe(1);
+    expect(HEAVY_FULL).toBe(4);
+    expect(heavyShare(0.99 * capMass, pressure)).toBe(0);
+    expect(heavyShare(4 * capMass, pressure)).toBe(1);
+    const half = heavyShare(2.5 * capMass, pressure);
+    expect(half).toBeCloseTo(0.5, 12);
+  });
+
+  it('is all of any cell holding pellet where there is no field, and none of one holding no pellet', () => {
+    expect(heavyShare(1e-9, 0)).toBe(1);
+    expect(heavyShare(0, 0)).toBe(0);
+    expect(heavyShare(0, pressure)).toBe(0);
   });
 });
