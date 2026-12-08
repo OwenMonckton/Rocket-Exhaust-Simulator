@@ -1322,7 +1322,7 @@ function plasmaRunner(cells: PlasmaCells, setup: PlasmaSetup, fieldSolve: FieldS
     async pushNow(): Promise<PushReading> {
       stamp++;
       for (let n = 0; n < READING_WAIT; n++) {
-        const reading = sim.readPush(stamp, n === 0);
+        const reading = sim.readPush(stamp, true);
         if (reading && reading.stamp === stamp) return (latest = { ...reading });
         await nextTurn();
       }
