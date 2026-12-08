@@ -56,3 +56,4 @@ The plume is not a drawing. A gas simulation runs from the combustion chamber th
 3. Show why, not only what: when an engine misbehaves or fails, say what happened and what to change.
 4. Nothing is taken away. Simplifying means arranging and tucking, never removing.
 5. Desktop is where it is designed; a phone must not be broken.
+6. Every exhaust gets a simulated gas variant. From 8 December 2026, any engine added or reworked has its exhaust worked out by the gas solver as well as drawn from formulas, whether it is a steady plume or a blast, with the choice of Simulated or Drawn in the Display menu and the simulated figures shown beside the formula's. A drawn-only exhaust is not finished work. The engines still drawn only (the magnetic pulse engines and the fission fragment rockets) are owed one.
