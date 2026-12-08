@@ -6,7 +6,7 @@ import type { SimulatedFigures } from '../render/simFigures';
 import { blastPicture } from './stageRules';
 import type { PlumeMode } from './runtime';
 import {
-  FIRST_BLAST_NOTE, MAX_BLAST_STEPS, RUN_ARRIVALS, SIM_ARRIVAL_S,
+  FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, RUN_ARRIVALS, SIM_ARRIVAL_S,
   achievedSlowdown, blastCaption, blastOutcome, cannotAfford, chargeFired, readingDue, simTarget, type BlastRun,
 } from './blastCycle';
 
@@ -31,8 +31,10 @@ export interface BlastTrack {
   done: boolean;
   /** The run went off in air: for its caption */
   inAir: boolean;
-  /** A gap between frames longer than INTERRUPTED_GAP_S fell during the run in the grid */
+  /** A gap between frames longer than INTERRUPTED_GAP_S fell during the run in the grid, or just before it started */
   interrupted: boolean;
+  /** This frame came after such a gap: a run started on it begins interrupted */
+  startStalled: boolean;
   /** Blasts in a row whose gas had not arrived when the next charge went */
   lateArrivals: number;
   /** The settings (affordKey) for which blasts are drawn because they could not be afforded; null when they can be */
@@ -46,7 +48,7 @@ export interface BlastTrack {
 }
 
 export function newBlastTrack(): BlastTrack {
-  return { run: null, runs: 0, done: false, inAir: false, interrupted: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null };
+  return { run: null, runs: 0, done: false, inAir: false, interrupted: false, startStalled: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null };
 }
 
 export interface BlastFrameIn {
@@ -78,7 +80,8 @@ export interface BlastBegin {
 /** The run's course is over: its outcome is in, from the late push if there is one. */
 function finish(track: BlastTrack, late: number | null): void {
   if (!track.run || track.done) return;
-  const outcome = blastOutcome(track.run, late);
+  // An interrupted run that was not read is cut short, whatever else is true of it: the stall is why.
+  const outcome = track.interrupted && late === null ? { figures: null, note: NOTE_CUT_SHORT } : blastOutcome(track.run, late);
   track.done = true;
   // An interrupted run never replaces figures with none: what it says is the stall's, not the blast's.
   if (track.interrupted && !outcome.figures && track.outcome?.figures) return;
@@ -120,14 +123,18 @@ export function beginBlastFrame(track: BlastTrack, inp: BlastFrameIn): BlastBegi
   if (picture === 'drawn' || unlit) track.outcome = null;
   if (picture === 'drawn') return { picture, clear: drop(track) || clear, start: false };
 
-  // The gap before this frame fell during the run in the grid, even if a charge ends it now.
-  if (track.run && !track.done && inp.gapS > INTERRUPTED_GAP_S) track.interrupted = true;
+  // The gap before this frame fell during the run in the grid, even if a charge ends it now; and a
+  // run started on this frame went off inside the gap, up to a period behind the clock.
+  const stalled = inp.gapS > INTERRUPTED_GAP_S;
+  track.startStalled = stalled;
+  if (track.run && !track.done && stalled) track.interrupted = true;
   const fired = prevS !== null && inp.periodS > 0 && chargeFired(prevS, inp.nowS, inp.periodS);
   if (fired && track.run) {
     // The run before has run its course, whether or not it had finished. One a stalled tab
-    // interrupted says nothing about whether this machine can keep up: it is not counted.
+    // interrupted says nothing about whether this machine can keep up, and breaks the streak:
+    // falling back takes two late runs in a row with no stall in or between them.
     finish(track, null);
-    if (!track.interrupted) track.lateArrivals = track.run.arrivedAtS === null ? track.lateArrivals + 1 : 0;
+    track.lateArrivals = !track.interrupted && track.run.arrivedAtS === null ? track.lateArrivals + 1 : 0;
     if (cannotAfford(track.lateArrivals)) {
       track.fallbackKey = inp.affordKey;
       track.lateArrivals = 0;
@@ -144,7 +151,23 @@ export function blastStarted(track: BlastTrack, run: BlastRun, inAir: boolean): 
   track.runs++;
   track.done = false;
   track.inAir = inAir;
-  track.interrupted = false;
+  track.interrupted = track.startStalled;
+  track.startStalled = false;
+}
+
+/** Whether the blast is drawn as in air: the run's own, so a climb or a descent never switches it mid-blast. */
+export function blastDrawnInAir(track: BlastTrack, inAirNow: boolean): boolean {
+  return track.run ? track.inAir : inAirNow;
+}
+
+/**
+ * Another engine is on the stand: forget everything, a fallback included, so a plate engine coming
+ * back starts afresh. True when there was a blast in the grid, which then has to be cleared.
+ */
+export function blastNotOffered(track: BlastTrack): boolean {
+  const had = track.run !== null;
+  Object.assign(track, newBlastTrack());
+  return had;
 }
 
 /** How far to ask the solver to go this frame: never more than a frame's steps, however long the frame took. */

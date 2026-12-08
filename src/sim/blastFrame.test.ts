@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BlastUnits } from '../render/blastInputs';
-import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
+import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_PLATE_TOO_SMALL, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
 import {
-  INTERRUPTED_GAP_S, beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
+  INTERRUPTED_GAP_S, beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
   type BlastFrameIn, type BlastTrack,
 } from './blastFrame';
 
@@ -287,5 +287,88 @@ describe('a tab that stalls', () => {
     const out = blastNote(track, tick(track, endAt + 0.02), frame());
     expect(out.note).toBe('');
     expect(out.simulated!.thrust).toBeCloseTo(4.02e6 / PERIOD, 0);
+  });
+});
+
+describe('a stall, more closely', () => {
+  /** A frame that starts a run as the frame loop does: the flash on the last whole period, maybe well before now. */
+  function loopTick(track: BlastTrack, nowS: number, gapS: number, over: Partial<BlastRun> = {}) {
+    const begin = beginBlastFrame(track, frame({ nowS, gapS }));
+    if (begin.start) blastStarted(track, { ...run(Math.floor(nowS / PERIOD) * PERIOD), ...over }, false);
+    return begin;
+  }
+  it('breaks the late streak: late, interrupted, late does not fall back', () => {
+    const track = newBlastTrack();
+    loopTick(track, 0.85, 0.016);
+    loopTick(track, PERIOD + 0.001, 0.016); // run 1
+    loopTick(track, 2 * PERIOD + 0.001, 0.016); // run 1 late; run 2
+    expect(track.lateArrivals).toBe(1);
+    loopTick(track, 2 * PERIOD + 0.5, 1); // run 2 interrupted
+    loopTick(track, 3 * PERIOD + 0.001, 0.016); // run 2 ends interrupted; run 3
+    expect(track.lateArrivals).toBe(0);
+    const begin = loopTick(track, 4 * PERIOD + 0.001, 0.016); // run 3 late
+    expect(track.lateArrivals).toBe(1);
+    expect(begin.picture).toBe('sim');
+  });
+  it('counts a run started on the frame after a stall as interrupted, its flash most of a period gone', () => {
+    const track = newBlastTrack();
+    loopTick(track, 0.85, 0.016);
+    loopTick(track, PERIOD + 0.001, 0.016); // run 1, late
+    // A second-long stall: the next frame is most of a period after the charge that fires on it.
+    const begin = loopTick(track, 2 * PERIOD + 0.8, 1);
+    expect(begin.start).toBe(true);
+    expect(track.run!.flashS).toBeLessThan(2 * PERIOD + 0.8 - 0.7);
+    expect(track.interrupted).toBe(true);
+    loopTick(track, 3 * PERIOD + 0.001, 0.016); // that run ends late: not counted
+    expect(track.lateArrivals).toBe(0);
+    expect(track.fallbackKey).toBeNull();
+  });
+  it('calls an interrupted run that was not read cut short, whatever else is true of it', () => {
+    for (const over of [{ plateCells: 3 }, { regridded: true }]) {
+      const track = newBlastTrack();
+      loopTick(track, 0.85, 0.016);
+      loopTick(track, PERIOD + 0.001, 0.016, over);
+      loopTick(track, PERIOD + 0.6, 0.6);
+      const begin = loopTick(track, 2 * PERIOD + 0.001, 0.016);
+      expect(blastNote(track, begin, frame()).note).toBe(NOTE_CUT_SHORT);
+    }
+    // Not interrupted, the small plate still says so.
+    const track = newBlastTrack();
+    loopTick(track, 0.85, 0.016);
+    loopTick(track, PERIOD + 0.001, 0.016, { plateCells: 3 });
+    const begin = loopTick(track, 2 * PERIOD + 0.001, 0.016);
+    expect(blastNote(track, begin, frame()).note).toBe(NOTE_PLATE_TOO_SMALL);
+  });
+});
+
+describe('the air the blast is drawn in', () => {
+  it("is the run's, not the settings' now, so a climb or a descent never switches it mid-blast", () => {
+    const track = newBlastTrack();
+    tick(track, 0.8);
+    beginBlastFrame(track, frame({ nowS: PERIOD + 0.001 }));
+    blastStarted(track, run(PERIOD), true);
+    expect(blastDrawnInAir(track, false)).toBe(true);
+    const vacuum = newBlastTrack();
+    tick(vacuum, 0.8);
+    beginBlastFrame(vacuum, frame({ nowS: PERIOD + 0.001 }));
+    blastStarted(vacuum, run(PERIOD), false);
+    expect(blastDrawnInAir(vacuum, true)).toBe(false);
+    // With no run, the settings' own.
+    expect(blastDrawnInAir(newBlastTrack(), true)).toBe(true);
+  });
+});
+
+describe('another engine on the stand', () => {
+  it('forgets everything, a fallback included, and says whether the grid needs clearing', () => {
+    const track = firstCharge();
+    tick(track, 2 * PERIOD + 0.001);
+    tick(track, 3 * PERIOD + 0.001);
+    expect(track.fallbackKey).toBe('k1');
+    expect(track.run).toBeNull();
+    expect(blastNotOffered(track)).toBe(false);
+    expect(track).toEqual(newBlastTrack());
+    const running = firstCharge();
+    expect(blastNotOffered(running)).toBe(true);
+    expect(running).toEqual(newBlastTrack());
   });
 });

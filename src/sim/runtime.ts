@@ -21,7 +21,7 @@ import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
 import {
-  beginBlastFrame, blastFade, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
+  beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
 } from './blastFrame';
 import { starterEngine } from '../physics/reshape';
 
@@ -221,6 +221,7 @@ export function createRuntime(
         if (stamp !== null) layer.plate(stamp, true);
       }
       view.fade = blastFade(blasts, timeS, fire);
+      view.inAir = blastDrawnInAir(blasts, pulse.inAir);
     }
     return {
       simulatedGas: begin.picture === 'sim',
@@ -503,10 +504,9 @@ export function createRuntime(
     const blast = pulse
       ? runBlast(state.config, state.flight, result, pulse, (view.originX + profile.length * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS, gapS)
       : null;
-    if (!pulse && blasts.run) {
-      // Another engine is on the stand: its grid starts afresh if a plate engine comes back.
-      blastLayer?.clear();
-      Object.assign(blasts, newBlastTrack());
+    if (!pulse && blasts.engine !== null) {
+      // Another engine is on the stand: everything starts afresh if a plate engine comes back.
+      if (blastNotOffered(blasts)) blastLayer?.clear();
       blastFallback = false;
     }
 

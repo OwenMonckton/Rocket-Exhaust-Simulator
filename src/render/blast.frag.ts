@@ -38,7 +38,7 @@ export const AIR_R = 287;
 /**
  * The density at which gas is two thirds opaque, in units of the charge's mass over a cube one plate
  * radius on a side. The builder's: debris spread over the plate's face is of this order, so it
- * shows; the stand-in for a vacuum, a hundred times thinner, barely does.
+ * shows. (The stand-in for a vacuum is never drawn at all: see `blastAlpha`.)
  */
 export const OPAQUE_DENSITY = 0.02;
 /**
