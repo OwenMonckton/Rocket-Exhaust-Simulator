@@ -3966,3 +3966,10 @@ are out of date.
 **Not checked:** the sliders' ends on the Fusion Driven Rocket and VISTA; a second pulse into what the first left; whether 5 pulse-times is long enough
 (the push was still changing in the last fifth); any machine but this one; anything by eye
 beyond a debug picture of the stock Mini-Mag Orion pulse.
+
+**Decided, 8 December 2026: the fallback, not yet started.** Owen chose the design's fallback
+for the magnetic pulse engines: keep the gas solver the Orion blast uses and apply the field's
+push to it from the loop formula, without following the field as the plasma squeezes it. So the
+hoops' currents will not rise and the field will not bulge in the simulated picture, and that
+is to be said where the figures are shown. The plasma-and-field solver on this branch stays as
+it is, unused. No work on the fallback has begun: it needs its own design and plan first.
