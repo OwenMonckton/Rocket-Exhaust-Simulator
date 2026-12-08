@@ -3419,3 +3419,153 @@ What follows from it:
 
 Not measured: the same table for the 20 m engine, for the 0.15 kt charge, or for any grid finer
 than 40 plate cells.
+
+### What was built (8 December 2026)
+
+On the two plate Orion engines the Display menu's first choice now reads **Blast: Simulated or
+Drawn**. With Simulated, each charge's blast is a run of the gas solver in
+`src/render/blastSim.ts`: the charge starts as a ball of its own material beside the plate, part
+of it thrown at the plate; the gas strikes the plate, spreads over its face and spills round its
+rim; the plate is drawn swinging on its absorbers as before, and the gas is drawn against it
+(`src/render/blast.frag.ts`). The grid follows the view. A blast is slowed so that the formula's
+arrival takes a quarter of a second, and it runs for three arrivals; the caption under the
+picture says how many times it was slowed, worked out from what the solver did, not what was
+aimed for. Readings, gauges, failures, the thrust trace and the sound still come from the
+formulas in `src/physics/pulse.ts`, which was not edited.
+
+The row "From the simulated gas", under Engineer's numbers, shows the push the simulated blast
+gave the plate as thrust and efficiency, each with its gap from the formula's figure for the
+settings that blast went off with. It has no Flow line: a pulse engine's flow is its charges.
+The row gives a reason when there is no figure: "fire the engine", "first blast running", "blast
+is drawn", "zoom in on the plate to measure" (fewer than 24 cells across the plate), "view
+changed", "blast cut short" (the next charge came before the push was over, or the tab was
+hidden), "nothing to measure" (after a failure).
+
+The frame loop's decisions are in two files of plain rules with tests and no graphics:
+`src/sim/blastCycle.ts` (when a charge fires, how far the gas should have got, what a run's
+readings say) and `src/sim/blastFrame.ts` (one frame's part of a run). `src/sim/runtime.ts`
+carries them out.
+
+When the blast is drawn and not simulated:
+
+- Drawn is chosen, or the browser cannot build the solver (no float textures). The menu says so.
+- Reduced motion is asked for, or the engine has failed.
+- Two blasts in a row have not reached the plate by the time the next charge fires. The picture
+  goes to Drawn and the menu's tip says "This blast needs more steps than there is time for
+  between charges, so it is drawn", until a setting changes. `blastEnds` above lists the
+  settings most at risk: a 150 m standoff at the surface of Earth (at 0.01 kt and at 20 kt),
+  Venus and Titan, and Mars with a 20 kg charge. Seen in the app at Venus's surface with 20 kt
+  at 150 m; not seen with the same settings at Earth's sea level, where the view was wide and
+  the grid coarse, which needs fewer steps.
+- A frame gap longer than a quarter of a second (a hidden or throttled tab) never counts toward
+  that: the run under way is marked interrupted and the count starts again.
+
+The magnetic pulse engines and the fission fragment rockets are as they were: their pictures are
+drawn, and their Plume menu stands idle.
+
+### What the simulated blast assumes
+
+Each is a named constant with a comment saying it is an assumption. None was chosen by what it
+does to the gap between the simulated push and the formula's.
+
+| Constant | Value | Where | What it is |
+|---|---|---|---|
+| `KINETIC_SHARE` | 0.25 | `src/physics/blast.ts` | Share of the yield that is the motion of the charge's own mass. A textbook round number; no source was read to check it. A published pulse-unit energy balance would settle it. |
+| `FIREBALL_HEAT_J_KG` | 1e9 J/kg | `src/physics/blast.ts` | Heat that brings air to about 300,000 K. An order of magnitude; no table was read. Zel'dovich and Raizer, or Glasstone and Dolan, would settle it. |
+| Ratio of specific heats | 5/3 to 1.4 | `src/physics/blast.ts` | One value for all the gas in a blast: 5/3 (a plasma) in a vacuum, moving toward 1.4 (air) as the air in a ball of the standoff's radius outweighs the charge. The real gas is neither. |
+| `SLUG_TOP_SPEED` | 1.5 | `src/render/blastInputs.ts` | The fastest any part of the thrown debris starts, in debris speeds. |
+| `SLUG_MIN_CELLS`, `SLUG_STANDOFF_SHARE` | 6, 0.08 | same | The size of the ball the charge starts as. |
+| `VACUUM_SOUND`, `VACUUM_SHARE`, `VACUUM_FLOOR` | 0.03, 0.01, 1e-5 | same | The solver cannot hold an empty cell, so a vacuum is a still, cold, very thin gas: under a hundredth of the debris's mass in the cone from the charge to the plate. It is never drawn. |
+| `MIN_PLATE_CELLS` | 24 | same | Fewest cells across the plate's radius for a figure to be shown (see the grid table above). |
+| `EARLY_AT`, `STILL_RISING` | 0.8, 0.02 | `src/sim/blastCycle.ts` | A figure is shown only if the push at the end of the run is no more than 2% above the push at 0.8 of it. |
+| `INTERRUPTED_GAP_S` | 0.25 s | `src/sim/blastFrame.ts` | A longer gap between frames is taken as a hidden tab, not a slow machine. |
+| `GLOW_FROM_K`, `WHITE_AT_K`, `OPAQUE_DENSITY`, `OWN_COLD_GLOW`, `AIR_COLD_GLOW`, `SOFT` | 2,000 K, 300,000 K, 0.02, 0.4, 0.15, 2 | `src/render/blast.frag.ts` | How the gas is coloured and how much it covers. Set by eye in the browser; they change the picture only, never a figure. Temperatures are read with air's gas constant for all the gas, so tungsten plasma is hotter than it is drawn. |
+
+Left out altogether: radiation moving through the gas (the X-rays' heat is put into the air at
+the start and stays where the gas carries it), ionisation and its energy, the plate's surface
+(no ablation, no oil film), the hole in the plate the charges come through, and the ship behind
+the plate. The plate is a bare, rigid disc with gas free to go round it; it does not move on the
+grid, and its swing is drawn by stretching the picture.
+
+### How it looks, and what is rough
+
+Looked at 8 December 2026 on the Orion 10 m, RTX 3060, in the app's own browser pane. That pane
+gives a hidden page about one frame a second, so the page's frame clock was replaced by a timer
+for the look (about 35 frames a second); a visible window was not tried.
+
+- Vacuum (100 km): a soft white ball, a pale blue jet from it to the plate, a bright layer on
+  the plate's face, gas spilling round the rim behind the plate, a grey cloud growing outward.
+  Caption "Blast slowed 2,200 times".
+- Thin air (57.8 km): the same, with the caption adding "a fireball in this air".
+- Sea level, 0.15 kt: a white-hot ball with a yellow edge that wraps the plate. "Blast slowed 84
+  times: a fireball in this air". At 1 kt at sea level the absorbers bottom out on the first
+  charge, as they did before this work.
+- A climb and a descent run through with no flash where the air ends: a blast is drawn in the
+  air it went off in.
+
+Rough, and left:
+
+- In a vacuum the debris's leading edge shows as a thin ring, with a short dash where it crosses
+  the centreline. The ring is the charge's own material piled up against the stand-in gas; in a
+  true vacuum there would be nothing to pile against. The dash is the solver's, on its axis.
+- The first gas reaches the plate about a third sooner than the formula's arrival (measured in
+  the proving step), so the picture's blast is a little ahead of the plate's kick.
+- A size or standoff slider moved while a blast is running misplaces the drawn charge against
+  the gas until the next charge.
+- The browser logs a performance note once a charge about a buffer being read back.
+
+### The app check at the end
+
+Done 8 December 2026 by script in the page (sliders set through their own events), Orion 10 m,
+firing, zoomed in so the row shows figures. No console error at any point, and nothing on the
+page ever read NaN, Infinity or undefined.
+
+| What was done | What happened |
+|---|---|
+| Yield, charge mass and standoff moved a little, mid-blast | Figures kept coming, each gap against its own blast's formula (-9.4% to -9.6%; one reading of -6.1% as the standoff changed the grid). |
+| Yield moved to 2 kt mid-blast | "Pusher plate shattered"; the gas cleared; row "nothing to measure". Rebuild and fire: blasts again. |
+| Altitude swept down and up on Earth at 0.15 kt | No failure. Figures most of the way; at the fine zoom, "blast cut short" at sea level and "blast is drawn" for a stretch on the way down (the finer grid needs more steps than a frame allows). |
+| Altitude swept down on Venus at 0.15 kt | "Shock absorbers bottomed out" from about 43 km down, the formula's doing. |
+| Every pulse slider to each end, one at a time, in a vacuum | Seven sliders, fourteen ends: eight gave figures, "zoom in" or "blast cut short"; six ended in the formula's own failures (plate shattered, absorbers bottomed out), each cleanly. No frame took noticeably long. |
+| 20 kt, 150 m standoff, thickest plate, longest absorbers, sea level, Earth | Runs; the page kept its frame rate (342 timer ticks in 6 s). |
+| The same at Venus's surface | Falls back to Drawn; the menu's tip gives the reason. |
+| Frames held to one a second for 7 s, then let go | Figures kept through it; no fallback; blasts carry on after. |
+| Zoom in and out mid-blast | Picture follows; figure moves by a few percent with zoom, as recorded above. |
+| Phone width (375 px) and back, mid-blast | No sideways scroll; picture and figures carry on (-12.1% at that size, -9.6% back at full width). |
+| Mini-Mag Orion | Plume menu idle, no simulated row, drawn picture as before. |
+| Merlin 1D | Menu reads Plume, simulated plume as before. |
+
+Not done in the app: reduced motion (the pane has no switch for it; the rule is covered by
+`blastPicture`'s tests), a lost WebGL context, and a browser without float textures.
+
+### The old engines, at the end
+
+`fingerprints()` and `engineFingerprint('f-1')` were run again after the last code change and
+match what was taken before the work began (7 December 2026, commit 7646d49, RTX 3060 through
+ANGLE and Direct3D 11), character for character, each run twice with both runs agreeing:
+
+```
+bell             1331683.1681301279 14719944.644019585 bad=0
+aerospike        913172.28665388108 7488638.7272492331 bad=0
+extensionSeated  227147.92475873276 1114929.9324996374 bad=0
+extensionHalf    213964.64013702175 987623.10891294654 bad=0
+engineFingerprint('f-1')  30858.662506896679 84203.274433448983 bad=0
+```
+
+`npx vitest run` (76 files, 1,213 tests), `npx tsc --noEmit -p .` and `npm run build` pass. The
+build warns that a chunk is over 500 kB; whether it did before this work was not checked.
+
+### Not checked, or known to be rough
+
+- Why the simulated push is about a third of the formula's at sea level. The formula's air term
+  is itself good only to a factor of two or three, and the solver's plate has air behind it
+  where the real one has a ship, but neither was shown to be the cause.
+- Why the push in a vacuum is under the formula's. It is within about 5 to 12% depending on the
+  grid; the cause is a guess (see the proving step).
+- The grid-fineness table for the 20 m engine, the 0.15 kt charge, or grids finer than 40 plate
+  cells.
+- `KINETIC_SHARE` and `FIREBALL_HEAT_J_KG` against a source.
+- A visible browser window at its real frame rate; other graphics cards; a phone.
+- One open choice: the figure moves a few percent with zoom and is blank at the default zoom
+  until the user zooms in. Measuring always on one fixed grid would stop both, at the cost of
+  cutting the picture off about 40 m from a 10 m plate.

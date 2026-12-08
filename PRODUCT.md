@@ -20,7 +20,7 @@ Success is enthusiast-level fun: someone builds an engine they are curious about
 
 ## Positioning
 
-The plume is not a drawing. A gas simulation runs from the combustion chamber through the nozzle and out into the air, and the figures beside it come from the same physics and chemistry, so what you build is what you see.
+The plume is not a drawing. A gas simulation runs from the combustion chamber through the nozzle and out into the air, and the figures beside it come from the same physics and chemistry, so what you build is what you see. On the two Project Orion engines each charge's blast is simulated too, from the charge to the pusher plate and round it; the magnetic pulse engines and the fission fragment rockets are still drawn from formulas.
 
 ## Operating Context
 
@@ -28,6 +28,7 @@ The plume is not a drawing. A gas simulation runs from the combustion chamber th
 - An engine builder: energy source (combustion chamber, solid motor, nuclear reactor, nuclear salt water, nuclear pulse, magnetic pulse, and six electric kinds), exhaust type (bell, plain cone, dual bell, aerospike, no nozzle), fuel and oxidiser.
 - A fire control, a throttle, and an altitude control from sea level to 1000 km with an automatic ascent and descent.
 - Views inside the engine: flame, gas speed, gas temperature.
+- On a Project Orion engine, a choice of Blast: Simulated or Drawn, with the push the simulated blast gave the plate shown beside the formula's thrust and efficiency.
 - Limits that can be exceeded: wall stress, heat load and instability, with failures that explain themselves and a rebuild.
 - A share link that carries the whole engine in the URL.
 - Published as a static site on GitHub Pages.
