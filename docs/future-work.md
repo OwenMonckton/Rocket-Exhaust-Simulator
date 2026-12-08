@@ -3370,3 +3370,52 @@ program and its tools went in.
 At sea level the stock engines need a little more than 128 steps a frame to keep up with the
 clock: 131 for the 10 m and 145 for the 20 m. Their gas runs a few percent behind, and the 20 m's
 three arrivals take 51 frames of the 52 between its charges.
+
+### The push moves with how fine the grid is (8 December 2026)
+
+Found when the picture first ran in the app: the figures row said the simulated push was 20.6%
+under the formula's in a vacuum, where the proving step had said 9%. The app's grid follows the
+view, and at that zoom the plate was about 12 cells across its radius; the proving step used
+`blastGrid(8, 3, …)`, which gives it 40.
+
+Measured by hand, Orion 10 m, push at three arrivals as a share of the formula's, for grids
+`blastGrid(across, 0.4 × across, …)`:
+
+| Across (plate radii) | Plate cells | Vacuum | Sea level, 1 kt |
+|---|---|---|---|
+| 8 | 40 | 0.909 | 0.390 |
+| 10 | 31 | 0.880 | |
+| 12 | 26 | 0.901 | 0.347 |
+| 13 to 14 | 24 | 0.947 | |
+| 15 | 22 | 0.826 | |
+| 16 | 20 | 0.738 | 0.344 |
+| 17 to 18 | 18 | 0.794 | |
+| 20 | 15 | 0.806 | |
+| 22 | 14 | 0.792 | |
+| 24 | 13 | 0.82 | 0.412 |
+| 32 | 10 | 0.74 | 0.355 |
+| 48 | 6 | 0.93 | 0.351 |
+
+The plate sat on the same columns in every case and the gas started with the same momentum, so
+this is the solver's own scatter with the grid, not a mistake in the set-up. In a vacuum it is
+about ±4% at 24 plate cells or more and much worse below, and it does not shrink steadily as the
+grid gets finer.
+
+What follows from it:
+
+- The 9% shortfall in a vacuum is not much larger than this scatter. It cannot be read as "the
+  formula is 9% generous"; the honest statement is that the simulated push in a vacuum is within
+  about 5 to 12% of the formula's, below it.
+- The sea-level figure (about 35 to 40% of the formula's) is far outside the scatter. That gap is
+  real to the solver, whatever its cause.
+- `MIN_PLATE_CELLS` was raised from 12 to 24. No figure is shown when the plate has fewer cells
+  than that in the current view; the row says so instead. This is a rule about when the solver's
+  answer has settled, set from the table above; it was not chosen to bring any figure nearer the
+  formula.
+- Above the threshold the figure still moves by a few percent as the view is zoomed. That is
+  left as it is and said here. The other way to do it is to measure always on one fixed grid, so
+  the figure never moves; the picture would then be cut off at that grid's edge (about 40 m by
+  30 m round a 10 m plate), which is why it was not done.
+
+Not measured: the same table for the 20 m engine, for the 0.15 kt charge, or for any grid finer
+than 40 plate cells.
