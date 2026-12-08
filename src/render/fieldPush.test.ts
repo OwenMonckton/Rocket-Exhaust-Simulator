@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { SIM_NX, SIM_NY } from './fluidSim';
+import { ALFVEN_CAP } from './plasmaInputs';
+import { SQUEEZE_FILL_MAX, fieldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
+
+describe('the squeeze rule: the field crowded into what the plasma leaves', () => {
+  it('leaves the field alone with no plasma and doubles it with half the circle filled', () => {
+    expect(squeezeOf(0)).toBe(1);
+    expect(squeezeOf(0.5)).toBeCloseTo(2, 12);
+  });
+
+  it('stops where the plasma would reach the hoop’s conductor', () => {
+    expect(SQUEEZE_FILL_MAX).toBeCloseTo(0.96 * 0.96, 12);
+    expect(squeezeOf(SQUEEZE_FILL_MAX)).toBeCloseTo(1 / (1 - 0.9216), 9);
+    expect(squeezeOf(1)).toBe(squeezeOf(SQUEEZE_FILL_MAX));
+    expect(squeezeOf(-0.2)).toBe(1);
+    expect(squeezeOf(NaN)).toBe(1);
+  });
+});
+
+describe('how much of the circle inside the nozzle’s line the plasma fills', () => {
+  const cell = 0.01;
+  it('is the whole of it when every cell inside is plasma, and a quarter with the inner half', () => {
+    expect(filledShare(() => 1, 40 * cell, cell, SIM_NY)).toBeCloseTo(1, 12);
+    expect(filledShare((j) => (j < 20 ? 1 : 0), 40 * cell, cell, SIM_NY)).toBeCloseTo(0.25, 12);
+  });
+
+  it('counts the cell the line cuts through by the part inside', () => {
+    // The line half way up cell 10: ten whole cells and half of the eleventh.
+    const line = 10.5 * cell;
+    const want = (2 * (50 + 10.5 * 0.5) * cell * cell) / (line * line);
+    expect(filledShare(() => 1, line, cell, SIM_NY)).toBeCloseTo(want, 12);
+  });
+
+  it('is nothing where there is no nozzle, and never reads past the top of the grid', () => {
+    expect(filledShare(() => 1, 0, cell, SIM_NY)).toBe(0);
+    expect(filledShare(() => 1, 1000, cell, 8)).toBeLessThan(1);
+  });
+});
+
+describe('the nozzle’s line: the hoops’ radii joined by straight lines', () => {
+  const cell = 4 / SIM_NX;
+  const upstream = 0.25;
+  const hold = new Uint8Array(SIM_NX * SIM_NY);
+  const put = (i: number, j: number) => { hold[j * SIM_NX + i] = 1; };
+  put(100, 40);
+  put(200, 80);
+  const line = nozzleLine(hold, cell, upstream);
+
+  it('has the hoops’ radii at the hoops and the mean half way between', () => {
+    expect(line.length).toBe(SIM_NX);
+    expect(line[100]).toBeCloseTo(40.5 * cell, 6);
+    expect(line[200]).toBeCloseTo(80.5 * cell, 6);
+    expect(line[150]).toBeCloseTo(60.5 * cell, 6);
+  });
+
+  it('is nothing forward of the first hoop and aft of the last', () => {
+    expect(line[99]).toBe(0);
+    expect(line[201]).toBe(0);
+    expect(nozzleLine(new Uint8Array(SIM_NX * SIM_NY), cell, upstream).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('the field’s push on a cell', () => {
+  it('is down the slope of the field’s pressure, as far as the cell is plasma', () => {
+    // Dense plasma: the cap makes no odds.
+    const push = fieldPushOf(3, -2, 1, 1e9, 0, 1);
+    expect(push.x).toBeCloseTo(-3, 6);
+    expect(push.r).toBeCloseTo(2, 6);
+    expect(fieldPushOf(3, -2, 0, 1e9, 0, 1)).toEqual({ x: -0, r: 0 });
+    expect(fieldPushOf(3, -2, 0.5, 1e9, 0, 1).x).toBeCloseTo(-1.5, 6);
+  });
+
+  it('grows with the square of the squeeze', () => {
+    expect(fieldPushOf(1, 0, 1, 1e9, 0, 4).x).toBeCloseTo(-16, 5);
+  });
+
+  it('moves thin plasma as if it were heavier by the squeezed field squared over the cap squared', () => {
+    const density = 0.001;
+    const b2 = 2;
+    const squeeze = 3;
+    const heavier = density + (squeeze * squeeze * b2) / (ALFVEN_CAP * ALFVEN_CAP);
+    expect(fieldPushOf(1, 0, 1, density, b2, squeeze).x).toBeCloseTo((-9 * density) / heavier, 12);
+  });
+});
