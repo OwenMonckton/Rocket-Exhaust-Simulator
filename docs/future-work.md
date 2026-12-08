@@ -3711,3 +3711,30 @@ before the next charge gives no kick. The drawn blast is as it was, on the clock
 - Seen in the app only as far as this: the 20 m fires, blasts run their course and nothing is
   logged. The timing itself was checked by the tests in `src/sim/blastFrame.test.ts`, not by
   eye, and not on Owen's machine.
+
+**After the fix Owen still saw it, and what it turned out to be.** The Orion 20 m was stepped a
+frame at a time (frames handed out 16.7 ms apart on the page's own clock, vacuum, zoomed in two
+steps; the plate found on the drawing by its colour, the plasma's front on the gas picture along
+the plate's centre line). About 52 frames between charges:
+
+| Frames after the flash | Plasma front | Plate |
+|---|---|---|
+| 0 | 270 px from the plate | 54 px in toward the ship, moving back out |
+| 9 | at the plate | 19 px in, moving out about 4 px a frame |
+| 14 | on the plate | home, and kicked toward the ship |
+| 14 to 40 | | swings in to its furthest |
+| 40 to 52 | | starts back out, slowly then faster |
+
+So the kick comes about five frames after the plasma touches, in each of the three cycles
+stepped, and on the first blast the plate is still until then. What moves before the hit is the
+plate coming back out from the blast before. That is `plateOffset` in `src/render/pulseView.ts`
+doing what it says: absorbers that push back steadily, so the plate leaves at half the kick's
+speed and is back, at half the kick's speed the other way, in time for the next. The absorber
+travel gauge is the same swing. No source was read for the swing's shape; that the real
+absorbers were tuned this way is from memory and was not checked against GA-5009.
+
+Owen chose to keep it and say so. The row "Each pulse / plate kick" in Engineer's numbers now
+reads underneath "The plate is on its way back out when each blast turns it round", and its tip
+and the Absorber travel gauge's tip say the plate never comes to rest between blasts. Not done:
+a line on the picture itself, where the motion is seen; the row is only on show with Engineer's
+numbers open. This was on a machine whose solver kept up, not on Owen's.

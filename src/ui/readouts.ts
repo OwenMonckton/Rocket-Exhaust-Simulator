@@ -95,13 +95,16 @@ export function fmtImpulse(ns: number): string {
  * how fast it sets the plate moving, how much of that is the air's, how fast the debris travels and
  * how much of it strikes the plate, and how often a charge is spent.
  */
+/** Why the plate is seen moving before a blast reaches it: said beside the kick, since the picture alone reads as a mistake. */
+const PLATE_RETURNING = 'The plate is on its way back out when each blast turns it round';
+
 export function pulseReadout(r: SimResult, cfg: Pick<EngineConfig, 'pulseMassKg'>): Record<'note' | 'pulse' | 'pulseSub' | 'temp' | 'tempLabel' | 'tempSub' | 'flowSub' | 'exhaust' | 'colour', string> {
   const p = r.pulse!;
   const airShare = p.impulse > 0 ? p.airImpulse / p.impulse : 0;
   return {
     pulse: `${fmtImpulse(p.impulse)} / ${p.kick < 10 ? p.kick.toFixed(1) : whole(p.kick)} m/s`,
     note: p.inAir ? `In air, ${Math.round(airShare * 100)}% of each kick comes from the blast: an estimate, good to a factor of two or three.` : '',
-    pulseSub: p.inAir ? `${Math.round(airShare * 100)}% of it from the blast in the air: an estimate` : '',
+    pulseSub: p.inAir ? `${Math.round(airShare * 100)}% of it from the blast in the air: an estimate. ${PLATE_RETURNING}` : PLATE_RETURNING,
     temp: `${whole(p.debrisSpeed / 1000)} km/s / ${Math.round(p.caught * 100)}%`,
     tempLabel: 'Debris speed / share striking the plate',
     tempSub: '',
@@ -308,7 +311,7 @@ const html = `
     <div class="stat" data-r="voltsRow">
       <span class="k" data-r="voltsLabel">Voltage / beam current</span><span class="v small" data-r="volts"></span>
     </div>
-    <div class="stat" data-r="pulseRow" title="The kick one blast gives the plate, and how fast that sets the plate moving toward the ship. The thrust above is these kicks averaged out by the shock absorbers. In air the blast adds a great deal, and that part is an estimate, good to a factor of two or three.">
+    <div class="stat" data-r="pulseRow" title="The kick one blast gives the plate, and how fast that sets the plate moving toward the ship. The thrust above is these kicks averaged out by the shock absorbers, which push back steadily: the plate never comes to rest between blasts, and is moving back out at half the kick’s speed when the next one turns it round. In air the blast adds a great deal, and that part is an estimate, good to a factor of two or three.">
       <span class="k" data-r="pulseLabel">Each pulse / plate kick</span><span class="v small" data-r="pulse"></span><span class="d" data-r="pulseSub"></span>
     </div>
     <div class="stat" data-r="tempRow" title="Flame temperature inside the chamber, and how fast the exhaust leaves the nozzle.">

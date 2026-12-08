@@ -56,6 +56,7 @@ describe('the readings', () => {
     expect(limitCopy('heating', 'pulse').label).toBe('Plate heating');
     expect(limitCopy('instability', 'pulse').label).toBe('Absorber travel');
     expect(limitCopy('instability', 'pulse').tip).toMatch(/further apart/);
+    expect(limitCopy('instability', 'pulse').tip).toMatch(/never comes to rest.*half the kick/);
   });
 
   it('leaves out the nozzle, and keeps the surface and vacuum figures and the simulated blast', () => {
@@ -65,7 +66,7 @@ describe('the readings', () => {
   it('says what each pulse does, in a vacuum', () => {
     const p = pulseReadout(r, ten);
     expect(p.pulse).toBe('3.01 MN s / 65 m/s');
-    expect(p.pulseSub).toBe('');
+    expect(p.pulseSub).toBe('The plate is on its way back out when each blast turns it round');
     expect(p.temp).toBe('200 km/s / 100%');
     expect(p.tempLabel).toBe('Debris speed / share striking the plate');
     expect(p.flowSub).toBe('one 141 kg charge every 0.86 s');
@@ -75,7 +76,7 @@ describe('the readings', () => {
   it('says how much of the kick is the air’s, where there is air, and that it is an estimate', () => {
     const cfg = sanitize({ ...ten, pulseYieldKt: 0.15 });
     const p = pulseReadout(simulate(cfg, { altitudeKm: 0, throttle: 1 }), cfg);
-    expect(p.pulseSub).toMatch(/^\d+% of it from the blast in the air: an estimate$/);
+    expect(p.pulseSub).toMatch(/^\d+% of it from the blast in the air: an estimate\. The plate is on its way back out when each blast turns it round$/);
     expect(p.exhaust).toBe('Tungsten plasma, and a fireball of air');
     expect(p.note).toMatch(/^In air, \d+% of each kick comes from the blast: an estimate, good to a factor of two or three\.$/);
     expect(pulseReadout(r, ten).note).toBe('');

@@ -591,7 +591,7 @@ export const LIMIT_COPY = {
 const PULSE_LIMIT_COPY = {
   structural: { label: 'Plate stress', tip: 'How close the blow of each blast is to breaking the plate. It rises with a bigger charge and a shorter standoff, and falls with a thicker plate. The plate’s strength is an assumption, set so the 1964 design runs at 60% of it.' },
   heating: { label: 'Plate heating', tip: 'How close the plate is to soaking up heat faster than it can glow it away. It rises with a bigger charge and with charges set off more often, and falls once the plate is wider than the cone of debris.' },
-  instability: { label: 'Absorber travel', tip: 'How much of the shock absorbers’ travel the plate uses between one kick and the next. It rises with a harder kick, a lighter plate, and charges set further apart, which is what throttling down does.' },
+  instability: { label: 'Absorber travel', tip: 'How much of the shock absorbers’ travel the plate uses between one kick and the next. It rises with a harder kick, a lighter plate, and charges set further apart, which is what throttling down does. The plate never comes to rest: the absorbers slow it, send it back out, and the next blast meets it moving out at half the kick’s speed.' },
 };
 
 /** The same three gauges on a magnetic pulse engine: its field, its nozzle's heat and its igniter. */
