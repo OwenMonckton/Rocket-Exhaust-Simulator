@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlastUnits } from '../render/blastInputs';
 import { FIRST_BLAST_NOTE, MAX_BLAST_STEPS, NOTE_CUT_SHORT, NOTE_PLATE_TOO_SMALL, NOTE_VIEW_CHANGED, RUN_ARRIVALS, SIM_ARRIVAL_S, type BlastRun } from './blastCycle';
 import {
-  INTERRUPTED_GAP_S, beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
+  INTERRUPTED_GAP_S, beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastSinceKick, blastStarted, blastStepRequest, blastStepped, newBlastTrack, takeBlastReading,
   type BlastFrameIn, type BlastTrack,
 } from './blastFrame';
 
@@ -461,5 +461,45 @@ describe('another engine on the stand', () => {
     const running = firstCharge();
     expect(blastNotOffered(running)).toBe(true);
     expect(running).toEqual(newBlastTrack());
+  });
+});
+
+describe('the plate is kicked when the simulated gas reaches it, not when the clock says it should', () => {
+  it('is at rest before any gas has arrived', () => {
+    expect(blastSinceKick(newBlastTrack(), 5)).toBe(Infinity);
+    expect(blastSinceKick(firstCharge(), PERIOD + 0.1)).toBe(Infinity);
+  });
+  it('stays at rest while the gas is behind the clock, past the time it should have arrived', () => {
+    const track = firstCharge();
+    const now = PERIOD + SIM_ARRIVAL_S + 0.1;
+    blastStepped(track, now, 0.6 * arrivalSim, false);
+    expect(blastSinceKick(track, now)).toBe(Infinity);
+  });
+  it('counts from the frame the gas arrived, however late', () => {
+    const track = firstCharge();
+    const arrived = PERIOD + SIM_ARRIVAL_S + 0.2;
+    blastStepped(track, arrived - 0.016, 0.9 * arrivalSim, false);
+    blastStepped(track, arrived, 1.01 * arrivalSim, false);
+    expect(blastSinceKick(track, arrived)).toBe(0);
+    expect(blastSinceKick(track, arrived + 0.3)).toBeCloseTo(0.3, 9);
+  });
+  it('carries the last kick on through the next charge until that one’s gas arrives', () => {
+    const track = firstCharge();
+    const first = PERIOD + SIM_ARRIVAL_S;
+    blastStepped(track, first, arrivalSim, false);
+    expect(tick(track, 2 * PERIOD + 0.001).start).toBe(true);
+    blastStepped(track, 2 * PERIOD + 0.1, 0.4 * arrivalSim, false);
+    expect(blastSinceKick(track, 2 * PERIOD + 0.1)).toBeCloseTo(2 * PERIOD + 0.1 - first, 9);
+    const second = 2 * PERIOD + SIM_ARRIVAL_S + 0.05;
+    blastStepped(track, second, arrivalSim, false);
+    expect(blastSinceKick(track, second + 0.1)).toBeCloseTo(0.1, 9);
+  });
+  it('forgets the kick when the blast is drawn, the engine goes out or another engine goes on the stand', () => {
+    for (const over of [{ mode: 'drawn' as const }, { firing: false, fire: 0 }, { engine: 'orion-20m' }]) {
+      const track = firstCharge();
+      blastStepped(track, PERIOD + SIM_ARRIVAL_S, arrivalSim, false);
+      tick(track, PERIOD + SIM_ARRIVAL_S + 0.016, over);
+      expect(blastSinceKick(track, PERIOD + SIM_ARRIVAL_S + 0.016)).toBe(Infinity);
+    }
   });
 });

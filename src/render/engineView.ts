@@ -33,6 +33,8 @@ export interface EngineAnim {
   blastSimulated?: boolean;
   /** Seconds on screen from a charge's flash to its kick; left out, the drawn blast's quarter second */
   arrivalS?: number;
+  /** With the blast simulated: seconds since its gas last reached the plate (Infinity with none yet), in place of the cycle's own */
+  sinceKickS?: number;
   /** The line under a simulated blast: the slowdown it achieved, or that it is running behind */
   blastCaption?: string;
 }

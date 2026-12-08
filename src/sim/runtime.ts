@@ -21,7 +21,7 @@ import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
 import {
-  beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
+  beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastSinceKick, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
 } from './blastFrame';
 import { createBlastPacer } from './blastPace';
 import { starterEngine } from '../physics/reshape';
@@ -204,8 +204,8 @@ export function createRuntime(
     blastFallback = begin.picture === 'drawn' && blasts.fallbackKey !== null;
     if (begin.clear) layer?.clear();
     const lit = fire > 0 && !failure;
-    // The plate's swing exactly as the plate is drawn (pulseView.ts), with the simulated kick time.
-    const swing = lit ? plateSwing(cfg, pulse, fire, cyclePhase(timeS, pulse.periodS, SIM_ARRIVAL_S).sinceKick) : 0;
+    // The plate's swing exactly as the plate is drawn (pulseView.ts): from when the gas last reached it.
+    const swing = lit && begin.picture === 'sim' ? plateSwing(cfg, pulse, fire, blastSinceKick(blasts, timeS)) : 0;
     const view: BlastView = { faceX, centreY, radiusPx: (cfg.exitDia / 2) * ppm, swingPx: swing * ppm, inAir: pulse.inAir, fade: 0 };
     if (begin.picture === 'sim' && layer) {
       if (begin.start) {
@@ -244,6 +244,7 @@ export function createRuntime(
     }
     return {
       simulatedGas: begin.picture === 'sim',
+      sinceKickS: begin.picture === 'sim' ? blastSinceKick(blasts, timeS) : undefined,
       draw: begin.picture === 'sim' && layer && blasts.run && view.fade > 0 ? { layer, view } : null,
       caption: blastRunCaption(blasts, timeS),
       ...blastNote(blasts, begin, inp),
@@ -630,8 +631,9 @@ export function createRuntime(
       simulated = blast.simulated;
       simulatedNote = blast.note;
     }
-    // With the blast simulated, the plate's kick and the thump follow the simulation's arrival time.
+    // With the blast simulated, the plate's kick and the thump come when the gas in the grid reaches the plate.
     const arrivalS = blast?.simulatedGas ? SIM_ARRIVAL_S : undefined;
+    const sinceKickS = blast?.sinceKickS;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawEngine(
@@ -641,14 +643,14 @@ export function createRuntime(
       view,
       {
         fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt,
-        ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, blastCaption: blast.caption } : {}),
+        ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, sinceKickS, blastCaption: blast.caption } : {}),
       },
       w,
       h,
     );
     const throttle = ENERGY_SOURCES[state.config.energy].throttleable ? state.flight.throttle : 1;
     // A pulse engine thumps once a blast, where there is air to carry it; anything else roars steadily.
-    const loudness = result.pulse ? thump(cyclePhase(timeS, result.pulse.periodS, arrivalS).sinceKick) : 0.45 + 0.55 * throttle;
+    const loudness = result.pulse ? thump(sinceKickS ?? cyclePhase(timeS, result.pulse.periodS, arrivalS).sinceKick) : 0.45 + 0.55 * throttle;
     rumble.setLevel(rumbleShare(state.config) * fire * loudness, rumbleAir(result.pa));
 
     // The readouts don't need to update every frame.

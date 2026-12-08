@@ -161,7 +161,7 @@ export function drawPulseEngine(
   cfg: EngineConfig,
   result: SimResult,
   view: View,
-  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT' | 'blastSimulated' | 'arrivalS' | 'blastCaption'>,
+  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT' | 'blastSimulated' | 'arrivalS' | 'sinceKickS' | 'blastCaption'>,
   widthPx: number,
   heightPx: number,
 ): void {
@@ -179,7 +179,7 @@ export function drawPulseEngine(
   // Held still, the blast has just arrived, no charge is on its way and the plate's face glows at half.
   const phase = !lit ? null : still ? { charge: 0, flash: 0, shell: 1, sinceKick: FADE_S / 2 } : cyclePhase(anim.timeS, p!.periodS, anim.arrivalS);
   // The plate rides its absorbers. It never goes further than they let it in the picture.
-  const swing = lit && !still ? plateSwing(cfg, p!, anim.fire, phase!.sinceKick) : 0;
+  const swing = lit && !still ? plateSwing(cfg, p!, anim.fire, anim.sinceKickS ?? phase!.sinceKick) : 0;
   const plateFront = X(layout.plateX - swing);
   const plateBack = X(profile.length - swing);
   const plateW = Math.max(3, plateBack - plateFront);

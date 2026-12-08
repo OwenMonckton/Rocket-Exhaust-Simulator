@@ -45,10 +45,12 @@ export interface BlastTrack {
   outcome: { figures: SimulatedFigures | null; note: string } | null;
   /** Clock time of the last frame */
   prevS: number | null;
+  /** Clock time a simulated blast's gas last reached the plate: when the plate was last kicked. Null with none yet */
+  kickedAtS: number | null;
 }
 
 export function newBlastTrack(): BlastTrack {
-  return { run: null, runs: 0, done: false, inAir: false, interrupted: false, startStalled: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null };
+  return { run: null, runs: 0, done: false, inAir: false, interrupted: false, startStalled: false, lateArrivals: 0, fallbackKey: null, engine: null, outcome: null, prevS: null, kickedAtS: null };
 }
 
 export interface BlastFrameIn {
@@ -122,13 +124,17 @@ export function beginBlastFrame(track: BlastTrack, inp: BlastFrameIn): BlastBegi
   if (track.engine !== inp.engine) {
     clear = drop(track);
     track.outcome = null;
+    track.kickedAtS = null;
     track.lateArrivals = 0;
     track.fallbackKey = null;
     track.engine = inp.engine;
   }
   const picture = blastPicture({ ...inp, unaffordable: track.fallbackKey !== null });
   const unlit = !inp.firing && !(inp.fire > 0);
-  if (picture === 'drawn' || unlit) track.outcome = null;
+  if (picture === 'drawn' || unlit) {
+    track.outcome = null;
+    track.kickedAtS = null;
+  }
   if (picture === 'drawn') return { picture, clear: drop(track) || clear, start: false };
 
   // The gap before this frame fell during the run in the grid, even if a charge ends it now; and a
@@ -226,7 +232,10 @@ export function blastStepped(track: BlastTrack, nowS: number, solverTime: number
   if (!run || track.done) return null;
   if (regridded) run.regridded = true;
   const arrival = run.arrivalRealS / run.units.timeS;
-  if (run.arrivedAtS === null && Number.isFinite(arrival) && solverTime >= arrival) run.arrivedAtS = nowS;
+  if (run.arrivedAtS === null && Number.isFinite(arrival) && solverTime >= arrival) {
+    run.arrivedAtS = nowS;
+    track.kickedAtS = nowS;
+  }
   const due = solverTime >= CAUGHT_UP * simTarget(nowS, run) ? readingDue(nowS, run) : null;
   if (due === 'late') {
     if (run.regridded) {
@@ -252,6 +261,17 @@ export function blastWantsReading(track: BlastTrack, stamp: number): boolean {
   const run = track.run;
   if (!run || track.done || run.regridded) return false;
   return (stamp === 2 * track.runs && run.early === null) || stamp === 2 * track.runs + 1;
+}
+
+/**
+ * Seconds since a simulated blast's gas last reached the plate; Infinity (the plate at rest, no
+ * thump) with none yet. The plate is kicked by the gas in the grid, when the solver gets it there,
+ * and not by the clock: on a machine where the gas runs behind, the plate waits for it.
+ */
+export function blastSinceKick(track: BlastTrack, nowS: number): number {
+  if (track.kickedAtS === null) return Infinity;
+  const since = nowS - track.kickedAtS;
+  return since >= 0 ? since : Infinity;
 }
 
 /** How strongly the run's gas is drawn: with the engine's run-down, and fading once the run is over. */

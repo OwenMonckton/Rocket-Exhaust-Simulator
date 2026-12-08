@@ -3683,3 +3683,31 @@ frame took longer than 32 ms (about 56 a second).
   `src/physics/chem/pair.test.ts`). It fails the same way with this change set aside and passes
   run alone, so it is the loaded machine, the same day's, and not this work. It was not looked
   into further.
+
+### The plate moved before the plasma reached it (8 December 2026)
+
+Owen saw it on his own machine on the Orion 20 m: the pusher plate started its swing before the
+simulated plasma had got to it.
+
+**Why.** With the blast simulated, the plate's kick and the thump were timed by the clock: a
+quarter of a second (`SIM_ARRIVAL_S`) after each flash, whether or not the gas in the grid had
+arrived. Wherever the solver runs behind the clock the gas comes later than that. It does on the
+20 m at sea level even on a fast machine (145 steps a frame wanted, 128 allowed), and on any
+machine the pacing above has cut the steps for. Which of the two it was on Owen's machine was
+not found out; the fix covers both.
+
+**What was done.** The plate is now kicked, and the thump sounded, on the frame the solver's gas
+reaches the plate (the same moment the caption's slowdown is taken from), however late that is.
+Before the first blast's gas arrives the plate is at rest. A blast whose gas never arrives
+before the next charge gives no kick. The drawn blast is as it was, on the clock.
+
+**Left, and not checked:**
+
+- The first gas still reaches the plate about a third sooner than the moment counted as
+  arrival (the formula's arrival time in the solver's own clock), so the plasma touches the
+  plate a little before the plate moves, never after.
+- When arrivals come unevenly the plate can be caught short of home by the next kick and jumps
+  the small distance left.
+- Seen in the app only as far as this: the 20 m fires, blasts run their course and nothing is
+  logged. The timing itself was checked by the tests in `src/sim/blastFrame.test.ts`, not by
+  eye, and not on Owen's machine.
