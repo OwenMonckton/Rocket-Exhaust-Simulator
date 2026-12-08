@@ -6,7 +6,7 @@ import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { SIM_NX, SIM_NY } from './fluidSim';
 import { engineProfile } from './geometry';
 import {
-  ALFVEN_FLOOR, BALL_MIN_CELLS, currentAt, fastSpeed, plasmaCells, plasmaGrid, plasmaUnits, relaxOnce, relaxStencil,
+  ALFVEN_CAP, BALL_MIN_CELLS, currentAt, fastSpeed, plasmaCells, plasmaGrid, plasmaUnits, relaxOnce, relaxStencil,
 } from './plasmaInputs';
 
 const space = { altitudeKm: 1000, throttle: 1 };
@@ -87,7 +87,10 @@ function check(start: PlasmaStart, across = 2, up = 1) {
   expect(thinnest).toBeGreaterThan(0);
   const all = [cells.state, cells.scalar, cells.psi];
   expect(all.every((a) => a.every(Number.isFinite))).toBe(true);
-  expect(Number.isFinite(cells.maxFast) && cells.maxFast > 0).toBe(true);
+  // Fast enough for the first step: a hot ball let go into nothing spreads at up to three times
+  // its speed of sound, and the field's waves run at up to the cap.
+  expect(cells.maxFast).toBeGreaterThanOrEqual(3 * Math.sqrt((5 / 3) * (2 / 3) * 0.5) + ALFVEN_CAP - 1e-9);
+  expect(Number.isFinite(cells.maxFast)).toBe(true);
   return { units, grid, cells, mass, heat, ball, moving };
 }
 
@@ -151,11 +154,23 @@ describe('the cells a pulse starts from', () => {
 });
 
 describe('the fastest signal in a cell', () => {
-  it('is the sound’s with no field, and is capped where the gas is thin', () => {
+  it('is the sound’s with no field', () => {
     expect(fastSpeed(1, 0.6, 0, 5 / 3)).toBeCloseTo(1, 12);
-    expect(fastSpeed(1, 0.6, 3, 5 / 3)).toBeCloseTo(2, 12);
-    expect(fastSpeed(1e-9, 1e-12, 1, 5 / 3)).toBeLessThanOrEqual(Math.sqrt((5 / 3) * 1e-3 + 1 / ALFVEN_FLOOR) + 1e-9);
+  });
+
+  it('adds the field’s waves, slowed a little by the cap: B²/(density + B²/cap²)', () => {
+    const field = 3 / (1 + 3 / ALFVEN_CAP ** 2);
+    expect(fastSpeed(1, 0.6, 3, 5 / 3)).toBeCloseTo(Math.sqrt(1 + field), 12);
+    // Dense plasma in a weak field hardly feels the cap.
+    expect(fastSpeed(100, 0, 1, 5 / 3)).toBeCloseTo(0.1, 4);
+  });
+
+  it('never has the field’s waves faster than the cap, however thin the gas or strong the field', () => {
+    for (const [density, b2] of [[1e-9, 1], [1e-6, 1e6], [0, 50], [0.002, 0.74]]) {
+      expect(fastSpeed(density, 0, b2, 5 / 3)).toBeLessThanOrEqual(ALFVEN_CAP);
+    }
     expect(Number.isFinite(fastSpeed(0, 0, 1, 5 / 3))).toBe(true);
+    expect(Number.isFinite(fastSpeed(0, 0, 0, 5 / 3))).toBe(true);
   });
 });
 

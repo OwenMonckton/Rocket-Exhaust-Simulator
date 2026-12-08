@@ -5,7 +5,7 @@
 // The grid is the blast's: SIM_NX columns along the axis, SIM_NY rows out from it, row 0 on the
 // centreline. Lengths are in nozzle radii, x measured aft from the end of the ship. In the
 // solver's units the magnetic constant is 1.
-import { MU0, fluxAtWire, loopsField, loopsFlux } from '../physics/loopField';
+import { MU0, fluxAtWire, loopsFlux } from '../physics/loopField';
 import type { PlasmaStart } from '../physics/pulsePlasma';
 import { SIM_NX, SIM_NY } from './fluidSim';
 
@@ -94,16 +94,22 @@ export const VACUUM_SOUND = 0.03;
 const VACUUM_FLOOR = 1e-5;
 
 /**
- * The least density, solver units, used in the speed of the fastest signal and in the
- * acceleration the field may give. Numerical, not physical: without it the thin edge of the
- * plasma, where the field is strong and the gas nearly gone, would stall the clock.
+ * The fastest the field's own waves are let run, in the solver's unit of speed (what all the
+ * starting energy would give the pulse's mass). Numerical, not physical. In the thin edge of the
+ * plasma, where the field is strong and the gas nearly gone, those waves really do run tens of
+ * times faster than the plasma moves, and following them would take tens of times the steps.
+ * So the field is made to move a cell's gas as if the gas were heavier by B²/cap² (the density
+ * used is floored by the field itself), in the time step and in the push alike, so the two
+ * agree. Plasma dense enough to matter, which the field stops where density x speed² is about
+ * B², is made heavier by about one part in cap², 6% here.
  */
-export const ALFVEN_FLOOR = 1e-3;
+export const ALFVEN_CAP = 4;
 
 /** The speed of the fastest signal in a cell: sound and field together. `b2` is the field squared, solver units. */
 export function fastSpeed(density: number, pressure: number, b2: number, gamma: number): number {
   const rho = Math.max(density, 1e-12);
-  return Math.sqrt((gamma * Math.max(pressure, 0)) / rho + Math.max(b2, 0) / Math.max(density, ALFVEN_FLOOR));
+  const field = Math.max(b2, 0);
+  return Math.sqrt((gamma * Math.max(pressure, 0)) / rho + field / (rho + field / (ALFVEN_CAP * ALFVEN_CAP)));
 }
 
 export interface PlasmaCells {
@@ -188,11 +194,11 @@ export function plasmaCells(start: PlasmaStart, units: PlasmaUnits, grid: Plasma
     }
   });
 
-  const at = loopsField(start.loops, start.shipLenM + focusX * L, 0);
-  const b2 = (at.bx * at.bx + at.br * at.br) / (units.fieldT * units.fieldT);
-  const ballPressure = (gamma - 1) * ballEnergy;
-  // The plasma will reach about its unit speed whatever the ball's own sound speed is.
-  const maxFast = Math.max(1, fastSpeed(ballDensity, ballPressure, b2, gamma));
+  // Fast enough for the first steps, before any reading of the grid has come back: a hot ball
+  // let go into nothing spreads at up to 2/(gamma - 1) times its speed of sound, and the
+  // field's waves in its thin edge run at up to the cap.
+  const ballSound = Math.sqrt((gamma * (gamma - 1) * ballEnergy) / ballDensity);
+  const maxFast = (2 / (gamma - 1)) * ballSound + Math.hypot(ballSound, ALFVEN_CAP);
   return { state, scalar, psi, hold, ambient, maxFast };
 }
 

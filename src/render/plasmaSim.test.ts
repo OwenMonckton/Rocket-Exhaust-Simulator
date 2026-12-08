@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ALFVEN_FLOOR, PLASMA_CFL, PLASMA_FROM, PLASMA_FULL, fastSpeed, plasmaShare, plasmaStep } from './plasmaSim';
+import { ALFVEN_CAP, PLASMA_CFL, PLASMA_FROM, PLASMA_FULL, fastSpeed, plasmaShare, plasmaStep } from './plasmaSim';
 
 describe('the fastest signal in a cell of plasma', () => {
   it('is the speed of sound where there is no field', () => {
     expect(fastSpeed(2, 3, 0, 5 / 3)).toBeCloseTo(Math.sqrt(((5 / 3) * 3) / 2), 12);
   });
 
-  it('is never above what the least density allows, however thin the plasma', () => {
-    const cap = Math.sqrt(((5 / 3) * 1e-9) / 1e-9 + 4 / ALFVEN_FLOOR);
+  it('is never above sound and the cap on the field’s waves together, however thin the plasma', () => {
+    const cap = Math.sqrt(5 / 3 + ALFVEN_CAP ** 2);
     expect(fastSpeed(1e-9, 1e-9, 4, 5 / 3)).toBeLessThanOrEqual(cap * (1 + 1e-12));
   });
 

@@ -13,17 +13,20 @@
 // pressure, on the end of the ship.
 //
 // In the solver's units the magnetic constant is 1.
-import { ALFVEN_FLOOR, fastSpeed } from './plasmaInputs';
+import { ALFVEN_CAP, fastSpeed } from './plasmaInputs';
 import type { PlasmaCells } from './plasmaInputs';
 import { GLSL_FLUX, GLSL_STATE, SIM_NX, SIM_NY, VERT } from './fluidSim';
 
-export { ALFVEN_FLOOR, fastSpeed };
+export { ALFVEN_CAP, fastSpeed };
 
 /** The share of the largest step a cell could take that each step does take, as the blast's. */
 export const PLASMA_CFL = 0.45;
 /** The pellet material's share of a cell's density over which a cell goes from empty space to plasma. */
 export const PLASMA_FROM = 0.02;
 export const PLASMA_FULL = 0.2;
+
+/** The field solve a new solver starts with: sweeps after each step and the over-relaxation factor. */
+export const PLASMA_FIELD_SOLVE = { kind: 'sor' as const, sweeps: 20, omega: 1.9 };
 
 /** The slowest the fastest signal is ever taken to be, as the blast's. */
 const SLOWEST = 0.02;
@@ -83,7 +86,8 @@ uniform float uDx;
 
 const float PLASMA_FROM = ${PLASMA_FROM};
 const float PLASMA_FULL = ${PLASMA_FULL};
-const float ALFVEN_FLOOR = ${ALFVEN_FLOOR};
+// The gas a field moves is made heavier by B² over this: ALFVEN_CAP squared (plasmaInputs.ts).
+const float CAP2 = ${(ALFVEN_CAP * ALFVEN_CAP).toFixed(1)};
 
 bool solid(ivec2 c) {
   return c.x < uShip.x && c.y < uShip.y;
@@ -180,17 +184,16 @@ vec4 flipR(vec4 w) {
 ${GLSL_FLUX}
 // The field's part in a cell's fastest signal, before the density divides it: the field
 // squared, counted only as far as the cell is plasma. Empty space carries no waves here.
-float fieldOf(ivec2 c, float frac) {
-  vec2 g = slopeOf(uCurP, c);
-  float r = radiusOf(c.y);
-  return plasmaShare(frac) * dot(g, g) / (r * r);
+// across and outward are psi's differences over two cells along the axis and out from it.
+float fieldOf(float frac, float across, float outward, float r) {
+  return plasmaShare(frac) * (across * across + outward * outward) / (4.0 * uDx * uDx * r * r);
 }
 
 // The flux code's Riemann solver with the field in its wave speeds: a twin of riemann() in
 // fluidSim.ts, which has only the speed of sound. bL and bR are fieldOf() either side.
 vec4 riemannB(vec4 L, vec4 R, float bL, float bR) {
-  float aL = sqrt(uGamma * L.w / L.x + bL / max(L.x, ALFVEN_FLOOR));
-  float aR = sqrt(uGamma * R.w / R.x + bR / max(R.x, ALFVEN_FLOOR));
+  float aL = sqrt(uGamma * L.w / L.x + bL / (L.x + bL / CAP2));
+  float aR = sqrt(uGamma * R.w / R.x + bR / (R.x + bR / CAP2));
   float sL = min(L.y - aL, R.y - aR);
   float sR = max(L.y + aL, R.y + aR);
   vec4 UL = toCons(L);
@@ -256,11 +259,29 @@ void main() {
   vec4 ym1 = cell(c + ivec2(0, -1), fym1);
   vec4 yp1 = cell(c + ivec2(0, 1), fyp1);
   vec4 yp2 = cell(c + ivec2(0, 2), fyp2);
-  float b0 = fieldOf(c, f0);
-  float bxm1 = fieldOf(c + ivec2(-1, 0), fxm1);
-  float bxp1 = fieldOf(c + ivec2(1, 0), fxp1);
-  float bym1 = fieldOf(c + ivec2(0, -1), fym1);
-  float byp1 = fieldOf(c + ivec2(0, 1), fyp1);
+
+  // psi at the cell and the twelve round it, fetched once for everything below.
+  float p0 = field.x;
+  float pxm2 = psiOf(uCurP, c + ivec2(-2, 0));
+  float pxm1 = psiOf(uCurP, c + ivec2(-1, 0));
+  float pxp1 = psiOf(uCurP, c + ivec2(1, 0));
+  float pxp2 = psiOf(uCurP, c + ivec2(2, 0));
+  float pym2 = psiOf(uCurP, c + ivec2(0, -2));
+  float pym1 = psiOf(uCurP, c + ivec2(0, -1));
+  float pyp1 = psiOf(uCurP, c + ivec2(0, 1));
+  float pyp2 = psiOf(uCurP, c + ivec2(0, 2));
+  float pmm = psiOf(uCurP, c + ivec2(-1, -1));
+  float pmp = psiOf(uCurP, c + ivec2(-1, 1));
+  float ppm = psiOf(uCurP, c + ivec2(1, -1));
+  float ppp = psiOf(uCurP, c + ivec2(1, 1));
+  float rB = float(c.y) * uDx;
+  float rT = rB + uDx;
+  float rC = rB + 0.5 * uDx;
+  float b0 = fieldOf(f0, pxp1 - pxm1, pyp1 - pym1, rC);
+  float bxm1 = fieldOf(fxm1, p0 - pxm2, pmp - pmm, rC);
+  float bxp1 = fieldOf(fxp1, pxp2 - p0, ppp - ppm, rC);
+  float bym1 = fieldOf(fym1, ppm - pmm, p0 - pym2, radiusOf(c.y - 1));
+  float byp1 = fieldOf(fyp1, ppp - pmp, pyp2 - p0, radiusOf(c.y + 1));
 
   if (solid(home(c + ivec2(-1, 0)))) { xm1 = flipX(w0); fxm1 = f0; bxm1 = b0; xm2 = flipX(xp1); fxm2 = fxp1; }
   else if (solid(home(c + ivec2(-2, 0)))) { xm2 = flipX(xm1); fxm2 = fxm1; }
@@ -277,20 +298,19 @@ void main() {
   vec4 fyB = faceFluxB(ym2.xzyw, ym1.xzyw, w0.xzyw, yp1.xzyw, fym2, fym1, f0, fyp1, bym1, b0, syB).xzyw;
   vec4 fyT = faceFluxB(ym1.xzyw, w0.xzyw, yp1.xzyw, yp2.xzyw, fym1, f0, fyp1, fyp2, b0, byp1, syT).xzyw;
 
-  float rB = float(c.y) * uDx;
-  float rT = rB + uDx;
-  float rC = rB + 0.5 * uDx;
   float k1 = uDt / uDx;
   float k2 = uDt / (rC * uDx);
 
   // The field's push. The current round the axis is minus the rule's left side over r, and
   // the force on it is that current over r times psi's slope. On the plasma it counts only as
-  // far as the cell is plasma, and its acceleration is that of gas no thinner than
-  // ALFVEN_FLOOR: the same floor the time step's fastest signal has, so the two agree.
+  // far as the cell is plasma, and it moves the gas as if the gas were heavier by B² over the
+  // cap squared: the same weight the time step's fastest signal gives it, so the two agree.
   float share = plasmaShare(f0);
-  vec2 slope = slopeOf(uCurP, c);
-  vec2 force = edge ? vec2(0.0) : -ruleOf(uCurP, c) * slope / (rC * rC);
-  vec2 push = held ? vec2(0.0) : force * share * w0.x / max(w0.x, ALFVEN_FLOOR);
+  vec3 st = stencil(c.y);
+  float rule = (pxm1 + pxp1 + st.x * pyp1 + st.y * pym1 - st.z * p0) / (uDx * uDx);
+  vec2 slope = vec2(pxp1 - pxm1, pyp1 - pym1) / (2.0 * uDx);
+  vec2 force = edge ? vec2(0.0) : -rule * slope / (rC * rC);
+  vec2 push = held ? vec2(0.0) : force * share * w0.x / (w0.x + b0 / CAP2);
 
   vec4 U1 = toCons(w0) - k1 * (fxR - fxL) - k2 * (rT * fyT - rB * fyB)
           + uDt * vec4(0.0, push.x, push.y + w0.w / rC, dot(push, w0.yz));
@@ -299,11 +319,8 @@ void main() {
   // psi goes with the plasma. Hoops and the grid's open edges keep theirs.
   float psi1 = field.x;
   if (!held && !edge) {
-    float p0 = field.x;
-    float alongX = carried(w0.y, psiOf(uCurP, c + ivec2(-2, 0)), psiOf(uCurP, c + ivec2(-1, 0)), p0,
-                           psiOf(uCurP, c + ivec2(1, 0)), psiOf(uCurP, c + ivec2(2, 0)));
-    float alongR = carried(w0.z, psiOf(uCurP, c + ivec2(0, -2)), psiOf(uCurP, c + ivec2(0, -1)), p0,
-                           psiOf(uCurP, c + ivec2(0, 1)), psiOf(uCurP, c + ivec2(0, 2)));
+    float alongX = carried(w0.y, pxm2, pxm1, p0, pxp1, pxp2);
+    float alongR = carried(w0.z, pym2, pym1, p0, pyp1, pyp2);
     psi1 = p0 - share * (uDt / uDx) * (w0.y * alongX + w0.z * alongR);
   }
 
@@ -412,7 +429,7 @@ void main() {
         vec2 g = slopeOf(uSrcP, c);
         float r = radiusOf(c.y);
         float b = plasmaShare(frac) * dot(g, g) / (r * r);
-        one.x = length(w.yz) + sqrt(uGamma * w.w / w.x + b / max(w.x, ALFVEN_FLOOR));
+        one.x = length(w.yz) + sqrt(uGamma * w.w / w.x + b / (w.x + b / CAP2));
       } else {
         vec4 totals = texelFetch(uSrcS, c, 0);
         bool held = texelFetch(uSrcP, c, 0).y < -0.5;
@@ -629,7 +646,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     const at = targets[current];
     gl.useProgram(relaxer);
     gl.uniform1i(xloc.psi, 0);
-    gl.uniform1f(xloc.omega, Math.min(2, Math.max(1, sim.fieldSolve.omega ?? DEFAULT_OMEGA)));
+    gl.uniform1f(xloc.omega, Math.min(2, Math.max(1, sim.fieldSolve.omega ?? PLASMA_FIELD_SOLVE.omega)));
     common(xloc.grid, xloc.dx, xloc.ship);
     gl.viewport(0, 0, SIM_NX, SIM_NY);
     for (let n = 0; n < sweeps; n++) {
@@ -648,7 +665,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     texture: targets[0].state,
     scalarTexture: targets[0].scalar,
     psiTexture: targets[0].psi,
-    fieldSolve: { kind: 'sor', sweeps: DEFAULT_SWEEPS, omega: DEFAULT_OMEGA } as PlasmaSim['fieldSolve'],
+    fieldSolve: { ...PLASMA_FIELD_SOLVE } as PlasmaSim['fieldSolve'],
     get time() {
       return time;
     },
@@ -782,7 +799,3 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   };
   return sim;
 }
-
-/** Sweeps of the field solve after each step, and its over-relaxation factor, until measured otherwise. */
-const DEFAULT_SWEEPS = 20;
-const DEFAULT_OMEGA = 1.9;
