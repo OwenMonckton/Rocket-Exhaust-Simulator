@@ -70,6 +70,12 @@ describe('a frame never asks the solver for more than its share of steps', () =>
       expect(ask.until).toBeLessThanOrEqual(endSim + 1e-9);
     }
   });
+  it('asks for no more than the pace the machine has been brought down to', () => {
+    const track = firstCharge();
+    expect(blastStepRequest(track, PERIOD + 0.02, 40)!.maxSteps).toBe(40);
+    expect(blastStepRequest(track, PERIOD + 0.02, 5000)!.maxSteps).toBe(MAX_BLAST_STEPS);
+    expect(blastStepRequest(track, PERIOD + 0.02, NaN)!.maxSteps).toBe(MAX_BLAST_STEPS);
+  });
   it('asks for nothing with no blast running', () => {
     expect(blastStepRequest(newBlastTrack(), 3)).toBeNull();
   });

@@ -23,6 +23,7 @@ import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
 import {
   beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
 } from './blastFrame';
+import { createBlastPacer } from './blastPace';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -172,10 +173,22 @@ export function createRuntime(
   let blastLayer: BlastLayer | null = null;
   let blastLayers = 0;
   let blastFallback = false;
+  // The blast's steps follow the machine: fewer a frame where frames come late while it steps.
+  const blastPacer = createBlastPacer();
+  let blastTookSteps = false;
+  // The page was hidden or shown since the last frame, so that frame's gap is the tab's, not the machine's.
+  let blastAway = false;
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (blastAway = true));
 
   /** One frame of a plate engine's blast: start, step and read it, and say what to draw. */
   const runBlast = (cfg: EngineConfig, flight: FlightState, result: SimResult, pulse: NonNullable<SimResult['pulse']>, faceX: number, centreY: number, ppm: number, timeS: number, gapS: number) => {
     const layer = plume?.blast ?? null;
+    // This frame's gap is the time the frame before took, with or without blast steps in it.
+    // A frame while the page is hidden, or the first after it comes back, says nothing about the machine.
+    const away = blastAway || (typeof document !== 'undefined' && document.hidden);
+    blastAway = false;
+    const pace = blastPacer.next(away ? 0 : gapS * 1000, blastTookSteps);
+    blastTookSteps = false;
     if (layer !== blastLayer) {
       blastLayer = layer;
       blastLayers++;
@@ -213,9 +226,11 @@ export function createRuntime(
           early: null,
         }, pulse.inAir);
       }
-      const ask = blastStepRequest(blasts, timeS);
+      const ask = blastStepRequest(blasts, timeS, pace);
       if (ask) {
+        const before = layer.time;
         const regridded = layer.step(ask.until, ask.maxSteps, view);
+        blastTookSteps = layer.time > before;
         // A reading comes back a frame or more after it was asked for, with the stamp it was asked with.
         const back = layer.plate(0, false);
         if (back && blasts.run && blastGrid && blastWantsReading(blasts, back.stamp)) {
@@ -511,6 +526,7 @@ export function createRuntime(
     if (!pulse && blasts.engine !== null) {
       // Another engine is on the stand: everything starts afresh if a plate engine comes back.
       if (blastNotOffered(blasts)) blastLayer?.clear();
+      blastTookSteps = false;
       blastFallback = false;
     }
 

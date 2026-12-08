@@ -204,10 +204,14 @@ export function blastSimChosen(track: BlastTrack): void {
   track.lateArrivals = 0;
 }
 
-/** How far to ask the solver to go this frame: never more than a frame's steps, however long the frame took. */
-export function blastStepRequest(track: BlastTrack, nowS: number): { until: number; maxSteps: number } | null {
+/**
+ * How far to ask the solver to go this frame: never more than a frame's steps, however long the
+ * frame took, and no more than `pace`, what this machine has been brought down to (blastPace.ts).
+ */
+export function blastStepRequest(track: BlastTrack, nowS: number, pace: number = MAX_BLAST_STEPS): { until: number; maxSteps: number } | null {
   if (!track.run) return null;
-  return { until: simTarget(nowS, track.run), maxSteps: MAX_BLAST_STEPS };
+  const maxSteps = pace >= 0 && pace < MAX_BLAST_STEPS ? Math.floor(pace) : MAX_BLAST_STEPS;
+  return { until: simTarget(nowS, track.run), maxSteps };
 }
 
 /**

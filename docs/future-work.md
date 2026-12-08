@@ -3614,13 +3614,8 @@ ever shown on such a grid, but the picture there is missing its jet.
   cells.
 - `KINETIC_SHARE` and `FIREBALL_HEAT_J_KG` against a source.
 - A visible browser window at its real frame rate; other graphics cards; a phone.
-- A slow machine. The blast takes up to 128 steps every frame with none of the pacing the plume
-  solver has. It only gives way to the drawn blast when the gas has not reached the plate by
-  the next charge, which at 10 frames a second it still does, and a frame gap over a quarter
-  of a second is taken for a hidden tab and does not count. So on a slow machine or a phone
-  the simulated blast, which is the default, may drag the frame rate until the user picks
-  Drawn. Pacing the steps by the frame's time would fix it; it changes the three measured
-  numbers and was not built or measured.
+- A slow machine: the blast took up to 128 steps every frame with no pacing. Built the same
+  day; see "Pacing the blast to the machine" below.
 - The two readings of the push are taken when the clock says the run is 0.8 and all the way
   through, not when the solver is. A solver 2 or 3% behind at the 0.8 mark loses that blast's
   figure, and the row says "blast cut short", which is not quite what happened.
@@ -3631,3 +3626,60 @@ ever shown on such a grid, but the picture there is missing its jet.
 - One open choice: the figure moves a few percent with zoom and is blank at the default zoom
   until the user zooms in. Measuring always on one fixed grid would stop both, at the cost of
   cutting the picture off about 40 m from a 10 m plate.
+
+### Pacing the blast to the machine (8 December 2026)
+
+The blast took up to 128 solver steps every frame whatever the graphics card could manage, and
+only gave way to the drawn blast when its gas had not reached the plate by the next charge.
+
+**What was seen first.** Orion 10 m firing in a vacuum, zoomed in three steps, in the app's
+browser pane with frames driven by a 16 ms timer. With no blast, frames came every 17 ms. With
+blasts, the card took two to four frames on time and then held one for 300 to 600 ms, over and
+over (`17 16 386 17 17 390 16 17 389 17 17 17 494 ...`): 32 frames over 50 ms in 14 seconds, and
+it never stopped. The row read "blast cut short" throughout. The card was the same RTX 3060
+that kept its frame rate in the checks above, so something else was loading it or the pane was
+holding it back that day; which was not found out. It stood in for a slow machine.
+
+**What was done** (`src/sim/blastPace.ts`, carried out in `runtime.ts`):
+
+- The most steps a frame may take now follows the machine. Blast frames are reviewed six at a
+  time by their mean, because a card behind on its work does not make every frame late: it
+  takes a few on time and holds one. Two late reviews running and the steps are cut, to between
+  a half and seven tenths of what they were by how late, and again at each late review after,
+  never below 4.
+- Late is judged against the page's own frames while no blast is stepping, not against a fixed
+  60 Hz: slower than 21 ms and slower than 1.3 times those. So a 30 Hz display, or a page the
+  browser hands frames to slowly, is not taken for a slow machine.
+- One long frame is let go. A frame while the page is hidden, and the first after it is shown
+  again, are left out altogether.
+- After 240 blast frames on time it tries for 15% more, gives that up at the first late review,
+  and waits twice as long before the next try each time one fails.
+- With fewer steps the gas runs behind the clock. The caption then says "Blast running behind
+  on this machine", and two blasts running whose gas has not reached the plate by the next
+  charge switch the blast to Drawn, as before, with the menu's tip saying why.
+- A machine that keeps up stays at 128, so `MAX_BLAST_STEPS`, `SIM_ARRIVAL_S` and `RUN_ARRIVALS`
+  stand, and every table above with them. The measuring tools in `src/dev/accuracy.ts` do not
+  go through the pacer.
+
+**What it did**, the same set-up: eight frames over 50 ms in the first four seconds of firing
+(the longest 410 ms), then the blast went to Drawn with the tip "This blast needs more steps
+than there is time for between charges, so it is drawn", and in the next twenty seconds no
+frame took longer than 32 ms (about 56 a second).
+
+**What it costs, and what was not checked:**
+
+- A machine that could show the simulated blast with a stutter now shows the drawn one
+  smoothly, and gets no simulated figures. Choosing Simulated again, or zooming, tries afresh,
+  starting from the steps it was cut to.
+- **Not seen on a machine that keeps up.** The pane was slow on the day, so the simulated
+  figure (-9.5% in the check after the review) was not seen again after this change. That such a
+  machine is left at 128 steps rests on the tests, not on a look.
+- A real display at its own frame rate, a phone, and another graphics card: still not tried.
+- The cut steps are kept when another plate engine goes on the stand, on the view that the
+  machine is the same machine. A finer or coarser view costs the same for each step.
+- `npx tsc --noEmit -p .` and `npm run build` pass. `npx vitest run` (77 files, 1,240 tests)
+  passed in full once during the work; in the last three runs one test failed, the chemistry
+  cache's speed test ("finds a pair's mixtures quickly enough for a click" in
+  `src/physics/chem/pair.test.ts`). It fails the same way with this change set aside and passes
+  run alone, so it is the loaded machine, the same day's, and not this work. It was not looked
+  into further.
