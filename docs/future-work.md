@@ -3973,3 +3973,45 @@ push to it from the loop formula, without following the field as the plasma sque
 hoops' currents will not rise and the field will not bulge in the simulated picture, and that
 is to be said where the figures are shown. The plasma-and-field solver on this branch stays as
 it is, unused. No work on the fallback has begun: it needs its own design and plan first.
+
+## The fallback for the magnetic pulse engines: first measurements (8 December 2026)
+
+Owen said to start the fallback the same day. The design is
+`docs/superpowers/specs/2026-12-08-magpulse-field-push-design.md`: the hoops' field is not
+solved but kept as the loop formula has it, it presses on the plasma as a pressure, and a
+squeeze rule strengthens it where the plasma fills the nozzle. It is built as a second way of
+running the proving step's solver (`field: 'fixed'` in `src/render/plasmaSim.ts`), with its
+rules as tested functions in `src/render/fieldPush.ts` and a tool `pushPulse` in
+`src/dev/accuracy.ts`. Branch `magpulse-field-push`, nothing merged, nothing in the app uses it.
+
+**It does not work yet, and it stopped here for Owen to see.** No cell went bad in any run. All
+figures are from the stock Mini-Mag Orion on Intel UHD 730, formula's push 1,100,000 N s.
+
+| What was run | Push, of the formula's | Pellet out past the hoops | Steps | Seconds |
+|---|---|---|---|---|
+| The field switched off (plain gas) | 3.05%, all of it gas on the ship's face | 72% | 2,336 | 4 |
+| Force as minus the pressure's slope through the plasma's body, squeeze's own slope left out | -51% (backwards) | 59% | 15,630 | 28 |
+| The same with the squeeze's slope put in | 174% | 36% | over 40,000, stopped | 76 |
+| The pressure borne where the plasma ends (the design as it now stands) | 2.04% | 73% | 7,830 | 14 |
+| The same with no speed cap, as a test only | 2.9% so far | none | over 40,000, stopped | 74 |
+
+What each row shows:
+
+- **Off:** the field gives no push when there is no field, as it must.
+- **Through the body:** two wrong forms. The second gives more push than the pulse's energy
+  could give if all of it went one way, so it makes energy from nothing.
+- **Where the plasma ends:** the right form (the work it does is exactly the change in the
+  squeezed field's energy), but the pressure lands on the thin gas at the plasma's edge, and
+  the speed cap (`ALFVEN_CAP`, 4) throws most of it away there. The result is hardly different
+  from no field. The hot ball in an even field did not stop at all.
+- **No cap:** the field then holds the plasma (nothing got past the hoops) and the ball stops
+  and bounces at 0.375 against the textbook's 0.6, but the steps become so short that a pulse
+  was a tenth done after 40,000 steps. The ball took 23,800 steps and 56 seconds.
+
+So the fallback has the same trade the full solver had: with the cap the field's hold is
+lost, without it the cost is far out of reach. It is cheaper a step and has no edges to lose
+force into, but it is not yet a simulation of a magnetic nozzle.
+
+**Not tried:** a cap between the two; putting the pressure on plasma that is dense enough for
+the cap not to bite (counting a cell as plasma by its density, not by what share of its gas is
+the pellet's); the other five engines; the sliders' ends; the cost a frame.

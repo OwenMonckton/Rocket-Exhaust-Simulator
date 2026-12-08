@@ -62,14 +62,21 @@ export function nozzleLine(hold: Uint8Array, cell: number, upstream: number): Fl
   return line;
 }
 
+/** The field's pressure on plasma: the hoops' field squared (`b2`) over two, times the squeeze squared. */
+export function fieldPressure(b2: number, squeeze: number): number {
+  return 0.5 * b2 * squeeze * squeeze;
+}
+
 /**
- * The push on a cell, per volume: minus the slope of the field's pressure (`slopeX`, `slopeR`:
- * the slope of B²/2 as the loop formula has it), times the squeeze squared, counted as far as
- * the cell is plasma (`share`), and moving thin plasma as if it were heavier by the squeezed B²
- * over the cap squared, as the time step's fastest signal has it.
+ * The push on a cell, per volume. The field is kept out of the plasma, so its pressure bears on
+ * the plasma where the plasma ends: the pressure times the slope of how far cells are plasma
+ * (`shareSlopeX`, `shareSlopeR`), which points into the plasma. Inside the plasma and in empty
+ * space that slope is nothing and so is the push. This is the form that neither makes nor
+ * loses energy: the work it does is the change in the squeezed field's energy. Thin plasma is
+ * moved as if it were heavier by twice the pressure over the cap squared, as the time step's
+ * fastest signal has it.
  */
-export function fieldPushOf(slopeX: number, slopeR: number, share: number, density: number, b2: number, squeeze: number): { x: number; r: number } {
-  const k2 = squeeze * squeeze;
-  const weight = (share * k2 * density) / (density + (k2 * b2) / (ALFVEN_CAP * ALFVEN_CAP));
-  return { x: -slopeX * weight, r: -slopeR * weight };
+export function fieldPushOf(shareSlopeX: number, shareSlopeR: number, density: number, pressure: number): { x: number; r: number } {
+  const weight = (pressure * density) / (density + (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP));
+  return { x: shareSlopeX * weight, r: shareSlopeR * weight };
 }

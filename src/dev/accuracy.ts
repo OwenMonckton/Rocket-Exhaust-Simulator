@@ -62,7 +62,8 @@ import { gridLength } from '../render/plume';
 import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, simInputs, spikeSimInputs, wholeNozzleFlow } from '../render/plumeParams';
 import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { ALFVEN_CAP, BALL_MIN_CELLS, BALL_NOZZLE_SHARE, VACUUM_SHARE, VACUUM_SOUND, plasmaCells, plasmaGrid, plasmaUnits, type PlasmaCells, type PlasmaGrid, type PlasmaUnits } from '../render/plasmaInputs';
-import { PLASMA_FIELD_SOLVE, createPlasmaSim, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
+import { filledShare, nozzleLine, squeezeOf } from '../render/fieldPush';
+import { PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
 import { blastArrival } from '../render/pulseView';
 
 interface Context {
@@ -1568,9 +1569,9 @@ function ballCase(): { cells: PlasmaCells; setup: PlasmaSetup; field: number; ce
  * when psi at a probe half as far out again as the textbook radius had fallen 15% (the field
  * being pushed out past it), with the step then.
  */
-async function ballRun(fieldSolve: FieldSolve) {
+async function ballRun(fieldSolve: FieldSolve, fixed = false) {
   const b = ballCase();
-  const run = plasmaRunner(b.cells, b.setup, fieldSolve);
+  const run = plasmaRunner(b.cells, fixed ? { ...b.setup, field: 'fixed' } : b.setup, fieldSolve);
   const probeRow = Math.floor((1.5 * BALL_STOP) / b.cell);
   const probeAtStart = b.cells.psi[probeRow * SIM_NX + b.centre];
   let stoppedAt = 0;
@@ -1607,10 +1608,10 @@ let ballReference: { fellAt: number | null } | null = null;
  * (E / (pi B²))^(1/3) and bounce. `lagSteps` is how many steps later the field at the probe
  * moved than with 200 sweeps a step, taken as fully solved (run once and kept).
  */
-export async function plasmaBall(fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE): Promise<{ stoppedAt: number; textbook: number; offPct: number; bounced: boolean; lagSteps: number; steps: number; badCells: number }> {
-  if (!ballReference) ballReference = await ballRun({ kind: 'sor', sweeps: LAG_REFERENCE_SWEEPS, omega: fieldSolve.omega });
-  const run = await ballRun(fieldSolve);
-  const lag = run.fellAt !== null && ballReference.fellAt !== null && run.stepAtFall > 0 ? (run.fellAt - ballReference.fellAt) / run.stepAtFall : NaN;
+export async function plasmaBall(fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE, fixed = false): Promise<{ stoppedAt: number; textbook: number; offPct: number; bounced: boolean; lagSteps: number; steps: number; badCells: number }> {
+  if (!ballReference && !fixed) ballReference = await ballRun({ kind: 'sor', sweeps: LAG_REFERENCE_SWEEPS, omega: fieldSolve.omega });
+  const run = await ballRun(fieldSolve, fixed);
+  const lag = run.fellAt !== null && ballReference && ballReference.fellAt !== null && run.stepAtFall > 0 ? (run.fellAt - ballReference.fellAt) / run.stepAtFall : NaN;
   return {
     stoppedAt: sig(run.stoppedAt), textbook: BALL_STOP, offPct: pct(run.stoppedAt / BALL_STOP - 1),
     bounced: run.bounced, lagSteps: Math.round(lag), steps: run.steps, badCells: run.bad,
@@ -1668,12 +1669,13 @@ export async function plasmaEnergy(preset = 'mini-mag-orion', edges: 'open' | 'h
  * coil current; the pulse rate only spaces pulses apart). Steps for the pulse, anything not a
  * number, and the share of the pellet that left the nozzle other than through its last hoop.
  */
-export async function plasmaEnds(only?: string): Promise<{ case: string; stepsForPulse: number; badCells: number; leakedPct: number; throughPct: number }[]> {
+export async function plasmaEnds(only?: string, fixed = false): Promise<{ case: string; stepsForPulse: number; badCells: number; leakedPct: number; throughPct: number }[]> {
   const rows: { case: string; stepsForPulse: number; badCells: number; leakedPct: number; throughPct: number }[] = [];
   const one = async (name: string, cfg: EngineConfig) => {
     let c: PlasmaCase;
     try {
       c = plasmaCase(cfg);
+      if (fixed) c = fixedField(c);
     } catch (err) {
       rows.push({ case: `${name} (${(err as Error).message})`, stepsForPulse: 0, badCells: 0, leakedPct: 0, throughPct: 0 });
       return;
@@ -1705,6 +1707,57 @@ export async function plasmaEnds(only?: string): Promise<{ case: string; stepsFo
           }
   }
   return rows;
+}
+
+/** The same pulse with the field not solved: fixed as the loop formula has it, pushing by the squeeze rule (fieldPush.ts). */
+function fixedField(c: PlasmaCase, fieldTimes = 1): PlasmaCase {
+  const cells = fieldTimes === 1 ? c.cells : { ...c.cells, psi: c.cells.psi.map((v) => v * fieldTimes) };
+  return { ...c, cells, setup: { ...c.setup, field: 'fixed' } };
+}
+
+/** The squeeze at its most along the nozzle as the gas stands, by the processor's own rules. */
+function squeezeNow(c: PlasmaCase, sim: PlasmaSim, line: Float32Array): number {
+  const state = read(sim.texture, SIM_NX, SIM_NY);
+  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
+  let most = 1;
+  for (let i = 0; i < SIM_NX; i++) {
+    if (!(line[i] > 0)) continue;
+    const share = (j: number) => {
+      if (plasmaSolid(c.setup, i, j)) return 0;
+      const k = 4 * (j * SIM_NX + i);
+      return plasmaShare(Math.min(1, Math.max(0, scalar[k] / Math.max(state[k], 1e-6))));
+    };
+    most = Math.max(most, squeezeOf(filledShare(share, line[i], c.grid.cell, SIM_NY)));
+  }
+  return most;
+}
+
+/**
+ * One pulse with the field not solved, N s: the field's push on the plasma (the ship gets the
+ * equal and opposite), the gas's on the ship's face, the two together beside the formula's;
+ * the squeeze at its most; how the pellet left; steps and bad cells. `fieldTimes` scales the
+ * hoops' field: 0 is the plain gas, which the field must not push at all.
+ */
+export async function pushPulse(preset = 'mini-mag-orion', fieldTimes = 1): Promise<{
+  fieldNs: number; shipNs: number; formulaNs: number; ofFormulaPct: number; squeezeMost: number; lastFifthAddedPct: number;
+  leakedPct: number; throughPct: number; steps: number; badCells: number; finished: boolean;
+}> {
+  const c = fixedField(plasmaCase(engineConfig(preset)), fieldTimes);
+  const line = nozzleLine(c.cells.hold, c.grid.cell, c.setup.upstream);
+  let most = 1;
+  let frame = 0;
+  const pulse = await runPulse(c, undefined, (r) => {
+    if (frame++ % 4 === 0) most = Math.max(most, squeezeNow(c, r.sim, line));
+  });
+  const si = c.units.impulseNs;
+  const total = pulse.push.gridNs + pulse.push.shipNs;
+  const before = pulse.pushAtFourFifths ? pulse.pushAtFourFifths.gridNs + pulse.pushAtFourFifths.shipNs : NaN;
+  return {
+    fieldNs: sig(pulse.push.gridNs * si), shipNs: sig(pulse.push.shipNs * si), formulaNs: sig(c.start.formulaKickNs),
+    ofFormulaPct: pct((total * si) / c.start.formulaKickNs), squeezeMost: sig(most), lastFifthAddedPct: pct((total - before) / total),
+    leakedPct: pct(pulse.leaked), throughPct: pct(pulse.through), steps: pulse.run.steps,
+    badCells: plasmaTotals(pulse.run.sim, c.setup).bad, finished: pulse.finished,
+  };
 }
 
 /**
@@ -1753,7 +1806,7 @@ export async function plasmaVista(): Promise<{ shareTurnedPct: number; paperPct:
  * to return before the work was done on an Intel UHD 730 through Direct3D: it gave figures eight
  * times too low.) `blast: true` times the blast's own solver the same way, for comparison.
  */
-export function plasmaCost(steps: number, fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE, blast = false): number {
+export function plasmaCost(steps: number, fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE, blast = false, fixed = false): number {
   let frame: () => void;
   if (blast) {
     const run = blastRunner(blastCase(engineConfig('orion-10m'), IN_SPACE));
@@ -1762,7 +1815,8 @@ export function plasmaCost(steps: number, fieldSolve: FieldSolve = PLASMA_FIELD_
       readBlock(run.sim.texture, 0, 0, 1, 1);
     };
   } else {
-    const c = plasmaCase(engineConfig('mini-mag-orion'));
+    const stock = plasmaCase(engineConfig('mini-mag-orion'));
+    const c = fixed ? fixedField(stock) : stock;
     const run = plasmaRunner(c.cells, c.setup, fieldSolve);
     frame = () => {
       run.sim.advance(Infinity, steps);

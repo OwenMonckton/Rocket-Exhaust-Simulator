@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_NX, SIM_NY } from './fluidSim';
 import { ALFVEN_CAP } from './plasmaInputs';
-import { SQUEEZE_FILL_MAX, fieldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
+import { SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
 
 describe('the squeeze rule: the field crowded into what the plasma leaves', () => {
   it('leaves the field alone with no plasma and doubles it with half the circle filled', () => {
@@ -62,24 +62,28 @@ describe('the nozzle’s line: the hoops’ radii joined by straight lines', () 
 });
 
 describe('the field’s push on a cell', () => {
-  it('is down the slope of the field’s pressure, as far as the cell is plasma', () => {
-    // Dense plasma: the cap makes no odds.
-    const push = fieldPushOf(3, -2, 1, 1e9, 0, 1);
-    expect(push.x).toBeCloseTo(-3, 6);
-    expect(push.r).toBeCloseTo(2, 6);
-    expect(fieldPushOf(3, -2, 0, 1e9, 0, 1)).toEqual({ x: -0, r: 0 });
-    expect(fieldPushOf(3, -2, 0.5, 1e9, 0, 1).x).toBeCloseTo(-1.5, 6);
+  it('is the hoops’ field squared over two, times the squeeze squared, as a pressure', () => {
+    expect(fieldPressure(8, 1)).toBe(4);
+    expect(fieldPressure(8, 3)).toBe(36);
   });
 
-  it('grows with the square of the squeeze', () => {
-    expect(fieldPushOf(1, 0, 1, 1e9, 0, 4).x).toBeCloseTo(-16, 5);
+  it('presses on the plasma where it ends: the pressure times the slope of how far cells are plasma', () => {
+    // Dense plasma: the cap makes no odds. Plasma thickening toward +x is pushed toward +x,
+    // which is into itself.
+    const push = fieldPushOf(3, -2, 1e9, 5);
+    expect(push.x).toBeCloseTo(15, 5);
+    expect(push.r).toBeCloseTo(-10, 5);
   });
 
-  it('moves thin plasma as if it were heavier by the squeezed field squared over the cap squared', () => {
+  it('is nothing inside the plasma, in empty space, and with no field', () => {
+    expect(fieldPushOf(0, 0, 1, 5)).toEqual({ x: 0, r: 0 });
+    expect(fieldPushOf(3, -2, 1, 0)).toEqual({ x: 0, r: -0 });
+  });
+
+  it('moves thin plasma as if it were heavier by twice the pressure over the cap squared', () => {
     const density = 0.001;
-    const b2 = 2;
-    const squeeze = 3;
-    const heavier = density + (squeeze * squeeze * b2) / (ALFVEN_CAP * ALFVEN_CAP);
-    expect(fieldPushOf(1, 0, 1, density, b2, squeeze).x).toBeCloseTo((-9 * density) / heavier, 12);
+    const pressure = fieldPressure(2, 3);
+    const heavier = density + (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP);
+    expect(fieldPushOf(1, 0, density, pressure).x).toBeCloseTo((pressure * density) / heavier, 12);
   });
 });

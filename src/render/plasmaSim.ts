@@ -14,6 +14,7 @@
 // pressure, on the end of the ship.
 //
 // In the solver's units the magnetic constant is 1.
+import { SQUEEZE_FILL_MAX, nozzleLine } from './fieldPush';
 import { EDGE_BLOCK, EDGE_EASE, blockCurrents, edgeModel, edgeShift, type EdgeModel } from './plasmaEdges';
 import { ALFVEN_CAP, fastSpeed } from './plasmaInputs';
 import type { PlasmaCells } from './plasmaInputs';
@@ -60,6 +61,15 @@ export interface PlasmaSetup {
    * end of. The plasma moves the same either way; only the total differs. For measuring.
    */
   gridPush?: 'applied' | 'whole';
+  /**
+   * 'solved' (the default): the plasma carries the field and empty space settles round it.
+   * 'fixed': the field stays as it is given (the loop formula's) and pushes on the plasma as a
+   * pressure, strengthened at each station by the squeeze rule (fieldPush.ts). Nothing is
+   * settled and the edges do nothing. The push on the ship is then the grid's total (`gridNs`,
+   * the equal and opposite of what the plasma was given) and the ship's face; `hoopsNs` and
+   * the hoops' current read nothing.
+   */
+  field?: 'solved' | 'fixed';
 }
 
 /** Sweeps of the field solve in each round of settling the starting field onto the grid, and the rounds. */
@@ -170,6 +180,8 @@ uniform sampler2D uCurS;
 uniform sampler2D uPrevP;   // psi, same two roles
 uniform sampler2D uCurP;
 uniform int uStage;
+uniform int uFixed;        // 1: the field is not solved; it pushes as a pressure (fieldPush.ts)
+uniform sampler2D uSqueeze; // each column's squeeze squared, one row
 uniform int uWholePush;    // 1: the grid's total takes the field's whole push, not what the plasma was given
 uniform float uDt;
 uniform float uGamma;
@@ -215,6 +227,11 @@ ${GLSL_FLUX}
 // across and outward are psi's differences over two cells along the axis and out from it.
 float fieldOf(float frac, float across, float outward, float r) {
   return plasmaShare(frac) * (across * across + outward * outward) / (4.0 * uDx * uDx * r * r);
+}
+
+// The field squared at a cell, from psi's differences over two cells, whatever the cell holds.
+float rawOf(float across, float outward, float r) {
+  return (across * across + outward * outward) / (4.0 * uDx * uDx * r * r);
 }
 
 // The flux code's Riemann solver with the field in its wave speeds: a twin of riemann() in
@@ -339,6 +356,15 @@ void main() {
   vec2 slope = vec2(pxp1 - pxm1, pyp1 - pym1) / (2.0 * uDx);
   vec2 force = edge ? vec2(0.0) : -rule * slope / (rC * rC);
   vec2 push = held ? vec2(0.0) : force * share * w0.x / (w0.x + b0 / CAP2);
+  if (uFixed == 1) {
+    // The field not solved: as fieldPressure and fieldPushOf in fieldPush.ts. The field's
+    // pressure, B²/2 times the column's squeeze squared, bears on the plasma where it ends.
+    float k2 = texelFetch(uSqueeze, ivec2(c.x, 0), 0).x;
+    float pressure = 0.5 * k2 * rawOf(pxp1 - pxm1, pyp1 - pym1, rC);
+    vec2 shareSlope = vec2(plasmaShare(fxp1) - plasmaShare(fxm1), plasmaShare(fyp1) - plasmaShare(fym1)) / (2.0 * uDx);
+    force = (edge || held) ? vec2(0.0) : pressure * shareSlope;
+    push = force * w0.x / (w0.x + 2.0 * pressure / CAP2);
+  }
 
   vec4 U1 = toCons(w0) - k1 * (fxR - fxL) - k2 * (rT * fyT - rB * fyB)
           + uDt * vec4(0.0, push.x, push.y + w0.w / rC, dot(push, w0.yz));
@@ -346,7 +372,7 @@ void main() {
 
   // psi goes with the plasma. Hoops and the grid's open edges keep theirs.
   float psi1 = field.x;
-  if (!held && !edge) {
+  if (!held && !edge && uFixed == 0) {
     float alongX = carried(w0.y, pxm2, pxm1, p0, pxp1, pxp2);
     float alongR = carried(w0.z, pym2, pym1, p0, pyp1, pyp2);
     psi1 = p0 - share * (uDt / uDx) * (w0.y * alongX + w0.z * alongR);
@@ -420,6 +446,45 @@ void main() {
 }
 `;
 
+// Each column's squeeze, as filledShare and squeezeOf in fieldPush.ts: the squeeze squared in
+// the first number, the squeeze in the second.
+const SQUEEZE = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+
+uniform sampler2D uState;
+uniform sampler2D uScalar;
+uniform sampler2D uLine;    // the nozzle's line: its radius at each column, one row
+uniform float uGamma;
+
+layout(location = 0) out vec4 outK;
+
+${GLSL_STATE}
+${GLSL_PLASMA}
+const int ROWS = ${SIM_NY};
+const float FILL_MAX = ${SQUEEZE_FILL_MAX.toFixed(6)};
+
+void main() {
+  int i = int(gl_FragCoord.x);
+  float line = texelFetch(uLine, ivec2(i, 0), 0).x;
+  float k = 1.0;
+  if (line > 0.0) {
+    float area = 0.0;
+    for (int j = 0; j < ROWS; j++) {
+      float inside = min(1.0, line / uDx - float(j));
+      if (inside <= 0.0) break;
+      ivec2 c = ivec2(i, j);
+      if (solid(c)) continue;
+      float rho = max(texelFetch(uState, c, 0).x, RHO_MIN);
+      area += plasmaShare(clamp(texelFetch(uScalar, c, 0).x / rho, 0.0, 1.0)) * (float(j) + 0.5) * inside;
+    }
+    float filled = min(2.0 * area * uDx * uDx / (line * line), FILL_MAX);
+    if (filled > 0.0) k = 1.0 / (1.0 - filled);
+  }
+  outK = vec4(k * k, k, 0.0, 1.0);
+}
+`;
+
 // Readings over blocks of cells. Mode 0: the fastest signal, |u| plus sound and field together.
 // Mode 1: the pushes, each cell's running total times what it stands for, and the hoops' current.
 // Mode 2: the current round the axis, as blockCurrents in plasmaEdges.ts: in cells that hold no
@@ -435,6 +500,8 @@ uniform ivec2 uSrcSize;
 uniform ivec2 uBlock;
 uniform int uFirst;         // 1 when reading the cells themselves
 uniform int uMode;
+uniform int uFixed;
+uniform sampler2D uSqueeze;
 uniform float uGamma;
 
 layout(location = 0) out vec4 outQ;
@@ -463,6 +530,7 @@ void main() {
         vec2 g = slopeOf(uSrcP, c);
         float r = radiusOf(c.y);
         float b = plasmaShare(frac) * dot(g, g) / (r * r);
+        if (uFixed == 1) b *= texelFetch(uSqueeze, ivec2(c.x, 0), 0).x;
         one.x = length(w.yz) + sqrt(uGamma * w.w / w.x + b / (w.x + b / CAP2));
       } else if (uMode == 2) {
         if (onEdge(c)) continue;
@@ -514,11 +582,12 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program link failed');
     return p;
   };
-  let program: WebGLProgram, relaxer: WebGLProgram, reducer: WebGLProgram;
+  let program: WebGLProgram, relaxer: WebGLProgram, reducer: WebGLProgram, squeezer: WebGLProgram;
   try {
     program = link(PLASMA_FRAG);
     relaxer = link(RELAX);
     reducer = link(REDUCE);
+    squeezer = link(SQUEEZE);
   } catch (err) {
     console.error('Plasma simulation shader failed to build', err);
     return null;
@@ -527,14 +596,16 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   const u = where(program);
   const loc = {
     prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), prevP: u('uPrevP'), curP: u('uCurP'),
-    stage: u('uStage'), wholePush: u('uWholePush'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
+    stage: u('uStage'), wholePush: u('uWholePush'), fixed: u('uFixed'), squeeze: u('uSqueeze'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
   };
   const x = where(relaxer);
   const xloc = { psi: x('uPsi'), colour: x('uColour'), omega: x('uOmega'), scale: x('uScale'), grid: x('uGrid'), dx: x('uDx'), ship: x('uShip') };
+  const z = where(squeezer);
+  const zloc = { state: z('uState'), scalar: z('uScalar'), line: z('uLine'), gamma: z('uGamma'), grid: z('uGrid'), dx: z('uDx'), ship: z('uShip') };
   const q = where(reducer);
   const qloc = {
     src: q('uSrc'), srcS: q('uSrcS'), srcP: q('uSrcP'), srcSize: q('uSrcSize'), block: q('uBlock'), first: q('uFirst'),
-    mode: q('uMode'), gamma: q('uGamma'), grid: q('uGrid'), dx: q('uDx'), ship: q('uShip'),
+    mode: q('uMode'), fixed: q('uFixed'), squeeze: q('uSqueeze'), gamma: q('uGamma'), grid: q('uGrid'), dx: q('uDx'), ship: q('uShip'),
   };
 
   const makeTexture = (format: number, width: number, height: number, filter: number) => {
@@ -569,6 +640,9 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   const spareFbo = target([spare]);
   const blocks = makeTexture(gl.RGBA32F, SMALL_NX, SMALL_NY, gl.NEAREST);
   const blocksFbo = target([blocks]);
+  const lineTexture = makeTexture(gl.R32F, SIM_NX, 1, gl.NEAREST);
+  const squeezeTexture = makeTexture(gl.RGBA32F, SIM_NX, 1, gl.NEAREST);
+  const squeezeFbo = target([squeezeTexture]);
   const one = makeTexture(gl.RGBA32F, 1, 1, gl.NEAREST);
   const oneFbo = target([one]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -596,6 +670,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   let edges: { model: EdgeModel; base: Float32Array; start: Float32Array; shift: Float32Array; now: Float32Array } | null = null;
   let settledFrom: number | null = null;
   let wholePush = false;
+  let fixed = false;
   // A pulse's settled starting field, kept for the next pulse from the same cells.
   const settled = new WeakMap<PlasmaCells, { psi: Float32Array; base: Float32Array; start: Float32Array; from: number | null }>();
   const leftStrip = new Float32Array(2 * SIM_NY);
@@ -620,7 +695,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   };
   const done = () => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    for (const unit of [5, 4, 3, 2, 1, 0]) bind(unit, null);
+    for (const unit of [6, 5, 4, 3, 2, 1, 0]) bind(unit, null);
     sim.texture = targets[current].state;
     sim.scalarTexture = targets[current].scalar;
     sim.psiTexture = targets[current].psi;
@@ -660,6 +735,24 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     bind(0, null);
   };
 
+  // Each column's squeeze from the gas as it stands, for the step that follows.
+  const squeeze = () => {
+    const from = targets[current];
+    gl.useProgram(squeezer);
+    gl.uniform1i(zloc.state, 0);
+    gl.uniform1i(zloc.scalar, 1);
+    gl.uniform1i(zloc.line, 2);
+    gl.uniform1f(zloc.gamma, gamma);
+    common(zloc.grid, zloc.dx, zloc.ship);
+    bind(6, null);
+    bind(0, from.state);
+    bind(1, from.scalar);
+    bind(2, lineTexture);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, squeezeFbo);
+    gl.viewport(0, 0, SIM_NX, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
   // A reading over the whole grid, into the one-cell target: blocks first, then the blocks.
   const reduce = (mode: number, blocksOnly = false) => {
     const from = targets[current];
@@ -668,6 +761,9 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     gl.uniform1i(qloc.srcS, 1);
     gl.uniform1i(qloc.srcP, 2);
     gl.uniform1i(qloc.mode, mode);
+    gl.uniform1i(qloc.fixed, fixed ? 1 : 0);
+    gl.uniform1i(qloc.squeeze, 6);
+    bind(6, squeezeTexture);
     gl.uniform1f(qloc.gamma, gamma);
     common(qloc.grid, qloc.dx, qloc.ship);
     bind(1, from.scalar);
@@ -801,6 +897,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       ship = [setup.shipCols, setup.shipRows];
       fastest = Math.max(SLOWEST, setup.maxFast);
       wholePush = setup.gridPush === 'whole';
+      fixed = setup.field === 'fixed';
       const n = SIM_NX * SIM_NY;
       const scalar = new Float32Array(4 * n);
       const psi = new Float32Array(2 * n);
@@ -817,6 +914,14 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       currentsPending = null;
       settledFrom = null;
       upload(cells.state, scalar, psi);
+      if (fixed) {
+        // The nozzle's line for the squeeze rule, and the squeeze as the pulse starts.
+        bind(0, lineTexture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, 1, gl.RED, gl.FLOAT, nozzleLine(cells.hold, cell, setup.upstream));
+        squeeze();
+        done();
+        return;
+      }
       if (setup.edges === 'held') return;
 
       // Settle the starting field onto the grid, then let the edges follow the currents.
@@ -890,6 +995,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       gamma = g;
       ambient = { ...still };
       ship = [0, 0];
+      fixed = false;
       edges = null;
       currentsPending = null;
       settledFrom = null;
@@ -914,12 +1020,16 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       if (!(dt > 0) || time + dt > until || maxSteps < 1) return;
       const sweeps = Math.max(0, Math.round(sim.fieldSolve.sweeps));
       while (lastSteps < maxSteps && time + dt <= until) {
+        if (fixed) squeeze();
         gl.useProgram(program);
-        if (lastSteps === 0 || sweeps > 0) {
+        if (lastSteps === 0 || sweeps > 0 || fixed) {
           common(loc.grid, loc.dx, loc.ship);
           gl.uniform1f(loc.dt, dt);
           gl.uniform1f(loc.gamma, gamma);
           gl.uniform1i(loc.wholePush, wholePush ? 1 : 0);
+          gl.uniform1i(loc.fixed, fixed ? 1 : 0);
+          gl.uniform1i(loc.squeeze, 6);
+          bind(6, squeezeTexture);
           gl.uniform2f(loc.amb, ambient.density, ambient.pressure);
           gl.uniform1i(loc.prev, 0);
           gl.uniform1i(loc.cur, 1);
@@ -954,7 +1064,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
         lastSteps++;
         for (const unit of [5, 4, 3, 2, 1]) bind(unit, null);
         // The empty space's field settles to the plasma's new place.
-        sweep(sweeps);
+        if (!fixed) sweep(sweeps);
       }
       if (!speedPending) askFastest();
       if (edges && !currentsPending) askCurrents();

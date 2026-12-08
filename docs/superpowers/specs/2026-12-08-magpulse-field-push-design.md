@@ -26,9 +26,13 @@ that design named: the gas solver with the field's push applied by formula.
 - **The field** is the exact field of the four hoops from the loop formula, worked out once
   and never moved.
 - **The push.** A plasma keeps the field out of itself, so the field presses on it as a
-  pressure of B²/2 (magnetic constant 1). The force on each cell is minus the slope of that
-  pressure, counted as far as the cell is plasma (`plasmaShare`). A plasma in an even field
-  feels nothing; it is pushed from where the field is strong toward where it is weak.
+  pressure of B²/2 (magnetic constant 1) where the plasma ends. The force on each cell is that
+  pressure times the slope of how far cells are plasma (`plasmaShare`), which points into the
+  plasma; inside the plasma and in empty space it is nothing. A hot ball in an even field is
+  squeezed from all sides and stops swelling where its own pressure has fallen to the field's.
+  (First built as minus the slope of the pressure through the plasma's whole body. That gives
+  the same total force but does the wrong work: it gave a pulse 174% of the most push its energy
+  allows. The form here takes from the plasma exactly what the squeezed field stores.)
 - **The squeeze rule.** At each station along the nozzle, the plasma fills some share f of the
   circle inside the nozzle's line (the hoops' radii, joined by straight lines). The flux that
   was spread over the whole circle is crowded into what is left, so the field there is taken
