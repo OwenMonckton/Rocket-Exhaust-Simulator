@@ -6,13 +6,15 @@
 //   - plasma carries psi with it (the field is frozen into it);
 //   - where there is no plasma there is no current, so psi settles to the current-free rule
 //     (plasmaInputs.ts, `relaxStencil`), solved after every step by red-black over-relaxation;
-//   - the hoops hold the psi they started with, their currents rising to do so.
+//   - the hoops hold the psi they started with, their currents rising to do so;
+//   - the grid's edges follow the currents on the grid, as open space would (plasmaEdges.ts).
 // Where psi departs from the current-free rule there is a current round the axis, and the field
 // pushes on it. That push goes on the plasma, in proportion to how much of a cell is the
 // pellet's own material, and is measured where it lands on the engine: on the hoops and, as
 // pressure, on the end of the ship.
 //
 // In the solver's units the magnetic constant is 1.
+import { EDGE_BLOCK, EDGE_EASE, blockCurrents, edgeModel, edgeShift, type EdgeModel } from './plasmaEdges';
 import { ALFVEN_CAP, fastSpeed } from './plasmaInputs';
 import type { PlasmaCells } from './plasmaInputs';
 import { GLSL_FLUX, GLSL_STATE, SIM_NX, SIM_NY, VERT } from './fluidSim';
@@ -26,7 +28,7 @@ export const PLASMA_FROM = 0.02;
 export const PLASMA_FULL = 0.2;
 
 /** The field solve a new solver starts with: sweeps after each step and the over-relaxation factor. */
-export const PLASMA_FIELD_SOLVE = { kind: 'sor' as const, sweeps: 20, omega: 1.9 };
+export const PLASMA_FIELD_SOLVE = { kind: 'sor' as const, sweeps: 8, omega: 1.9 };
 
 /** The slowest the fastest signal is ever taken to be, as the blast's. */
 const SLOWEST = 0.02;
@@ -43,7 +45,19 @@ export function plasmaShare(materialShare: number): number {
   return t * t * (3 - 2 * t);
 }
 
-export interface PlasmaSetup { gamma: number; span: number; upstream: number; shipCols: number; shipRows: number; maxFast: number }
+export interface PlasmaSetup {
+  gamma: number; span: number; upstream: number; shipCols: number; shipRows: number; maxFast: number;
+  /**
+   * 'open' (the default): the field is settled onto the grid before the pulse starts and the
+   * grid's edges then follow the currents on it. 'held': the edges keep the psi they are given
+   * and nothing is settled, for measuring the field solve by itself.
+   */
+  edges?: 'open' | 'held';
+}
+
+/** Sweeps of the field solve in each round of settling the starting field onto the grid, and the rounds. */
+const SETTLE_SWEEPS = 150;
+const SETTLE_ROUNDS = 3;
 
 /**
  * Solver units. The running push on the hoops, on the ship's aft face, and the field's push on
@@ -68,13 +82,19 @@ export interface PlasmaSim {
   advance(until: number, maxSteps: number): void;
   /** Sweeps of the field solve alone, the plasma standing still: for measuring it. */
   relax(sweeps: number): void;
+  /**
+   * What settling the last pulse's starting field found: the hoops' summed current on the grid
+   * as a share of the loop formula's before it was put right (a round wire is made of square
+   * cells). Null with held edges or no hoops.
+   */
+  readonly settledFrom: number | null;
   /** As the blast's `readPlate`: asks without waiting, returns the latest reading that has come back. */
   readPush(stamp: number, ask: boolean): PushReading | null;
   /** Still thin gas, no field, time zero. */
   clear(ambient: { density: number; pressure: number }, gamma: number): void;
 }
 
-const BLOCK = 8;
+const BLOCK = EDGE_BLOCK;
 const SMALL_NX = Math.ceil(SIM_NX / BLOCK);
 const SMALL_NY = Math.ceil(SIM_NY / BLOCK);
 
@@ -368,6 +388,7 @@ precision highp sampler2D;
 uniform sampler2D uPsi;
 uniform int uColour;
 uniform float uOmega;
+uniform float uScale;       // colour 2 touches no cell's share of the rule: it only scales psi by this
 
 layout(location = 0) out vec4 outP;
 
@@ -377,7 +398,7 @@ void main() {
   vec2 field = texelFetch(uPsi, c, 0).xy;
   float empty = field.y;
   if (((c.x + c.y) & 1) != uColour || empty <= 0.0 || onEdge(c)) {
-    outP = vec4(field, 0.0, 1.0);
+    outP = vec4(uColour == 2 ? field.x * uScale : field.x, field.y, 0.0, 1.0);
     return;
   }
   vec3 st = stencil(c.y);
@@ -390,6 +411,8 @@ void main() {
 
 // Readings over blocks of cells. Mode 0: the fastest signal, |u| plus sound and field together.
 // Mode 1: the pushes, each cell's running total times what it stands for, and the hoops' current.
+// Mode 2: the current round the axis, as blockCurrents in plasmaEdges.ts: in cells that hold no
+// flux, as far as each is plasma, then in cells that do.
 const REDUCE = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -430,6 +453,15 @@ void main() {
         float r = radiusOf(c.y);
         float b = plasmaShare(frac) * dot(g, g) / (r * r);
         one.x = length(w.yz) + sqrt(uGamma * w.w / w.x + b / (w.x + b / CAP2));
+      } else if (uMode == 2) {
+        if (onEdge(c)) continue;
+        float current = -ruleOf(uSrcP, c) / radiusOf(c.y) * uDx * uDx;
+        if (texelFetch(uSrcP, c, 0).y < -0.5) {
+          one.y = current;
+        } else {
+          float rho = max(texelFetch(uSrc, c, 0).x, RHO_MIN);
+          one.x = current * plasmaShare(clamp(texelFetch(uSrcS, c, 0).x / rho, 0.0, 1.0));
+        }
       } else {
         vec4 totals = texelFetch(uSrcS, c, 0);
         bool held = texelFetch(uSrcP, c, 0).y < -0.5;
@@ -487,7 +519,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     stage: u('uStage'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
   };
   const x = where(relaxer);
-  const xloc = { psi: x('uPsi'), colour: x('uColour'), omega: x('uOmega'), grid: x('uGrid'), dx: x('uDx'), ship: x('uShip') };
+  const xloc = { psi: x('uPsi'), colour: x('uColour'), omega: x('uOmega'), scale: x('uScale'), grid: x('uGrid'), dx: x('uDx'), ship: x('uShip') };
   const q = where(reducer);
   const qloc = {
     src: q('uSrc'), srcS: q('uSrcS'), srcP: q('uSrcP'), srcSize: q('uSrcSize'), block: q('uBlock'), first: q('uFirst'),
@@ -546,6 +578,17 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   const speedBuffer = makeBuffer(16);
   const speedRaw = new Float32Array(4);
   let speedPending: { sync: WebGLSync; pulse: number } | null = null;
+  // The currents on the grid, block by block, for the edges to follow.
+  const currentsBuffer = makeBuffer(SMALL_NX * SMALL_NY * 16);
+  const currentsRaw = new Float32Array(SMALL_NX * SMALL_NY * 4);
+  let currentsPending: { sync: WebGLSync; pulse: number } | null = null;
+  let edges: { model: EdgeModel; base: Float32Array; start: Float32Array; shift: Float32Array; now: Float32Array } | null = null;
+  let settledFrom: number | null = null;
+  // A pulse's settled starting field, kept for the next pulse from the same cells.
+  const settled = new WeakMap<PlasmaCells, { psi: Float32Array; base: Float32Array; start: Float32Array; from: number | null }>();
+  const leftStrip = new Float32Array(2 * SIM_NY);
+  const rightStrip = new Float32Array(2 * SIM_NY);
+  const topStrip = new Float32Array(2 * SIM_NX);
   // Counts the pulses, so a reading asked for before one is never taken for after it.
   let pulse = 0;
 
@@ -591,8 +634,22 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     gl.uniform2i(shipAt, ship[0], ship[1]);
   };
 
+  // psi at the grid's edge cells, in the order plasmaEdges.ts lists them, into the current psi.
+  const writeEdges = (values: Float32Array) => {
+    for (let j = 0; j < SIM_NY; j++) {
+      leftStrip[2 * j] = values[j];
+      rightStrip[2 * j] = values[SIM_NY + j];
+    }
+    for (let i = 0; i < SIM_NX; i++) topStrip[2 * i] = values[2 * SIM_NY + i];
+    bind(0, targets[current].psi);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, SIM_NY, gl.RG, gl.FLOAT, leftStrip);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, SIM_NX - 1, 0, 1, SIM_NY, gl.RG, gl.FLOAT, rightStrip);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, SIM_NY - 1, SIM_NX, 1, gl.RG, gl.FLOAT, topStrip);
+    bind(0, null);
+  };
+
   // A reading over the whole grid, into the one-cell target: blocks first, then the blocks.
-  const reduce = (mode: number) => {
+  const reduce = (mode: number, blocksOnly = false) => {
     const from = targets[current];
     gl.useProgram(reducer);
     gl.uniform1i(qloc.src, 0);
@@ -613,8 +670,44 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     pass(from.state, SIM_NX, SIM_NY, [BLOCK, BLOCK], 1, blocksFbo, SMALL_NX, SMALL_NY);
-    pass(blocks, SMALL_NX, SMALL_NY, [SMALL_NX, SMALL_NY], 0, oneFbo, 1, 1);
+    if (!blocksOnly) pass(blocks, SMALL_NX, SMALL_NY, [SMALL_NX, SMALL_NY], 0, oneFbo, 1, 1);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  };
+  // The currents in every block, asked for without waiting, and the edges moved when they come.
+  const askCurrents = () => {
+    reduce(2, true);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, currentsBuffer);
+    gl.readPixels(0, 0, SMALL_NX, SMALL_NY, gl.RGBA, gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (sync) currentsPending = { sync, pulse };
+    gl.flush();
+  };
+  const pickUpCurrents = () => {
+    if (!currentsPending) return;
+    const status = gl.clientWaitSync(currentsPending.sync, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(currentsPending.sync);
+    if (status !== gl.WAIT_FAILED && currentsPending.pulse === pulse && edges) {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, currentsBuffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, currentsRaw);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const { model, base, start, shift, now } = edges;
+      edgeShift(model, currentsRaw, start, shift);
+      for (let e = 0; e < model.count; e++) {
+        const want = Number.isFinite(shift[e]) ? base[e] + shift[e] : base[e];
+        now[e] += EDGE_EASE * (want - now[e]);
+      }
+      writeEdges(now);
+    }
+    currentsPending = null;
+  };
+  // The same reading, waited for: only while a pulse is being set up.
+  const currentsNow = (): Float32Array => {
+    reduce(2, true);
+    const out = new Float32Array(SMALL_NX * SMALL_NY * 4);
+    gl.readPixels(0, 0, SMALL_NX, SMALL_NY, gl.RGBA, gl.FLOAT, out);
+    return out;
   };
   const askFastest = () => {
     reduce(0);
@@ -641,14 +734,28 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
 
   // The field solve on the current target's psi: each sweep is one pass for each colour, out to
   // the spare copy and back.
-  const sweep = (sweeps: number) => {
+  const sweep = (sweeps: number, scale = 1) => {
     if (sweeps < 1) return;
     const at = targets[current];
     gl.useProgram(relaxer);
     gl.uniform1i(xloc.psi, 0);
+    gl.uniform1f(xloc.scale, 1);
     gl.uniform1f(xloc.omega, Math.min(2, Math.max(1, sim.fieldSolve.omega ?? PLASMA_FIELD_SOLVE.omega)));
     common(xloc.grid, xloc.dx, xloc.ship);
     gl.viewport(0, 0, SIM_NX, SIM_NY);
+    if (scale !== 1) {
+      // Out to the spare copy scaled, and back as it is: no cell is relaxed.
+      bind(0, at.psi);
+      gl.uniform1i(xloc.colour, 2);
+      gl.uniform1f(xloc.scale, scale);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, spareFbo);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      bind(0, spare);
+      gl.uniform1f(xloc.scale, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, at.psiFbo);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
+    }
     for (let n = 0; n < sweeps; n++) {
       bind(0, at.psi);
       gl.uniform1i(xloc.colour, 0);
@@ -672,6 +779,9 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     get lastSteps() {
       return lastSteps;
     },
+    get settledFrom() {
+      return settledFrom;
+    },
     start(cells: PlasmaCells, setup: PlasmaSetup) {
       gamma = setup.gamma;
       ambient = { ...cells.ambient };
@@ -690,12 +800,86 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
         psi[2 * k] = cells.psi[k];
         psi[2 * k + 1] = cells.hold[k] ? -1 : edge ? 0 : 1 - plasmaShare(Math.min(1, material / Math.max(cells.state[4 * k], 1e-6)));
       }
+      edges = null;
+      currentsPending = null;
+      settledFrom = null;
       upload(cells.state, scalar, psi);
+      if (setup.edges === 'held') return;
+
+      // Settle the starting field onto the grid, then let the edges follow the currents.
+      const model = edgeModel(cell, setup.upstream, cells.hold);
+      let ready = settled.get(cells);
+      if (ready) {
+        bind(0, targets[current].psi);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, SIM_NY, gl.RG, gl.FLOAT, ready.psi);
+        bind(0, null);
+      } else {
+        const base = new Float32Array(model.count);
+        for (let e = 0; e < model.count; e++) base[e] = cells.psi[model.at[2 * e + 1] * SIM_NX + model.at[2 * e]];
+        let start: Float32Array;
+        let from: number | null = null;
+        const hoopCurrents = (now: Float32Array) => {
+          const each = new Float64Array(model.hoops.length);
+          for (let b = 0; b < model.nBlocks; b++) if (model.hoopOf[b] >= 0) each[model.hoopOf[b]] += now[4 * b + 1];
+          return each;
+        };
+        if (model.hoops.length > 0) {
+          // What the loop formula's field carries in all: the currents the hoops are meant to have.
+          const asGiven = blockCurrents(cells.psi, cells.hold, cell);
+          let meant = 0;
+          for (let b = 0; b < model.nBlocks; b++) meant += asGiven[4 * b] + asGiven[4 * b + 1];
+          // Each round: let empty space settle about the hoops' held flux, read the currents
+          // that takes, and put at the edges what those currents give in open space.
+          for (let round = 0; round < SETTLE_ROUNDS; round++) {
+            sweep(SETTLE_SWEEPS);
+            const each = hoopCurrents(currentsNow());
+            for (let e = 0; e < model.count; e++) {
+              let value = 0;
+              for (let h = 0; h < each.length; h++) value += each[h] * model.hoopTable[e * each.length + h];
+              base[e] = value;
+            }
+            writeEdges(base);
+          }
+          sweep(SETTLE_SWEEPS);
+          start = currentsNow();
+          let got = 0;
+          for (const one of hoopCurrents(start)) got += one;
+          // A round wire made of square cells carries a little less for the flux it holds.
+          // Scale the whole field so the hoops carry what the slider says.
+          const scale = got > 0 && meant > 0 ? meant / got : 1;
+          from = scale !== 1 ? got / meant : null;
+          if (scale !== 1) {
+            sweep(1, scale);
+            for (let n = 0; n < start.length; n++) start[n] *= scale;
+            for (let e = 0; e < model.count; e++) base[e] *= scale;
+          }
+        } else {
+          start = currentsNow();
+        }
+        // Keep the settled field for the next pulse from these cells.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, targets[current].psiFbo);
+        gl.readBuffer(gl.COLOR_ATTACHMENT0);
+        const whole = new Float32Array(4 * n);
+        gl.readPixels(0, 0, SIM_NX, SIM_NY, gl.RGBA, gl.FLOAT, whole);
+        const kept = new Float32Array(2 * n);
+        for (let k = 0; k < n; k++) {
+          kept[2 * k] = whole[4 * k];
+          kept[2 * k + 1] = whole[4 * k + 1];
+        }
+        ready = { psi: kept, base, start, from };
+        settled.set(cells, ready);
+      }
+      settledFrom = ready.from;
+      edges = { model, base: ready.base, start: ready.start, shift: new Float32Array(model.count), now: ready.base.slice() };
+      done();
     },
     clear(still: { density: number; pressure: number }, g: number) {
       gamma = g;
       ambient = { ...still };
       ship = [0, 0];
+      edges = null;
+      currentsPending = null;
+      settledFrom = null;
       const n = SIM_NX * SIM_NY;
       const state = new Float32Array(4 * n);
       const psi = new Float32Array(2 * n);
@@ -711,6 +895,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       lastSteps = 0;
       if (!started) return;
       pickUpFastest();
+      pickUpCurrents();
       // One step for the whole call, from the fastest signal known as it starts.
       const dt = plasmaStep(cell, fastest);
       if (!(dt > 0) || time + dt > until || maxSteps < 1) return;
@@ -758,6 +943,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
         sweep(sweeps);
       }
       if (!speedPending) askFastest();
+      if (edges && !currentsPending) askCurrents();
       done();
     },
     relax(sweeps: number) {

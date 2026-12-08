@@ -1432,12 +1432,16 @@ async function relaxInTurns(sim: PlasmaSim, sweeps: number): Promise<void> {
 }
 
 /**
- * Design check 1, the field with no plasma, on the stock Mini-Mag Orion's hoops. The loop
- * formula's own field is relaxed `sweeps` sweeps: how far the cell that moved most moved, as a
- * share of the largest psi on the grid. Then a field of nothing but the hoops' and the edges'
- * values is relaxed as long: how far the worst cell still is from the loop formula's.
+ * Design check 1, the field with no plasma, on the stock Mini-Mag Orion's hoops, the grid's
+ * edges held at the loop formula's values. The loop formula's own field is relaxed `sweeps`
+ * sweeps: how far the cell that moved most moved, as a share of the largest psi on the grid.
+ * Then a field of nothing but the hoops' and the edges' values is relaxed as long: how far the
+ * worst cell still is from the loop formula's. Last, the field a pulse really starts from
+ * (settled onto the grid, edges open, scaled to the slider's current): how far its worst cell
+ * is from the loop formula's, and what share of the slider's current the hoops carried on the
+ * grid before the scaling.
  */
-export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: number; fromRoughOffPct: number; sweepsUsed: number }> {
+export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: number; fromRoughOffPct: number; sweepsUsed: number; settledOffPct: number; wiresCarriedPct: number }> {
   const c = plasmaCase(engineConfig('mini-mag-orion'));
   const sim = plasmaSolver();
   sim.fieldSolve = { ...PLASMA_FIELD_SOLVE };
@@ -1456,7 +1460,8 @@ export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: n
     for (let k = 0; k < n; k++) off = Math.max(off, Math.abs(psi[4 * k] - c.cells.psi[k]));
     return pct(off / largest);
   };
-  sim.start(empty, c.setup);
+  const held: PlasmaSetup = { ...c.setup, edges: 'held' };
+  sim.start(empty, held);
   await relaxInTurns(sim, sweeps);
   const fromLoopsMovedPct = worst();
   const rough = new Float32Array(n);
@@ -1465,9 +1470,11 @@ export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: n
     const j = (k - i) / SIM_NX;
     if (c.cells.hold[k] || i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1) rough[k] = c.cells.psi[k];
   }
-  sim.start({ ...empty, psi: rough }, c.setup);
+  sim.start({ ...empty, psi: rough }, held);
   await relaxInTurns(sim, sweeps);
-  return { fromLoopsMovedPct, fromRoughOffPct: worst(), sweepsUsed: sweeps };
+  const fromRoughOffPct = worst();
+  sim.start(empty, c.setup);
+  return { fromLoopsMovedPct, fromRoughOffPct, sweepsUsed: sweeps, settledOffPct: worst(), wiresCarriedPct: pct(sim.settledFrom ?? 1) };
 }
 
 /**
@@ -1719,7 +1726,7 @@ export async function plasmaEnds(only?: string): Promise<{ case: string; stepsFo
  * formula's. The coils' peak is the hoops' summed current at its most, beside the slider's.
  */
 export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
-  hoopsNs: number; shipNs: number; gridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; sliderMA: number;
+  hoopsNs: number; shipNs: number; gridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; endCoilMA: number; sliderMA: number;
   lastFifthAddedPct: number; leakedPct: number; throughPct: number; steps: number;
 }> {
   const c = plasmaCase(engineConfig(preset));
@@ -1730,7 +1737,8 @@ export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSo
   return {
     hoopsNs: sig(pulse.push.hoopsNs * si), shipNs: sig(pulse.push.shipNs * si), gridNs: sig(pulse.push.gridNs * si),
     formulaNs: sig(c.start.formulaKickNs), ofFormulaPct: pct((total * si) / c.start.formulaKickNs),
-    peakCoilMA: sig((pulse.push.peakHoopCurrent * c.units.currentA) / 1e6), sliderMA: c.cfg.coilCurrentMA,
+    peakCoilMA: sig((pulse.push.peakHoopCurrent * c.units.currentA) / 1e6),
+    endCoilMA: sig((pulse.push.hoopCurrent * c.units.currentA) / 1e6), sliderMA: c.cfg.coilCurrentMA,
     lastFifthAddedPct: pct((total - before) / total), leakedPct: pct(pulse.leaked), throughPct: pct(pulse.through), steps: pulse.run.steps,
   };
 }
