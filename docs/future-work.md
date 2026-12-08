@@ -4117,3 +4117,19 @@ formula's with half the plasma leaking, which looks sensible. Against that:
 All but the cost come from the speed cap, the same thing that sank the full solver: with it,
 thin plasma is not held; without it, a pulse cannot be played. The picture and the app were not
 started.
+
+**Left open for Owen, 8 December 2026: what to do with the magnetic pulse engines.** Not
+decided; to be picked up another time. The choices as they stand:
+
+1. **Leave the six engines drawn** (recommended). Neither solver passes its checks, and the
+   fallback moves the wrong way on the coil current slider. Principle 6 in `PRODUCT.md` would
+   then still list these engines as owed a simulated variant.
+2. **Build the picture on the fallback anyway**, with a note on screen that a strong field's
+   hold on thin plasma is not simulated. About a day's work on the picture and the app; needs
+   its own plan.
+3. **Go after the speed cap**, the one cause behind most of the failures in both solvers: a way
+   of stepping the field's push that stays steady on thin plasma without the cap (the usual
+   answer is to solve that push implicitly). Research, with no promise it lands.
+
+Also open: whether to merge pull requests 13 and 14. Both only add unused code and this
+record. 14 was cut from 13's branch and carries its commits, so merging 14 covers 13.
