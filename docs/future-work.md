@@ -4200,3 +4200,23 @@ The first stage of `docs/superpowers/specs/2026-12-09-magpulse-steady-stepping-d
 **Gate 1.** The design's answer for "sound speed in thin gas" is to go on to stage 2. But stage 2 as written would not touch these cells: it puts the cap's weight on gas where the field is, and these cells count as fully plasma, where the field is taken to be shut out. So the stage needs changing before it is built, and that is Owen's to approve. The change proposed: with `weight: 'all'`, count a cell as plasma only where it is dense enough to bear the field (the `heavyShare` rule the fallback already has, which the experiments left out), so near-empty wisps are treated as empty space the field stands in, and get its weight. Not tried.
 
 **A second finding: a late reading breaks the run.** The solver sets its step from a reading of the fastest signal that comes back from the graphics card some frames late. The fallback as recorded does not mind. With `weight: 'all'` it does: the same ball run that is clean when something reads the grid every frame breaks down completely when nothing does (densities of 10 to the 30 and more, at 8 or 16 steps a frame). This is why the engine's pulse "broke down" at 64 steps a frame and "ran clean" under a probe at 16 in the second experiment: the probe was reading the grid every frame. So `weight: 'all'` is only steady when the step is kept right up to date, which a real frame in the app could not promise without a cost. Whatever is built next has to stay steady with a late reading, or it cannot be used.
+
+## Steady stepping, stage 2: thin wisps counted as empty space (9 December 2026)
+
+The changed stage 2, which Owen approved: with `weight: 'all'`, a cell counts as plasma only where it is dense enough to bear the field (the `heavyShare` rule), in the weight as it already did in the push, so near-empty wisps of pellet material bear the field's weight. It was a three-line change in the solver. No new rule was written for it, so there was no new test to write first.
+
+**Measured** with `stepProbe` (Intel UHD Graphics 730, the grid read every frame):
+
+| Run | Solver's fastest signal before the change | After it |
+| --- | --- | --- |
+| Hot ball, first 2,000 steps | 33 to 180 | 6 to 12 |
+| Hot ball, 6,000 to 12,000 steps | 300 to 450 | 307 to 684 |
+| Mini-Mag Orion, 1,000 to 8,000 steps | 111 to 2,064 | 593 to 1,223 |
+
+The ball check itself had not finished after two minutes and was stopped, against about 50 seconds before the change. Mini-Mag Orion's 8,000 steps covered 0.48 of the pulse's 5 time units.
+
+**Gate 2: failed.** The gate asked for the engine's pulse to finish in no more than about twice today's steps, which needs a fastest signal of about 14 or less. It is 40 to 90 times that. The change helps the ball for its first quarter and then the same thing happens as before: cells at the solver's lowest density, counted as fully plasma, with a sound speed in the hundreds. Giving them the field's weight stops them moving but does not stop them getting hot. Where their heat comes from was not found.
+
+**The change is not kept.** It made the one check that passed (the ball's stopping place) too slow to finish, so the solver is back as it was after the second experiment, where that result can still be had.
+
+**Where this leaves the steady-stepping design.** Stage 3, the full pressure solve, is the only stage left, and it is only to be started if Owen asks. My advice is not to. It would lift the limit from sound speed, but stage 1 found flow speeds in the same wisps in the hundreds too, which no scheme of this kind lifts; its sweeps cost several times more a step; and whatever it is would also have to stay steady with a late reading. Three approaches to these engines have now each failed their own checks. The six engines are best left drawn.
