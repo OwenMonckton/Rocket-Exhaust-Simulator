@@ -70,6 +70,14 @@ export interface PlasmaSetup {
    * the hoops' current read nothing.
    */
   field?: 'solved' | 'fixed';
+  /**
+   * With the field fixed, what the speed cap's extra weight slows. 'field' (the default, and
+   * what every figure recorded on 8 December 2026 was measured with): the field's push only.
+   * 'all' (an experiment of 9 December 2026, heldPushOf in fieldPush.ts): the gas's own pressure
+   * push as well, and only by the share of the cell the field is in. It stops the hot ball
+   * where the default does not, and breaks down on a whole engine's pulse.
+   */
+  weight?: 'field' | 'all';
 }
 
 /** Sweeps of the field solve in each round of settling the starting field onto the grid, and the rounds. */
@@ -180,6 +188,7 @@ uniform sampler2D uCurS;
 uniform sampler2D uPrevP;   // psi, same two roles
 uniform sampler2D uCurP;
 uniform int uStage;
+uniform int uWeightAll;    // 1: the cap's weight slows the gas's own pressure push too (heldPushOf)
 uniform int uFixed;        // 1: the field is not solved; it pushes as a pressure (fieldPush.ts)
 uniform sampler2D uSqueeze; // each column's squeeze squared, one row
 uniform int uWholePush;    // 1: the grid's total takes the field's whole push, not what the plasma was given
@@ -361,6 +370,8 @@ void main() {
   vec2 slope = vec2(pxp1 - pxm1, pyp1 - pym1) / (2.0 * uDx);
   vec2 force = edge ? vec2(0.0) : -rule * slope / (rC * rC);
   vec2 push = held ? vec2(0.0) : force * share * w0.x / (w0.x + b0 / CAP2);
+  // The field's own part of the push, which is what the hoops feel and the ship's tally counts.
+  vec2 fieldPush = push;
   if (uFixed == 1) {
     // The field not solved: as fieldPressure and fieldPushOf in fieldPush.ts. The field's
     // pressure, B²/2 times the column's squeeze squared, bears on the plasma where it ends.
@@ -374,6 +385,17 @@ void main() {
       heavyOf(fyp1 * yp1.x, 0.5 * k2 * rawOf(ppp - pmp, pyp2 - p0, radiusOf(c.y + 1))) - heavyOf(fym1 * ym1.x, 0.5 * k2 * rawOf(ppm - pmm, p0 - pym2, radiusOf(c.y - 1)))) / (2.0 * uDx);
     force = (edge || held) ? vec2(0.0) : pressure * shareSlope;
     push = force * w0.x / (w0.x + 2.0 * pressure / CAP2);
+    fieldPush = push;
+    if (uWeightAll == 1 && !edge && !held) {
+      // As heldPushOf in fieldPush.ts: the weight is borne by the gas's own pressure push as
+      // well, so the two can balance on thin plasma, and only where the field is in the cell.
+      vec2 plainSlope = vec2(plasmaShare(fxp1) - plasmaShare(fxm1), plasmaShare(fyp1) - plasmaShare(fym1)) / (2.0 * uDx);
+      vec2 gasSlope = vec2(xp1.w - xm1.w, yp1.w - ym1.w) / (2.0 * uDx);
+      float moved = w0.x / (w0.x + 2.0 * pressure * (1.0 - plasmaShare(f0)) / CAP2);
+      force = pressure * plainSlope;
+      fieldPush = moved * force;
+      push = fieldPush + (1.0 - moved) * gasSlope;
+    }
   }
 
   vec4 U1 = toCons(w0) - k1 * (fxR - fxL) - k2 * (rT * fyT - rB * fyB)
@@ -392,7 +414,7 @@ void main() {
   // on the ship's face; the axial force, on the plasma, or on a hoop turned round into thrust.
   vec4 totals = texelFetch(uCurS, c, 0);
   float pressure = totals.y + uDt * w0.w;
-  float axial = totals.z + uDt * (held ? -force.x : (uWholePush == 1 ? force.x : push.x));
+  float axial = totals.z + uDt * (held ? -force.x : (uWholePush == 1 ? force.x : fieldPush.x));
   // How many times this cell has had to be put back to still gas.
   float resets = totals.w;
 
@@ -606,7 +628,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   const u = where(program);
   const loc = {
     prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), prevP: u('uPrevP'), curP: u('uCurP'),
-    stage: u('uStage'), wholePush: u('uWholePush'), fixed: u('uFixed'), squeeze: u('uSqueeze'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
+    stage: u('uStage'), wholePush: u('uWholePush'), weightAll: u('uWeightAll'), fixed: u('uFixed'), squeeze: u('uSqueeze'), grid: u('uGrid'), dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), ship: u('uShip'),
   };
   const x = where(relaxer);
   const xloc = { psi: x('uPsi'), colour: x('uColour'), omega: x('uOmega'), scale: x('uScale'), grid: x('uGrid'), dx: x('uDx'), ship: x('uShip') };
@@ -680,6 +702,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   let edges: { model: EdgeModel; base: Float32Array; start: Float32Array; shift: Float32Array; now: Float32Array } | null = null;
   let settledFrom: number | null = null;
   let wholePush = false;
+  let weightAll = false;
   let fixed = false;
   // A pulse's settled starting field, kept for the next pulse from the same cells.
   const settled = new WeakMap<PlasmaCells, { psi: Float32Array; base: Float32Array; start: Float32Array; from: number | null }>();
@@ -907,6 +930,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       ship = [setup.shipCols, setup.shipRows];
       fastest = Math.max(SLOWEST, setup.maxFast);
       wholePush = setup.gridPush === 'whole';
+      weightAll = setup.weight === 'all';
       fixed = setup.field === 'fixed';
       const n = SIM_NX * SIM_NY;
       const scalar = new Float32Array(4 * n);
@@ -1037,6 +1061,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
           gl.uniform1f(loc.dt, dt);
           gl.uniform1f(loc.gamma, gamma);
           gl.uniform1i(loc.wholePush, wholePush ? 1 : 0);
+          gl.uniform1i(loc.weightAll, weightAll ? 1 : 0);
           gl.uniform1i(loc.fixed, fixed ? 1 : 0);
           gl.uniform1i(loc.squeeze, 6);
           bind(6, squeezeTexture);

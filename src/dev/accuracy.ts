@@ -1569,9 +1569,9 @@ function ballCase(): { cells: PlasmaCells; setup: PlasmaSetup; field: number; ce
  * when psi at a probe half as far out again as the textbook radius had fallen 15% (the field
  * being pushed out past it), with the step then.
  */
-async function ballRun(fieldSolve: FieldSolve, fixed = false) {
+async function ballRun(fieldSolve: FieldSolve, fixed = false, weightAll = false) {
   const b = ballCase();
-  const run = plasmaRunner(b.cells, fixed ? { ...b.setup, field: 'fixed' } : b.setup, fieldSolve);
+  const run = plasmaRunner(b.cells, fixed ? { ...b.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } : b.setup, fieldSolve);
   const probeRow = Math.floor((1.5 * BALL_STOP) / b.cell);
   const probeAtStart = b.cells.psi[probeRow * SIM_NX + b.centre];
   let stoppedAt = 0;
@@ -1608,9 +1608,9 @@ let ballReference: { fellAt: number | null } | null = null;
  * (E / (pi B²))^(1/3) and bounce. `lagSteps` is how many steps later the field at the probe
  * moved than with 200 sweeps a step, taken as fully solved (run once and kept).
  */
-export async function plasmaBall(fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE, fixed = false): Promise<{ stoppedAt: number; textbook: number; offPct: number; bounced: boolean; lagSteps: number; steps: number; badCells: number }> {
+export async function plasmaBall(fieldSolve: FieldSolve = PLASMA_FIELD_SOLVE, fixed = false, weightAll = false): Promise<{ stoppedAt: number; textbook: number; offPct: number; bounced: boolean; lagSteps: number; steps: number; badCells: number }> {
   if (!ballReference && !fixed) ballReference = await ballRun({ kind: 'sor', sweeps: LAG_REFERENCE_SWEEPS, omega: fieldSolve.omega });
-  const run = await ballRun(fieldSolve, fixed);
+  const run = await ballRun(fieldSolve, fixed, weightAll);
   const lag = run.fellAt !== null && ballReference && ballReference.fellAt !== null && run.stepAtFall > 0 ? (run.fellAt - ballReference.fellAt) / run.stepAtFall : NaN;
   return {
     stoppedAt: sig(run.stoppedAt), textbook: BALL_STOP, offPct: pct(run.stoppedAt / BALL_STOP - 1),
@@ -1710,9 +1710,9 @@ export async function plasmaEnds(only?: string, fixed = false): Promise<{ case: 
 }
 
 /** The same pulse with the field not solved: fixed as the loop formula has it, pushing by the squeeze rule (fieldPush.ts). */
-function fixedField(c: PlasmaCase, fieldTimes = 1): PlasmaCase {
+function fixedField(c: PlasmaCase, fieldTimes = 1, weightAll = false): PlasmaCase {
   const cells = fieldTimes === 1 ? c.cells : { ...c.cells, psi: c.cells.psi.map((v) => v * fieldTimes) };
-  return { ...c, cells, setup: { ...c.setup, field: 'fixed' } };
+  return { ...c, cells, setup: { ...c.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } };
 }
 
 /** The squeeze at its most along the nozzle as the gas stands, by the processor's own rules. */
@@ -1738,11 +1738,11 @@ function squeezeNow(c: PlasmaCase, sim: PlasmaSim, line: Float32Array): number {
  * the squeeze at its most; how the pellet left; steps and bad cells. `fieldTimes` scales the
  * hoops' field: 0 is the plain gas, which the field must not push at all.
  */
-export async function pushPulse(preset = 'mini-mag-orion', fieldTimes = 1): Promise<{
+export async function pushPulse(preset = 'mini-mag-orion', fieldTimes = 1, weightAll = false): Promise<{
   fieldNs: number; shipNs: number; formulaNs: number; ofFormulaPct: number; squeezeMost: number; lastFifthAddedPct: number;
   leakedPct: number; throughPct: number; steps: number; badCells: number; finished: boolean;
 }> {
-  const c = fixedField(plasmaCase(engineConfig(preset)), fieldTimes);
+  const c = fixedField(plasmaCase(engineConfig(preset)), fieldTimes, weightAll);
   const line = nozzleLine(c.cells.hold, c.grid.cell, c.setup.upstream);
   let most = 1;
   let frame = 0;

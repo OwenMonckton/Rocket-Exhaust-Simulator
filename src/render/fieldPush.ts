@@ -101,3 +101,21 @@ export function heavyShare(pelletDensity: number, pressure: number): number {
   const t = Math.min(1, Math.max(0, (pelletDensity / capMass - HEAVY_FROM) / (HEAVY_FULL - HEAVY_FROM)));
   return t * t * (3 - 2 * t);
 }
+
+/**
+ * The push on a cell with the speed cap's extra weight borne by every force on the gas, per
+ * volume. The cap says gas in a field moves as if heavier by twice the field's pressure over
+ * the cap squared. `fieldPushOf` made the gas that much heavier against the field's push only,
+ * and left the gas's own pressure pushing on its true weight, so at the thin edge of the plasma
+ * the gas's pressure always won and the field did not hold (measured: the hot ball never
+ * stopped). Here the same share is taken off both. The solver's fluxes have already applied the
+ * gas's pressure in full (minus its slope, `gasSlopeX`, `gasSlopeR`), so this hands back the
+ * part the extra weight does not move. Where the field's push and the gas's pressure balance,
+ * the gas stays still however thin it is. The weight is the field's, so it counts only the
+ * share of the cell the field is in (`fieldShare`, one less the plasma's share): inside the
+ * plasma, where the field is shut out, the gas moves as plain gas.
+ */
+export function heldPushOf(shareSlopeX: number, shareSlopeR: number, gasSlopeX: number, gasSlopeR: number, density: number, pressure: number, fieldShare: number): { x: number; r: number } {
+  const w = density / (density + (2 * pressure * fieldShare) / (ALFVEN_CAP * ALFVEN_CAP));
+  return { x: w * pressure * shareSlopeX + (1 - w) * gasSlopeX, r: w * pressure * shareSlopeR + (1 - w) * gasSlopeR };
+}

@@ -4133,3 +4133,24 @@ decided; to be picked up another time. The choices as they stand:
 
 Also open: whether to merge pull requests 13 and 14. Both only add unused code and this
 record. 14 was cut from 13's branch and carries its commits, so merging 14 covers 13.
+
+## Going after the speed cap: first experiment (9 December 2026)
+
+Owen chose the third of the choices above for now: look for a way to push thin plasma without the speed cap's fault. This is the first try, on the fallback (the field fixed).
+
+**The idea.** The speed cap says gas sitting in a field moves as if it were heavier. The fallback made the gas that much heavier against the field's push only. The gas's own pressure went on pushing on the gas's true weight, so at the thin edge of the plasma the gas's pressure always won, and the field did not hold. The experiment puts the same weight on both pushes, so where they balance the gas stays still however thin it is, and counts the weight only for the share of a cell the field is actually in (none inside the plasma). It is `heldPushOf` in `src/render/fieldPush.ts`, with four tests, and is switched on with `weight: 'all'` in the solver's setup. It is off unless asked for, so every figure recorded above still comes out the same (checked: the ball 1.688, Mini-Mag Orion 65.02%).
+
+**Measured** (Intel UHD Graphics 730, same tools as above):
+
+| Check | Before | With the weight on every push |
+| --- | --- | --- |
+| Hot ball in an even field (textbook stop 0.6) | does not stop (1.688), 5,359 steps | stops at 0.50 and bounces, 16.67% short, 1,200 steps, no bad cells |
+| Mini-Mag Orion's whole pulse | 65.02% of the formula, 10,258 steps, no bad cells | breaks down: 5,731 bad cells, numbers of no meaning, not finished in 40,000 steps |
+
+So the idea does the one thing nothing before it did on the fallback: thin plasma is stopped by the field, at about the right place, without short steps. The check asks for within 10% and this is 16.67% short, so it does not pass yet. And it does not survive a real engine's pulse.
+
+**Why the engine pulse breaks, as far as is known.** Not measured, my reading: the part of the gas's pressure push that is handed back is worked out as a plain slope across neighbouring cells, while the solver itself applies that push through its fluxes, which are built to stay steady at a shock. At the blast's shock the two disagree by a lot, and the difference lands on very thin gas.
+
+**Three steadier ways tried, all worse.** Each scales the change the solver's own fluxes make, so the two cannot disagree. (1) Scaling the change of momentum, with what the gas did not take up left as heat: the run stalled. (2) The same without the heat: the step shrank to nothing at time 0.32, because gas thinning out of a cell kept the momentum of what had left. (3) Scaling the change of speed, by the cell's weight before the step or after it: runs, but the ball is not held (past 0.85 and still growing) and the steps are short again (about 12,000 for the time the first form takes 1,200). None of these is in the code.
+
+**Where this leaves it.** One real step forward and no working engine. The open question is narrow: how to hand back the gas's pressure push at a shock without the two forms disagreeing. Not tried: limiting the hand-back near shocks, or building it from the same fluxes face by face. No process note to hide: the first three `heldPushOf` tests were written in the same step as the function, so they were not seen to fail first; the fourth was.

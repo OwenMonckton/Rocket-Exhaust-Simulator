@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_NX, SIM_NY } from './fluidSim';
 import { ALFVEN_CAP } from './plasmaInputs';
-import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, heavyShare, filledShare, nozzleLine, squeezeOf } from './fieldPush';
+import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, heavyShare, heldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
 
 describe('the squeeze rule: the field crowded into what the plasma leaves', () => {
   it('leaves the field alone with no plasma and doubles it with half the circle filled', () => {
@@ -105,5 +105,38 @@ describe('which plasma the field’s pressure bears on: plasma heavy enough to b
     expect(heavyShare(1e-9, 0)).toBe(1);
     expect(heavyShare(0, 0)).toBe(0);
     expect(heavyShare(0, pressure)).toBe(0);
+  });
+});
+
+describe('the push with the cap’s weight on every force, not the field’s alone', () => {
+  it('is the field’s push and nothing else on dense plasma', () => {
+    const push = heldPushOf(3, -2, 7, -5, 1e9, 5, 1);
+    expect(push.x).toBeCloseTo(15, 4);
+    expect(push.r).toBeCloseTo(-10, 4);
+  });
+
+  it('takes the same share off the gas’s own pressure push as off the field’s on thin plasma', () => {
+    const density = 0.001;
+    const pressure = 0.8;
+    const w = density / (density + (2 * pressure) / (ALFVEN_CAP * ALFVEN_CAP));
+    // The gas's pressure rising toward +x at 7 pushes the gas toward -x by 7; the solver's
+    // fluxes apply that in full, so this push hands back all but the share w of it.
+    const push = heldPushOf(3, 0, 7, 0, density, pressure, 1);
+    expect(push.x).toBeCloseTo(w * pressure * 3 + (1 - w) * 7, 12);
+  });
+
+  it('leaves thin plasma still where the field’s push and the gas’s pressure balance', () => {
+    // Field pushing +x with 4; the gas's pressure pushing -x with 4 (its slope +4).
+    const density = 0.001;
+    const pressure = 2;
+    const push = heldPushOf(2, 0, 4, 0, density, pressure, 1);
+    // Net of everything on the gas: the fluxes' -4 and this push.
+    expect(push.x - 4).toBeCloseTo(0, 12);
+  });
+
+  it('adds no weight inside the plasma, where the field is shut out', () => {
+    // No field in the cell: the gas's own pressure moves it in full, nothing handed back.
+    const push = heldPushOf(3, 0, 7, 0, 0.001, 2, 0);
+    expect(push.x).toBeCloseTo(6, 12);
   });
 });
