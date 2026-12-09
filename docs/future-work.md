@@ -4244,3 +4244,30 @@ The first stage of `docs/superpowers/specs/2026-12-09-magpulse-pressure-solve-de
 **Not kept.** Nothing of the cap is in the code: no version of it gave a result worth being able to repeat.
 
 **What this says about the pressure solve.** The same lesson applies to it with more force. It also has to take the pressure out of this flux reckoning and handle it separately, and stage 3a shows that reckoning does not come apart easily. Stage 3b (proving off the graphics card that the sweeps can settle) is next in the approved design. It was not started in this sitting, so that Owen can weigh this result first.
+
+## Stage 3b: can the pressure solve settle? (9 December 2026)
+
+The second stage of the pressure-solve design, started at Owen's word after stage 3a failed. Before building the pressure solve into the solver, this counts how many sweeps its equation would need each step, on real held states, off the graphics card.
+
+**What was built.** `src/render/pressureSolve.ts`: the pressure equation of Kwatra and others' method on the solver's grid, one sweep of it as the graphics card would do one, and a count of sweeps to settle. Eight tests, written and seen to fail first. Two of the tests were themselves wrong as first written and were corrected: one forgot that rows inward and outward add to a cell's own term, one asked for finer arithmetic than numbers 400,000 times apart allow. The tool that uses it is `pressureSweeps` in `src/dev/accuracy.ts`: it runs the fallback with the weight on every push (which holds the plasma) to a chosen step, reads the gas, sets up the equation for a step as long as the fallback takes today (a fastest signal of 7), and counts the sweeps until every cell's pressure is within 1% of the answer, starting from the pressure the gas already has.
+
+**Measured** (the runs on the Intel UHD Graphics 730, the sweeping in plain code). "Best" is the fewest sweeps over the over-relaxation settings tried, 1 to 1.98:
+
+| State | Cells where sound crosses more than a cell a step | Most cells sound crosses in a step | Sweeps to settle, best |
+| --- | --- | --- | --- |
+| Hot ball at 6,000 steps | 789 | 27 | 25 |
+| Hot ball at 12,000 steps | 2,522 | 28 | 16 |
+| Mini-Mag Orion at 4,000 steps | 179 | 45 | 60 |
+| Mini-Mag Orion at 16,000 steps | about 3,700 | 86 to 108 | 180 to 200 |
+| The same, with the step halved | 3,248 | 18 | 58 |
+| Mini-Mag Orion not held (the fallback as recorded), 4,000 steps | 0 | 0.12 | 1 |
+
+The two Mini-Mag Orion runs to 16,000 steps did not land on exactly the same state (the solver's late reading again), which is why that row gives ranges.
+
+**Gate 3b: failed.** The gate was 40 sweeps or fewer. The ball is inside it. The engine is not: about 60 early in the pulse and 180 to 200 a tenth of the way in, where the run had got to; and still 58 with the step halved, which doubles the number of steps as well. A sweep measured about 0.07 ms on this graphics card and a step about 1.3 ms, so 180 sweeps would make each step about ten times dearer. The fallback already takes 14 seconds a pulse here; this would be minutes.
+
+**What is assumed in that.** The held states come from the weight-on-every-push run, not from a pressure-solve run, which does not exist; a real one might hold thinner or thicker wisps. Only plain sweeping was counted. Cleverer ways of settling (solving on coarser grids first) settle in far fewer passes but are a much larger thing to build on a graphics card, and were not looked at.
+
+**Where this ends.** The approved design says: more than 40 sweeps, stop, the engines stay drawn. So stage 3c is not started. Over 8 and 9 December the six magnetic pulse engines have had a full plasma-and-field solver, a fixed-field fallback, two experiments on the speed cap, and three stages of steady stepping, and each failed its own checks. One cause runs through all of it: a field strong enough to hold the plasma squeezes whatever thin gas is inside to its own pressure, and thin gas at that pressure is too fast for this kind of solver to follow at a step it can afford. The six engines stay drawn. The proving tools and their tests stay in the code, off unless asked for, so any of this can be measured again.
+
+**One loose end.** The first full run of the tests after this stage showed 10 failures in files this work does not touch; a second run straight after passed all 1,327. The cause was not found. The browser's measuring run had only just been stopped, so the machine being busy is my guess.

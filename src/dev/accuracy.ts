@@ -63,6 +63,7 @@ import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, 
 import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { ALFVEN_CAP, BALL_MIN_CELLS, BALL_NOZZLE_SHARE, VACUUM_SHARE, VACUUM_SOUND, plasmaCells, plasmaGrid, plasmaUnits, type PlasmaCells, type PlasmaGrid, type PlasmaUnits } from '../render/plasmaInputs';
 import { filledShare, nozzleLine, squeezeOf } from '../render/fieldPush';
+import { pressureEquation, residualOf, sweep } from '../render/pressureSolve';
 import { PLASMA_CFL, PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
 import { blastArrival } from '../render/pulseView';
 
@@ -1880,4 +1881,73 @@ export async function stepProbe(which: 'ball' | string, weightAll: boolean, at: 
     if (run.sim.time >= until) break;
   }
   return rows;
+}
+
+/**
+ * Gate 3b of the pressure-solve design: on the gas as it stands partway through a run with the
+ * field fixed, the pressure equation for a step as long as a fastest signal of `fastest` would
+ * allow (the fallback's is about 7), and the sweeps it takes to settle every cell to within 1%
+ * of the answer, starting from the pressure the gas has, for each over-relaxation in `omegas`.
+ * The answer is from sweeping until the equation is met to one part in ten million, or 40,000
+ * sweeps. The sweeping is done here, off the graphics card.
+ */
+export async function pressureSweeps(which: 'ball' | string, weightAll: boolean, atSteps: number, fastest = 7, omegas = [1, 1.5, 1.8, 1.9, 1.95]) {
+  const ball = which === 'ball' ? ballCase() : null;
+  const pulse = ball ? null : fixedField(plasmaCase(engineConfig(which)), 1, weightAll);
+  const cells = ball ? ball.cells : pulse!.cells;
+  const setup: PlasmaSetup = ball ? { ...ball.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } : pulse!.setup;
+  const until = ball ? BALL_TIME : PLASMA_PULSE_TIME;
+  const run = plasmaRunner(cells, setup);
+  while (run.steps < atSteps && run.sim.time < until) {
+    if (!(await run.frame(until, ball ? 8 : 16))) break;
+    readBlock(run.sim.texture, 0, 0, 1, 1);
+  }
+  const state = read(run.sim.texture, SIM_NX, SIM_NY);
+  const n = SIM_NX * SIM_NY;
+  const cell = setup.span / SIM_NX;
+  const dt = (PLASMA_CFL * cell) / (1.25 * fastest);
+  const g = {
+    nx: SIM_NX, ny: SIM_NY, cell, dt, gamma: setup.gamma,
+    density: new Float64Array(n), pressure: new Float64Array(n), ux: new Float64Array(n), ur: new Float64Array(n),
+    wall: new Uint8Array(n), kept: new Uint8Array(n),
+  };
+  let stiffest = 0, sweptCells = 0, overOne = 0;
+  for (let j = 0; j < SIM_NY; j++) for (let i = 0; i < SIM_NX; i++) {
+    const k = j * SIM_NX + i;
+    const rho = state[4 * k];
+    if (plasmaSolid(setup, i, j) || !(rho > 0) || !Number.isFinite(rho)) { g.wall[k] = 1; g.density[k] = 1; g.pressure[k] = 1; continue; }
+    g.density[k] = rho;
+    g.ux[k] = state[4 * k + 1] / rho;
+    g.ur[k] = state[4 * k + 2] / rho;
+    g.pressure[k] = Math.max((setup.gamma - 1) * (state[4 * k + 3] - 0.5 * rho * (g.ux[k] ** 2 + g.ur[k] ** 2)), 1e-12);
+    if (i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1) { g.kept[k] = 1; continue; }
+    const courant = (Math.sqrt((setup.gamma * g.pressure[k]) / rho) * dt) / cell;
+    stiffest = Math.max(stiffest, courant);
+    sweptCells++;
+    if (courant > 1) overOne++;
+  }
+  const eq = pressureEquation(g);
+  const exact = Float64Array.from(g.pressure);
+  let exactSweeps = 0;
+  while (exactSweeps < 40000 && residualOf(eq, exact) > 1e-7) {
+    for (let m = 0; m < 250; m++) sweep(eq, exact, 1.9);
+    exactSweeps += 250;
+    await nextTurn();
+  }
+  const settle: Record<string, number> = {};
+  for (const omega of omegas) {
+    const p = Float64Array.from(g.pressure);
+    let sweeps = 0;
+    const settled = () => {
+      for (let k = 0; k < n; k++) if (eq.swept[k] && Math.abs(p[k] - exact[k]) > 0.01 * Math.abs(exact[k])) return false;
+      return true;
+    };
+    while (!settled() && sweeps < 5000) {
+      for (let m = 0; m < (sweeps < 100 ? 1 : 10); m++) sweep(eq, p, omega);
+      sweeps += sweeps < 100 ? 1 : 10;
+      if (sweeps % 200 === 0) await nextTurn();
+    }
+    settle[String(omega)] = settled() ? sweeps : Infinity;
+  }
+  return { steps: run.steps, time: sig(run.sim.time), stepLength: sig(dt), soundStepsAcrossACell: sig(stiffest), cellsSwept: sweptCells, cellsOverOne: overOne, answerSweeps: exactSweeps, answerMiss: sig(residualOf(eq, exact)), settle };
 }
