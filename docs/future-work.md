@@ -4271,3 +4271,92 @@ The two Mini-Mag Orion runs to 16,000 steps did not land on exactly the same sta
 **Where this ends.** The approved design says: more than 40 sweeps, stop, the engines stay drawn. So stage 3c is not started. Over 8 and 9 December the six magnetic pulse engines have had a full plasma-and-field solver, a fixed-field fallback, two experiments on the speed cap, and three stages of steady stepping, and each failed its own checks. One cause runs through all of it: a field strong enough to hold the plasma squeezes whatever thin gas is inside to its own pressure, and thin gas at that pressure is too fast for this kind of solver to follow at a step it can afford. The six engines stay drawn. The proving tools and their tests stay in the code, off unless asked for, so any of this can be measured again.
 
 **One loose end.** The first full run of the tests after this stage showed 10 failures in files this work does not touch; a second run straight after passed all 1,327. The cause was not found. The browser's measuring run had only just been stopped, so the machine being busy is my guess.
+
+## The magnetic pulse engines with the field as a solid wall: stage 1 (9 December 2026)
+
+Owen's idea, after every attempt to simulate the field had failed: stop simulating it. Stand a solid wall where the field would hold the blast, and run the explosion against it on the Orion blast solver. The design is `docs/superpowers/specs/2026-12-09-magpulse-wall-design.md`; this is its proving stage. Nothing is in the app's picture yet.
+
+**What was built.**
+- `src/render/fieldWall.ts`, with 15 tests written and seen to fail first: how far the wall is shrunk toward the pellet (the cube root of the simulator's structural limit, never less than a quarter, never past the coils); which rows of each column are open; and the push from the pressure on the wall's faces. Five of the push tests were wrong as first written: they left out the wall's own end, the rim round the bowl's mouth, which the gas does press on. The rule was kept and the tests corrected, with one added for the rim.
+- The blast solver (`src/render/blastSim.ts`) takes an optional wall. Without one it runs as it always did. With one, a cell that has to be put back to still gas is marked for good, so bad cells can be counted (the Orion blast's own count cannot see them).
+- Tools in `src/dev/accuracy.ts`: `wallPulse`, `wallEnds`, `wallCost`. The pellet's start is the plasma solver's own, carried into the blast solver; the wall's line reaches the shader as one number a column.
+
+**Measured** (Intel UHD Graphics 730, 64 steps a frame, nothing read between frames, as the app would run it):
+
+| Engine | Structural limit | Wall, share of the nozzle's size | Push, share of the formula's | Push, share of the most its energy allows | Steps | Bad cells |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mini-Mag Orion | 0.60 | 0.84 | 75.45% | 75.45% | 6,544 | 0 |
+| Daedalus stage 1 | 0.61 | 0.85 | 75.32% | 75.32% | 5,504 | 0 |
+| Daedalus stage 2 | 0.59 | 0.84 | 75.49% | 75.49% | 5,452 | 0 |
+| Fusion Driven Rocket | 0.57 | 0.83 | 75.44% | 75.44% | 5,466 | 0 |
+| Z-pinch | 0.63 | 0.86 | 75.35% | 75.35% | 5,489 | 0 |
+| VISTA | 0.022 | 0.28 | 135.91% | 77.18% | 5,733 | 0 |
+
+Every pulse finished. The rim took under 1% of the push in every run, and under 1% of the push came in the last fifth of the time, so the pulses had run their course.
+
+Mini-Mag Orion with one slider at each end:
+
+| Slider at its end | What happened |
+| --- | --- |
+| Coil current 1 MA | structural limit 1,500: the field is broken, as the app already says. No wall, not run. |
+| Coil current 500 MA | wall at its floor of a quarter; push 77.57%; 5,401 steps; no bad cells |
+| Pellet energy at its least | wall at its floor of a quarter; push 77.57%; 5,269 steps; no bad cells |
+| Pellet energy 1 kt | structural limit 9: the field is broken. No wall, not run. |
+| Pellet mass at its least and most | wall 0.84 both; push 75.44% both; 5,411 steps both; no bad cells |
+
+Cost of 16 steps, timed with a real read each frame: 13.8 ms with the wall, 16.4 ms for the stock Orion blast in a vacuum on the same solver.
+
+**Gate 1: passed.**
+- No bad cells in any of the 10 pulses run, and every one finished.
+- No push above what the pellet's energy allows: the most was 77.57%.
+- The Orion blast is unchanged: `blastVacuum('orion-10m')` gives the same push (2,737,000 N s, 9.06% under its formula), the same half-push time, the same drift in mass and energy and the same worst step with the solver's change in and with it taken out. Only the arrival time differed (0.00007588 s against 0.0000756 s); that comes from readings that return when the graphics card sends them, and it moved between runs before this work too. That last is my reading, not checked.
+- The wall's 16 steps cost less than the Orion blast's, against a bar of one and a half times.
+
+**What the numbers say, plainly.**
+- The push is about three quarters of the formula's on five engines and almost the same on all of them. That is what the design said to expect: a blast in a vacuum against a wall looks the same at any size, so the engines differ only by their bowl's shape and the wall's shrink, and those are nearly alike. It is the bowl's geometry talking, not each engine's field.
+- The coil current slider moves the wall (from a quarter of the nozzle's size up to the coils, and then broken) and barely moves the push (75% to 78%). The simulator's formula says the same: current decides whether the field holds, not how hard the engine pushes.
+- VISTA comes out at 136% of its formula. Its formula takes its paper's figure that the nozzle turns only a third of the debris's energy into the jet; a wall loses none to leaks, so it turns more. Against what its energy allows it is 77%, in line with the rest. A picture of VISTA on this wall would overstate its push and would have to say so.
+- Mini-Mag Orion run twice took 6,633 and 6,544 steps for the same push: the step count moves a little from run to run with the timing of the readings.
+
+**Still assumed.** The wall's place (the ball's rule for an even field, used on a field that is not even); the floor of a quarter; the bowl shut across the front; and the start of the pulse, which is the plasma solver's and carries that solver's own assumption about the plasma's energy.
+
+**Next, if Owen says so:** stage 2, the picture in the app, with the note on screen that the field is shown as a wall. It gets its own plan.
+
+## The magnetic pulse engines with the field as a solid wall: stage 2, the picture in the app (9 December 2026)
+
+Owen said to build the picture after gate 1. It is in: the six magnetic pulse engines now have Simulated and Drawn under Display, as the Orion engines do, and Simulated shows each pulse worked out by the blast solver against the wall. The plan is at the end of `docs/superpowers/specs/2026-12-09-magpulse-wall-design.md`.
+
+**What was built.**
+- `src/render/wallInputs.ts` (12 tests): the one function that turns an engine's settings into the pulse the solver runs. The measuring tools of stage 1 now start from it too, so the app runs what was measured. Also the wall's line for the picture, and the push from a reading of the grid.
+- `src/sim/wallFrame.ts` (16 tests): when a pellet goes off, how far the solver is asked to go, when the push is read, the caption and the row of figures.
+- The blast solver can hand back every cell's running pressure total without waiting, as it already did for the plate. The picture's shader takes three more settings (no fade at a shut front, how dense gas is drawn solid, how far in the edges fade); the Orion blast passes its old values.
+- The engine's drawing leaves out the drawn plasma, jet and field lines while the gas is simulated, and draws the wall's line. The caption reads "Magnetic field shown as a solid wall", then the slowdown. The menu's tooltip says the same, and that a real field gives way and leaks.
+
+**One thing changed from the plan, and why.** The plan had a pulse shown over three quarters of a second, on the Orion blast's own frame logic. On this machine (Intel UHD Graphics 730) that failed at the first try: a pulse takes about 5,500 solver steps, a step costs about 0.7 ms here (88 ms for 128, measured), and the Orion logic gives a blast up for the drawn picture when it cannot keep to the clock. So the wall has its own pace: the next pellet waits until this pulse's gas has run its course, and a slow machine shows the blast in slower motion. The caption states the slowdown that was achieved, and how many real pulses each one shown stands for. Nothing is given up for the drawn picture on cost. The Orion blast's logic is not touched.
+
+**Checked in the running app**, all six engines fired on the stand, in a vacuum:
+
+| Engine | Simulated thrust beside the formula's | Gate 1 measured |
+| --- | --- | --- |
+| Mini-Mag Orion | 830 kN, 24.5% under | 24.55% under |
+| Daedalus stage 1 | 5,674 kN, 24.7% under | 24.68% under |
+| Daedalus stage 2 | 503 kN, 24.5% under | 24.51% under |
+| Fusion Driven Rocket | 675 N, 24.5% under | 24.56% under |
+| Z-pinch | 28.7 kN, 24.6% under | 24.65% under |
+| VISTA | 314 kN, 35.9% over | 35.91% over |
+
+Also seen: Mini-Mag Orion with the coil current at its most (the wall close round the pellet, 853 kN, 22.5% under, as at gate 1) and at its least (the app says the field gave way, as before, and nothing is simulated); Drawn chosen from the menu gives the old picture and "blast is drawn" in the figures row. All 1,372 tests, the type check and the build pass.
+
+**How slow, on this machine.** A pulse took between about 3 and 10 seconds on screen, depending on how far the pacing had cut the steps a frame. The stand's own frames run at about 24 a second in this pane with nothing simulated, so some of that is the pane. Not measured on any other machine.
+
+**Choices made for the picture, not physics.**
+- The grid is the one measured: three nozzle radii aft of the ship's end, whatever the zoom. Beyond it the gas is faded out over the last three tenths of the grid.
+- The gas is coloured by its heat as a share of the pellet's own at the start. In kelvin it would all be white.
+- Gas is drawn two thirds solid at a density of a quarter of the pellet's mass in a cube one nozzle radius on a side (the Orion blast's figure is 0.02, which drew this gas as one flat shape).
+- With the gas simulated, no pellet is drawn travelling to its place: they go off when the solver is ready, not on the drawn cycle.
+
+**Known and left.**
+- VISTA shows 36% over its formula. The tooltip says the push can come out above the formula's; the row itself does not say why.
+- Changing a slider mid-pulse lets the pulse in the grid finish with its old wall; the next one has the new.
+- Nobody but me has looked at the picture. The design and this code were not read by a separate reviewer.
+- Not checked: a phone-width stage, reduced motion (covered by tests of the rules only), and a lost graphics context.

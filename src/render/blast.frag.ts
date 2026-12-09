@@ -50,6 +50,8 @@ export const OWN_COLD_GLOW = 0.4;
 export const AIR_COLD_GLOW = 0.15;
 /** How quickly glow becomes cover: alpha = 1 - exp(-SOFT x glow), a soft knee, so nothing is cut off flat at full strength. */
 export const SOFT = 2;
+/** How far in from the grid's edges a plate engine's blast fades out, as shares of the grid's length and height. */
+export const BLAST_EDGE: [number, number] = [0.08, 0.1];
 
 /**
  * How opaque the gas in one place is drawn. `own` is the density of the charge's material and
@@ -85,6 +87,7 @@ uniform float uStandoffPx;
 uniform float uSwingPx;
 uniform float uFade;          // the whole, as the engine runs down or the blast ends
 uniform float uInAir;         // 1 where there is real air round the engine, 0 in a vacuum
+uniform float uShutFront;     // 1 where a wall shuts the grid's forward end, so the gas is not faded out toward it
 uniform vec3 uPlasma;
 uniform vec3 uFireball;
 uniform vec3 uEmber;
@@ -93,15 +96,14 @@ out vec4 outColor;
 
 const float GLOW_FROM_K = ${GLOW_FROM_K.toFixed(1)};
 const float WHITE_AT_K = ${WHITE_AT_K.toFixed(1)};
-const float OPAQUE = ${OPAQUE_DENSITY};
+uniform float uOpaque;        // the density at which gas is two thirds opaque: OPAQUE_DENSITY for a plate engine's blast
+uniform vec2 uEdge;           // how far in from the grid's edges the gas fades out, as shares of its length and height
 const float OWN_COLD_GLOW = ${OWN_COLD_GLOW};
 const float AIR_COLD_GLOW = ${AIR_COLD_GLOW};
 const float SOFT = ${SOFT.toFixed(1)};
-// How far in from the grid's edges the gas fades out, as shares of its length and height.
-const vec2 EDGE = vec2(0.08, 0.1);
 
 float glowOf(float density, float cold, float heat) {
-  return (1.0 - exp(-max(density, 0.0) / OPAQUE)) * (cold + (1.0 - cold) * heat);
+  return (1.0 - exp(-max(density, 0.0) / uOpaque)) * (cold + (1.0 - cold) * heat);
 }
 
 // As blastAlpha in blast.frag.ts: the charge's material, plus real air only where there is air.
@@ -161,8 +163,8 @@ void main() {
 
   // Faded out toward the grid's far end, its outer edge and the strip behind the plate, so the gas
   // never ends in a straight line.
-  vec2 edge = EDGE * uGrid;
-  float inside = smoothstep(0.0, edge.x, c.x) * smoothstep(0.0, edge.x, uGrid.x - c.x) * smoothstep(0.0, edge.y, uGrid.y - c.y);
+  vec2 edge = uEdge * uGrid;
+  float inside = mix(smoothstep(0.0, edge.x, c.x), 1.0, uShutFront) * smoothstep(0.0, edge.x, uGrid.x - c.x) * smoothstep(0.0, edge.y, uGrid.y - c.y);
   float a = clamp(cover * inside * uFade, 0.0, 1.0);
   // Premultiplied, for blending over the sky.
   outColor = vec4(colour * a, a);

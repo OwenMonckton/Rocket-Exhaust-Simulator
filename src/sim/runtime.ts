@@ -16,7 +16,7 @@ import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type Store } from '../state/store';
 import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
 import { blastArrival, cyclePhase, plateSwing, prefersCalm, thump } from '../render/pulseView';
-import { blastOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { blastOffered, blastPicture, wallOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
@@ -24,6 +24,10 @@ import {
   beginBlastFrame, blastDrawnInAir, blastFade, blastNotOffered, blastNote, blastRunCaption, blastSimChosen, blastSinceKick, blastStarted, blastStepRequest, blastStepped, blastWantsReading, newBlastTrack, takeBlastReading,
 } from './blastFrame';
 import { createBlastPacer } from './blastPace';
+import { beginWallFrame, newWallTrack, takeWallReading, wallCaption, wallFade, wallNote, wallStarted, wallStepRequest, wallStepped, wallWantsReading } from './wallFrame';
+import { wallOutline, wallPulse, wallReadingPush, type WallPulse } from '../render/wallInputs';
+import { SIM_NX, SIM_NY } from '../render/fluidSim';
+import type { PulseLayout } from '../physics/pulsePlasma';
 import { starterEngine } from '../physics/reshape';
 
 export interface FrameInfo {
@@ -247,7 +251,64 @@ export function createRuntime(
       sinceKickS: begin.picture === 'sim' ? blastSinceKick(blasts, timeS) : undefined,
       draw: begin.picture === 'sim' && layer && blasts.run && view.fade > 0 ? { layer, view } : null,
       caption: blastRunCaption(blasts, timeS),
+      wallLine: undefined as { x: number; r: number }[] | undefined,
       ...blastNote(blasts, begin, inp),
+    };
+  };
+
+  // A magnetic pulse engine's blast with its field stood in for by a wall: on the same solver,
+  // with its own start, its own reading and its own pace (wallFrame.ts, wallInputs.ts).
+  const walls = newWallTrack();
+  let wallNow: { pulse: WallPulse; line: { x: number; r: number }[] } | null = null;
+  const runWall = (cfg: EngineConfig, result: SimResult, m: NonNullable<SimResult['magPulse']>, layout: PulseLayout, shipEndX: number, centreY: number, ppm: number, timeS: number, gapS: number) => {
+    const layer = plume?.blast ?? null;
+    const away = blastAway || (typeof document !== 'undefined' && document.hidden);
+    blastAway = false;
+    const pace = blastPacer.next(away ? 0 : gapS * 1000, blastTookSteps);
+    blastTookSteps = false;
+    if (layer !== blastLayer) {
+      blastLayer = layer;
+      blastLayers++;
+    }
+    // A field the simulator calls broken has no wall, and a pulse with no push has nothing to run.
+    const runs = result.limits.structural < 1 && m.kick > 0 && result.thrust > 0;
+    const picture = blastPicture({ offered: true, mode: plumeMode, available: layer !== null && runs, calm: prefersCalm(), failed: failure !== null, unaffordable: false });
+    const inp = { nowS: timeS, picture, firing, fire, failed: failure !== null, engine: `${gasIdentity(cfg)}|wall|${blastLayers}` };
+    const begin = beginWallFrame(walls, inp);
+    if (begin.clear) layer?.clear();
+    const sim = picture === 'sim' && layer !== null;
+    if (!sim || begin.clear) wallNow = null;
+    const view: BlastView = { faceX: shipEndX, centreY, radiusPx: (cfg.exitDia / 2) * ppm, swingPx: 0, inAir: false, fade: 0 };
+    if (sim) {
+      if (begin.start) {
+        const pulse = wallPulse(cfg, result, layout);
+        if (pulse) {
+          layer.startWall(pulse);
+          wallNow = { pulse, line: wallOutline(pulse.rows, SIM_NY, pulse.grid.cell, pulse.grid.upstream) };
+          wallStarted(walls, timeS, pulse.units, { thrust: result.thrust, isp: result.isp, realPeriodS: m.periodS, massKg: cfg.pulseMassKg });
+        }
+      }
+      const ask = wallStepRequest(walls, timeS, pace);
+      if (ask && wallNow && walls.run) {
+        const before = layer.time;
+        if (walls.endedAtS === null) layer.step(ask.until, ask.maxSteps, view);
+        blastTookSteps = layer.time > before;
+        const back = layer.totals(0, false);
+        if (back && wallWantsReading(walls, back.stamp)) {
+          takeWallReading(walls, back.stamp, wallReadingPush(back.raw, wallNow.pulse.rows, SIM_NX, SIM_NY, wallNow.pulse.grid.cell) * walls.run.units.impulseNs);
+        }
+        const stamp = wallStepped(walls, timeS, layer.time);
+        if (stamp !== null) layer.totals(stamp, true);
+      }
+      view.fade = wallFade(walls, timeS, fire);
+    }
+    return {
+      simulatedGas: sim,
+      sinceKickS: undefined as number | undefined,
+      draw: sim && walls.run && view.fade > 0 ? { layer: layer!, view } : null,
+      caption: sim ? wallCaption(walls, timeS) : '',
+      wallLine: (sim ? (wallNow?.line ?? []) : undefined) as { x: number; r: number }[] | undefined,
+      ...wallNote(walls, inp),
     };
   };
 
@@ -521,9 +582,19 @@ export function createRuntime(
 
     // A plate engine's blast, simulated: stepped before the sky is drawn, drawn over it after.
     const pulse = blastOffered(state.config) && result.pulse ? result.pulse : null;
+    const magLayout = wallOffered(state.config) && result.magPulse ? profile.magPulse : undefined;
     const blast = pulse
       ? runBlast(state.config, state.flight, result, pulse, (view.originX + profile.length * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS, gapS)
-      : null;
+      : magLayout
+        ? runWall(state.config, result, result.magPulse!, magLayout, (view.originX + magLayout.shipLen * view.ppm) * dpr, (h - view.centreY) * dpr, pixelsPerMetre, timeS, gapS)
+        : null;
+    if (!magLayout && walls.engine !== null) {
+      // As below for a plate engine: a magnetic pulse engine coming back starts afresh.
+      if (walls.run) blastLayer?.clear();
+      Object.assign(walls, newWallTrack());
+      wallNow = null;
+      blastTookSteps = false;
+    }
     if (!pulse && blasts.engine !== null) {
       // Another engine is on the stand: everything starts afresh if a plate engine comes back.
       if (blastNotOffered(blasts)) blastLayer?.clear();
@@ -632,7 +703,7 @@ export function createRuntime(
       simulatedNote = blast.note;
     }
     // With the blast simulated, the plate's kick and the thump come when the gas in the grid reaches the plate.
-    const arrivalS = blast?.simulatedGas ? SIM_ARRIVAL_S : undefined;
+    const arrivalS = pulse && blast?.simulatedGas ? SIM_ARRIVAL_S : undefined;
     const sinceKickS = blast?.sinceKickS;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -644,6 +715,7 @@ export function createRuntime(
       {
         fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt,
         ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, sinceKickS, blastCaption: blast.caption } : {}),
+        ...(blast?.wallLine ? { wallLine: blast.wallLine } : {}),
       },
       w,
       h,

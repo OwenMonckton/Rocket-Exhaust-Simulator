@@ -63,6 +63,8 @@ import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, 
 import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { ALFVEN_CAP, BALL_MIN_CELLS, BALL_NOZZLE_SHARE, VACUUM_SHARE, VACUUM_SOUND, plasmaCells, plasmaGrid, plasmaUnits, type PlasmaCells, type PlasmaGrid, type PlasmaUnits } from '../render/plasmaInputs';
 import { filledShare, nozzleLine, squeezeOf } from '../render/fieldPush';
+import { WALL_SHRINK_MIN, wallPush } from '../render/fieldWall';
+import { WALL_RUN_TIME, wallPulse as wallPulseOf, type WallPulse } from '../render/wallInputs';
 import { pressureEquation, residualOf, sweep } from '../render/pressureSolve';
 import { PLASMA_CFL, PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
 import { blastArrival } from '../render/pulseView';
@@ -1950,4 +1952,120 @@ export async function pressureSweeps(which: 'ball' | string, weightAll: boolean,
     settle[String(omega)] = settled() ? sweeps : Infinity;
   }
   return { steps: run.steps, time: sig(run.sim.time), stepLength: sig(dt), soundStepsAcrossACell: sig(stiffest), cellsSwept: sweptCells, cellsOverOne: overOne, answerSweeps: exactSweeps, answerMiss: sig(residualOf(eq, exact)), settle };
+}
+
+// ---- The magnetic pulse engines with the field stood in for by a wall (fieldWall.ts) ----
+
+const WALL_STEP_CAP = 40_000;
+
+/** One pulse set up for the blast solver, as the app sets it up (wallInputs.ts). Null where the field is broken. */
+function wallCase(cfg: EngineConfig) {
+  const result = simulate(cfg, flightAt(IN_SPACE));
+  return { structural: result.limits.structural, pulse: wallPulseOf(cfg, result, engineProfile(cfg).magPulse) };
+}
+
+function wallStart(c: WallPulse): BlastSim {
+  const sim = begin().blast;
+  sim.start(c.cells, c.setup);
+  return sim;
+}
+
+/** The running totals of pressure, a cell each, and the cells marked as having been put back or not numbers. */
+function wallTotals(sim: BlastSim): { total: Float32Array; bad: number } {
+  const state = read(sim.texture, SIM_NX, SIM_NY);
+  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
+  const total = new Float32Array(SIM_NX * SIM_NY);
+  let bad = 0;
+  for (let n = 0; n < total.length; n++) {
+    const t = scalar[4 * n + 1];
+    let wrong = !(t >= 0) || !Number.isFinite(scalar[4 * n]);
+    for (let m = 0; m < 4; m++) if (!Number.isFinite(state[4 * n + m])) wrong = true;
+    if (wrong) bad++;
+    else total[n] = t;
+  }
+  return { total, bad };
+}
+
+/**
+ * One pulse of a magnetic pulse engine with its field stood in for by a wall, run on the blast
+ * solver a frame at a time as the app would run it, nothing read between frames. The push is
+ * the pressure on the wall's faces over the pulse (wallPush); `ofMostPct` is against the most
+ * the pellet's energy could give its mass, the square root of twice the one times the other;
+ * `rimPct` is the share of the push that fell on the wall's own end round the bowl's mouth,
+ * which a field does not have; `lastFifthAddedPct` how much of the push came in the last fifth
+ * of the time. A field the app calls broken (structural limit 1 or more) has no wall and is
+ * not run.
+ */
+export async function wallPulse(spec: EngineSpec = 'mini-mag-orion', stepsAFrame = 64): Promise<{
+  structural: number; shrink: number; atFloor: boolean; openRowsAtPellet: number; broken: boolean;
+  pushNs: number; formulaNs: number; ofFormulaPct: number; ofMostPct: number; rimPct: number; lastFifthAddedPct: number;
+  steps: number; finished: boolean; badCells: number;
+}> {
+  const made = wallCase(engineConfig(spec));
+  const c = made.pulse;
+  const kick = simulate(engineConfig(spec), flightAt(IN_SPACE)).magPulse?.kick ?? NaN;
+  if (!c) {
+    return {
+      structural: sig(made.structural), shrink: 1, atFloor: false, openRowsAtPellet: 0, broken: true,
+      pushNs: NaN, formulaNs: sig(kick), ofFormulaPct: NaN, ofMostPct: NaN, rimPct: NaN, lastFifthAddedPct: NaN, steps: 0, finished: false, badCells: 0,
+    };
+  }
+  const base = { structural: sig(c.structural), shrink: sig(c.shrink), atFloor: c.shrink <= WALL_SHRINK_MIN, openRowsAtPellet: c.rows[c.grid.focusCol], broken: false };
+  const sim = wallStart(c);
+  const pushOf = (total: Float32Array) => wallPush(total, c.rows, SIM_NX, SIM_NY, c.grid.cell) * c.units.impulseNs;
+  let steps = 0;
+  let atFourFifths = NaN;
+  while (sim.time < WALL_RUN_TIME && steps < WALL_STEP_CAP) {
+    sim.advance(WALL_RUN_TIME, stepsAFrame);
+    if (!sim.lastSteps) break;
+    steps += sim.lastSteps;
+    if (Number.isNaN(atFourFifths) && sim.time >= 0.8 * WALL_RUN_TIME) atFourFifths = pushOf(wallTotals(sim).total);
+    await nextTurn();
+  }
+  const end = wallTotals(sim);
+  const push = pushOf(end.total);
+  // The rim: what the push would be without the columns aft of the wall's last.
+  let last = -1;
+  for (let i = 0; i < SIM_NX; i++) if (c.rows[i] < SIM_NY) last = i;
+  const inside = Float32Array.from(end.total);
+  for (let j = 0; j < SIM_NY; j++) for (let i = last + 1; i < SIM_NX; i++) inside[j * SIM_NX + i] = 0;
+  return {
+    ...base,
+    pushNs: sig(push), formulaNs: sig(c.start.formulaKickNs), ofFormulaPct: +((100 * push) / c.start.formulaKickNs).toFixed(2),
+    ofMostPct: +((100 * push) / c.units.impulseNs).toFixed(2), rimPct: +((100 * (push - pushOf(inside))) / push).toFixed(2),
+    lastFifthAddedPct: +((100 * (push - atFourFifths)) / push).toFixed(2),
+    steps, finished: steps < WALL_STEP_CAP && sim.time >= 0.99 * WALL_RUN_TIME, badCells: end.bad,
+  };
+}
+
+/** `wallPulse` on the stock Mini-Mag Orion with one of coil current, pellet energy and pellet mass at each end of its slider. */
+export async function wallEnds(preset = 'mini-mag-orion') {
+  const stock = getPreset(preset)!.config;
+  const R = rangesFor(stock.energy);
+  const rows: ({ case: string } & Awaited<ReturnType<typeof wallPulse>>)[] = [];
+  for (const k of ['coilCurrentMA', 'pulseYieldKt', 'pulseMassKg'] as const) {
+    for (const v of [R[k].min, R[k].max]) {
+      const cfg = sanitize({ ...stock, [k]: v });
+      rows.push({ case: `${k} ${v}`, ...(await wallPulse({ name: `${preset} ${k} ${v}`, cfg })) });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Milliseconds a frame of `steps` steps, timed over 60 frames with a real read of the grid each
+ * (this pane's `gl.finish()` returns early): the wall's pulse on a stock engine beside a stock
+ * 10 m Orion blast in a vacuum, the same solver without a wall.
+ */
+export function wallCost(steps = 16, preset = 'mini-mag-orion'): { wallMs: number; orionMs: number } {
+  const time = (sim: BlastSim) => {
+    const frame = () => { sim.advance(Infinity, steps); readBlock(sim.texture, 0, 0, 1, 1); };
+    frame();
+    const t0 = performance.now();
+    for (let n = 0; n < 60; n++) frame();
+    return +((performance.now() - t0) / 60).toFixed(3);
+  };
+  const wallMs = time(wallStart(wallCase(engineConfig(preset)).pulse!));
+  const orionMs = time(blastRunner(blastCase(engineConfig('orion-10m'), IN_SPACE)).sim);
+  return { wallMs, orionMs };
 }

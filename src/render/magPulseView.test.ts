@@ -75,6 +75,13 @@ describe('the caption', () => {
     expect(captionLines(long, 1200)).toEqual([long]);
     expect(captionLines('Blast slowed 3,500 times', 375)).toEqual(['Blast slowed 3,500 times']);
   });
+
+  it('gives the note that the field is shown as a wall a line of its own on a phone', () => {
+    const wall = 'Magnetic field shown as a solid wall. Blast slowed 1,200 times, one pulse in 250 shown';
+    expect(captionLines(wall, 375)).toEqual(['Magnetic field shown as a solid wall.', 'Blast slowed 1,200 times,', 'one pulse in 250 shown']);
+    expect(captionLines(wall, 1200)).toEqual([wall]);
+    expect(captionLines('Magnetic field shown as a solid wall', 375)).toEqual(['Magnetic field shown as a solid wall']);
+  });
 });
 
 describe('the layout', () => {

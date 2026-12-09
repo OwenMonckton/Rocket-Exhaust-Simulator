@@ -1,7 +1,8 @@
 import type { BlastStart } from '../physics/blast';
-import { AIR_R, BLAST_FRAGMENT_SHADER } from './blast.frag';
+import { AIR_R, BLAST_EDGE, BLAST_FRAGMENT_SHADER, OPAQUE_DENSITY } from './blast.frag';
 import { blastCells, blastGrid, type BlastGrid, type BlastUnits } from './blastInputs';
-import { createBlastSim, type BlastSim, type PlateReading } from './blastSim';
+import { createBlastSim, type BlastSim, type PlateReading, type TotalsReading } from './blastSim';
+import { WALL_EDGE, WALL_OPAQUE_DENSITY, wallGlowScale, type WallPulse } from './wallInputs';
 import { EMBER, FIREBALL, PLASMA } from './pulseView';
 import { ENGINE_NX, createEngineSim, type ColumnReading, type EngineSim, type EngineSimInputs } from './engineSim';
 import { SIM_NX, SIM_NY, STEPS_PER_FRAME, createFluidSim, wallShape, type FluidSim, type SimInputs, type SimWall } from './fluidSim';
@@ -105,6 +106,14 @@ export interface BlastLayer {
   /** Draw the gas over whatever `draw` left on the canvas. */
   draw(view: BlastView): void;
   plate(stamp: number, ask: boolean): PlateReading | null;
+  /**
+   * Fill the grid with one pulse of a magnetic pulse engine against its wall (wallInputs.ts). The
+   * grid is the pulse's own and is never re-made as the view changes. It is drawn with `faceX` at
+   * the end of the ship and `radiusPx` the nozzle's radius.
+   */
+  startWall(pulse: WallPulse): void;
+  /** Every cell's running total of pressure, asked for without waiting: for the wall's push. */
+  totals(stamp: number, ask: boolean): TotalsReading | null;
   clear(): void;
   /** The length in plate radii of the grid this view would get with the charge at `standoff` plate radii (see `blastGridFor`). */
   span(view: Pick<BlastView, 'faceX' | 'centreY' | 'radiusPx'>, standoff: number): number;
@@ -426,12 +435,12 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
 }
 
 /** The blast grid a layer is running on, and what its gas is measured in. */
-interface BlastSetupNow { grid: BlastGrid; gamma: number; ambient: { density: number; pressure: number }; tempK: number }
+interface BlastSetupNow { grid: BlastGrid; gamma: number; ambient: { density: number; pressure: number }; tempK: number; wall: boolean }
 
 function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, solver: BlastSim, shader: WebGLProgram, lost: () => boolean): BlastLayer {
   const names = [
     'uGas', 'uOwn', 'uGrid', 'uCell', 'uUp', 'uPlateT', 'uPlateR', 'uGamma', 'uAmb', 'uTempK', 'uInAir',
-    'uFace', 'uRadiusPx', 'uStandoffPx', 'uSwingPx', 'uFade', 'uPlasma', 'uFireball', 'uEmber',
+    'uFace', 'uRadiusPx', 'uStandoffPx', 'uSwingPx', 'uFade', 'uPlasma', 'uFireball', 'uEmber', 'uShutFront', 'uOpaque', 'uEdge',
   ] as const;
   const u: Record<string, WebGLUniformLocation | null> = {};
   for (const name of names) u[name] = gl.getUniformLocation(shader, name);
@@ -448,7 +457,7 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
     start(start, units, view) {
       const grid = blastGridFor(view, canvas.width, canvas.height, start.standoffM / units.lengthM);
       const cells = blastCells(start, units, grid);
-      now = { grid, gamma: start.gamma, ambient: cells.ambient, tempK: units.speed ** 2 / AIR_R };
+      now = { grid, gamma: start.gamma, ambient: cells.ambient, tempK: units.speed ** 2 / AIR_R, wall: false };
       solver.start(cells, {
         gamma: start.gamma,
         span: grid.span,
@@ -462,7 +471,7 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
     step(until, maxSteps, view) {
       if (!now || lost()) return false;
       let regridded = false;
-      if (usable(view)) {
+      if (usable(view) && !now.wall) {
         const wanted = blastGridFor(view, canvas.width, canvas.height, now.grid.standoff);
         if (blastRegridNeeded(now.grid, wanted)) {
           now.grid = wanted;
@@ -496,6 +505,9 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
       gl.uniform2f(u.uAmb, now.ambient.density, now.ambient.pressure);
       gl.uniform1f(u.uTempK, now.tempK);
       gl.uniform1f(u.uInAir, view.inAir ? 1 : 0);
+      gl.uniform1f(u.uShutFront, now.wall ? 1 : 0);
+      gl.uniform1f(u.uOpaque, now.wall ? WALL_OPAQUE_DENSITY : OPAQUE_DENSITY);
+      gl.uniform2fv(u.uEdge, now.wall ? WALL_EDGE : BLAST_EDGE);
       gl.uniform2f(u.uFace, view.faceX, view.centreY);
       gl.uniform1f(u.uRadiusPx, view.radiusPx);
       gl.uniform1f(u.uStandoffPx, grid.standoff * view.radiusPx);
@@ -516,6 +528,17 @@ function createBlastLayer(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement,
     },
     plate(stamp, ask) {
       return lost() ? null : solver.readPlate(stamp, ask);
+    },
+    startWall(pulse) {
+      const g = pulse.grid;
+      now = {
+        grid: { span: g.span, upstream: g.upstream, cell: g.cell, plateCells: 0, plateThickness: 0, standoff: 0 },
+        gamma: pulse.start.gamma, ambient: pulse.cells.ambient, tempK: wallGlowScale(pulse.start.gamma), wall: true,
+      };
+      solver.start(pulse.cells, pulse.setup);
+    },
+    totals(stamp, ask) {
+      return lost() ? null : solver.readTotals(stamp, ask);
     },
     clear() {
       if (lost()) return;

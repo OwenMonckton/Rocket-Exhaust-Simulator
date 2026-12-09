@@ -5,7 +5,7 @@ import { getPreset } from './physics/presets';
 import type { FlowOverlay } from './render/engineView';
 import { prefersCalm } from './render/pulseView';
 import { createRuntime, type FrameInfo, type PlumeMode } from './sim/runtime';
-import { blastOffered, lightsWithFlash, noSimulationNote, plumeMenu, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
+import { ownBlast, lightsWithFlash, noSimulationNote, plumeMenu, climbStartLine, movedToVacuum, simulationOffered, spaceEngineLine, vacuumEngineLine, vacuumLine } from './sim/stageRules';
 import { decodeState, encodeState } from './state/share';
 import { createStore, defaultState, isModified } from './state/store';
 import { createControls } from './ui/controls';
@@ -312,7 +312,7 @@ const applyPlumeMode = (mode: PlumeMode) => {
   runtime.setPlumeMode(mode);
   // Real shock diamonds sit several nozzle widths apart, so the simulated plume needs a wider view.
   // A blast has none, and its figure depends on how closely the plate is seen, so its zoom is left.
-  if (!blastOffered(store.get().config)) runtime.setZoom(mode === 'sim' ? 0.5 : 1);
+  if (!ownBlast(store.get().config)) runtime.setZoom(mode === 'sim' ? 0.5 : 1);
 };
 if (runtime.hasSim) {
   // The simulated plume is the default wherever the browser can run it.
@@ -373,7 +373,7 @@ store.subscribe(syncGasMenus);
 // A blast that cannot be afforded is found out while it runs, not when a setting changes; and
 // reduced motion can be turned on or off in the device's settings at any time.
 setInterval(() => {
-  if (blastOffered(store.get().config)) syncGasMenus();
+  if (ownBlast(store.get().config)) syncGasMenus();
 }, 500);
 syncGasMenus();
 

@@ -107,7 +107,8 @@ describe('the Blast menu and the simulated row', () => {
   it('calls the first Display choice Blast on a plate engine and Plume elsewhere', () => {
     expect(plumeMenuLabel(ten)).toBe('Blast');
     expect(plumeMenuLabel(getPreset('merlin-1d')!.config)).toBe('Plume');
-    expect(plumeMenuLabel(mini)).toBe('Plume');
+    // A magnetic pulse engine's blast is simulated too since 9 December 2026, with its field shown as a wall.
+    expect(plumeMenuLabel(mini)).toBe('Blast');
     expect(BLAST_MENU_TIP).toMatch(/Simulated: the gas solver works out each blast/);
   });
   it('no longer says a blast cannot be simulated', () => {
