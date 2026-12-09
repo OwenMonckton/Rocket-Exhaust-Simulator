@@ -13,7 +13,16 @@ import { GLSL_FLUX, GLSL_STATE, SIM_NX, SIM_NY, VERT } from './fluidSim';
 /** The share of the largest step a cell could take that each step does take, as the plume's `CFL`. */
 export const BLAST_CFL = 0.45;
 
-export interface BlastSetup { gamma: number; span: number; upstream: number; plateThickness: number; plateCells: number; maxSpeed: number }
+export interface BlastSetup {
+  gamma: number; span: number; upstream: number; plateThickness: number; plateCells: number; maxSpeed: number;
+  /**
+   * A shaped wall as well as, or in place of, the plate: for each column, the rows from the
+   * centreline out that are open, every row beyond being solid (wallRows in fieldWall.ts). For
+   * the magnetic pulse engines' field stood in for by a wall. Left out, there is none, and the
+   * solver is the Orion blast's as it always was.
+   */
+  wall?: Float32Array;
+}
 /** Running totals of pressure over time, solver units, a value for each row of the grid. */
 export interface PlateReading { face: Float32Array; back: Float32Array; stamp: number }
 export interface BlastSim {
@@ -55,7 +64,11 @@ const SMALL_NY = Math.ceil(SIM_NY / BLOCK);
 const GLSL_PLATE = `uniform ivec2 uPlateCols;   // the plate's first column and the one after its last
 uniform int uPlateCells;    // rows the plate covers from the centreline out; 0 for no plate
 
+uniform sampler2D uWall;     // a shaped wall: each column's open rows from the centreline (fieldWall.ts)
+uniform int uWallOn;        // 1 when there is one
+
 bool solid(ivec2 c) {
+  if (uWallOn == 1 && float(c.y) >= texelFetch(uWall, ivec2(c.x, 0), 0).x) return true;
   return c.y < uPlateCells && c.x >= uPlateCols.x && c.x < uPlateCols.y;
 }
 `;
@@ -171,7 +184,8 @@ void main() {
   // Stored as it will be read, floors and all, as the plume's cells are.
   U1 = toCons(w);
 
-  if (any(isnan(U1)) || any(isinf(U1)) || isnan(S1)) {
+  bool bad = any(isnan(U1)) || any(isinf(U1)) || isnan(S1);
+  if (bad) {
     U1 = toCons(ambient());
     S1 = 0.0;
   }
@@ -179,6 +193,9 @@ void main() {
   // second, so once a step.
   float total = texelFetch(uPrevS, c, 0).y;
   if (uStage == 1) total += uDt * toPrim(U1).w;
+  // With a shaped wall, a cell that had to be put back is marked for good by a total no
+  // pressure could give, so a run can be checked for them afterwards.
+  if (uWallOn == 1 && bad) total = -1.0e30;
   outU = U1;
   outS = vec4(S1, total, 0.0, 1.0);
 }
@@ -327,17 +344,17 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
   const u = where(program);
   const loc = {
     prev: u('uPrev'), cur: u('uCur'), prevS: u('uPrevS'), curS: u('uCurS'), stage: u('uStage'), grid: u('uGrid'),
-    dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), plateCols: u('uPlateCols'), plateCells: u('uPlateCells'),
+    dx: u('uDx'), dt: u('uDt'), gamma: u('uGamma'), amb: u('uAmb'), plateCols: u('uPlateCols'), plateCells: u('uPlateCells'), wall: u('uWall'), wallOn: u('uWallOn'),
   };
   const q = where(reducer);
   const qloc = {
     src: q('uSrc'), srcSize: q('uSrcSize'), block: q('uBlock'), first: q('uFirst'), gamma: q('uGamma'),
-    plateCols: q('uPlateCols'), plateCells: q('uPlateCells'),
+    plateCols: q('uPlateCols'), plateCells: q('uPlateCells'), wall: q('uWall'), wallOn: q('uWallOn'),
   };
   const r = where(resampler);
   const rloc = {
     srcU: r('uSrcU'), srcS: r('uSrcS'), grid: r('uGrid'), dxOld: r('uDxOld'), upOld: r('uUpOld'),
-    dxNew: r('uDxNew'), upNew: r('uUpNew'), ambU: r('uAmbU'), plateCols: r('uPlateCols'), plateCells: r('uPlateCells'),
+    dxNew: r('uDxNew'), upNew: r('uUpNew'), ambU: r('uAmbU'), plateCols: r('uPlateCols'), plateCells: r('uPlateCells'), wall: r('uWall'), wallOn: r('uWallOn'),
   };
 
   const makeTexture = (format: number, width: number, height: number, filter: number) => {
@@ -402,6 +419,8 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
   let ambient = { density: 1, pressure: 1 };
   let grid = layout(SIM_NX, 0, 0, 0);
   let fastest = 1;
+  const wallTexture = makeTexture(gl.R32F, SIM_NX, 1, gl.NEAREST);
+  let wallOn = false;
 
   const bind = (unit: number, texture: WebGLTexture | null) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -435,6 +454,11 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
     gl.uniform2i(cols, grid.plateFrom, grid.plateTo);
     gl.uniform1i(cells, grid.plateCells);
   };
+  const wallUniforms = (wall: WebGLUniformLocation | null, on: WebGLUniformLocation | null) => {
+    gl.uniform1i(on, wallOn ? 1 : 0);
+    gl.uniform1i(wall, 5);
+    bind(5, wallTexture);
+  };
 
   // The fastest gas in the grid, into the one-cell target, then asked for without waiting.
   const askFastest = () => {
@@ -442,6 +466,7 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
     gl.uniform1i(qloc.src, 0);
     gl.uniform1f(qloc.gamma, gamma);
     plateUniforms(qloc.plateCols, qloc.plateCells);
+    wallUniforms(qloc.wall, qloc.wallOn);
     const pass = (src: WebGLTexture, width: number, height: number, block: number[], first: number, fbo: WebGLFramebuffer, outW: number, outH: number) => {
       bind(0, src);
       gl.uniform2i(qloc.srcSize, width, height);
@@ -489,9 +514,15 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
       ambient = { ...cells.ambient };
       grid = layout(setup.span, setup.upstream, setup.plateThickness, setup.plateCells);
       fastest = Math.max(SLOWEST, setup.maxSpeed);
+      wallOn = !!setup.wall;
+      if (setup.wall) {
+        bind(5, wallTexture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, 1, gl.RED, gl.FLOAT, setup.wall);
+      }
       upload(cells.state, cells.scalar);
     },
     clear(still: { density: number; pressure: number }, g: number) {
+      wallOn = false;
       gamma = g;
       ambient = { ...still };
       const state = new Float32Array(SIM_NX * SIM_NY * 4);
@@ -514,6 +545,7 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
       gl.uniform1f(loc.gamma, gamma);
       gl.uniform2f(loc.amb, ambient.density, ambient.pressure);
       plateUniforms(loc.plateCols, loc.plateCells);
+      wallUniforms(loc.wall, loc.wallOn);
       gl.uniform1i(loc.prev, 0);
       gl.uniform1i(loc.cur, 1);
       gl.uniform1i(loc.prevS, 2);
@@ -564,6 +596,7 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
       gl.uniform1f(rloc.upNew, grid.upstream);
       gl.uniform4fv(rloc.ambU, ambientState());
       plateUniforms(rloc.plateCols, rloc.plateCells);
+      wallUniforms(rloc.wall, rloc.wallOn);
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       current = (current + 1) % 3;
