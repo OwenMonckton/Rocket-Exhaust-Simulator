@@ -4154,3 +4154,25 @@ So the idea does the one thing nothing before it did on the fallback: thin plasm
 **Three steadier ways tried, all worse.** Each scales the change the solver's own fluxes make, so the two cannot disagree. (1) Scaling the change of momentum, with what the gas did not take up left as heat: the run stalled. (2) The same without the heat: the step shrank to nothing at time 0.32, because gas thinning out of a cell kept the momentum of what had left. (3) Scaling the change of speed, by the cell's weight before the step or after it: runs, but the ball is not held (past 0.85 and still growing) and the steps are short again (about 12,000 for the time the first form takes 1,200). None of these is in the code.
 
 **Where this leaves it.** One real step forward and no working engine. The open question is narrow: how to hand back the gas's pressure push at a shock without the two forms disagreeing. Not tried: limiting the hand-back near shocks, or building it from the same fluxes face by face. No process note to hide: the first three `heldPushOf` tests were written in the same step as the function, so they were not seen to fail first; the fourth was.
+
+## Going after the speed cap: second experiment (9 December 2026)
+
+Owen said to keep going. This tried the first of the two things left untried above: limiting the hand-back at shocks.
+
+**The change.** The handed-back part of the gas's pressure push may now only undo what the solver's own fluxes did to the gas's momentum that step, never add to it, and never undo more than the share the field's weight bears. It is `limitedHandBack` in `src/render/fieldPush.ts`, with three tests seen to fail first, and it is part of `weight: 'all'`, still off unless asked for.
+
+**Measured** (Intel UHD Graphics 730):
+
+| Check | First experiment | With the hand-back limited |
+| --- | --- | --- |
+| Hot ball in an even field (textbook stop 0.6) | stops at 0.50, 16.67% short, 1,200 steps | stops at 0.5833 and bounces, 2.78% short, no bad cells, 18,584 steps (run twice, the same) |
+| Mini-Mag Orion's whole pulse, 64 steps a frame | breaks down, 5,731 bad cells | breaks down, 3,735 bad cells, not finished in 40,000 steps |
+| The same pulse, 16 steps a frame | not run | no bad cells, but 40,000 steps reach only 2.6 of the pulse's 5 time units (the fallback as recorded does all 5 in about 10,300) |
+
+So the ball's stopping place now passes its check (within 10%) for the first time on the fallback. But it takes about fifteen times the steps to get there, and the engine's pulse is no nearer: it either breaks down or, stepped more carefully, runs so slowly it would need something like 100,000 steps.
+
+**One more thing tried and dropped.** Giving the plasma's last cell the weight of the field in the cell beside it, on the thought that very thin plasma at the edge was taking the field's whole push with no weight. The engine's pulse still broke down (3,773 bad cells) and the ball check had not finished after more than 90 seconds, against about 50 without it. Not in the code.
+
+**What this says.** The short steps are not only a fault of how the speed cap was written. When the field does hold thin plasma, the gas at the held edge is pushed hard from both sides and something there moves fast, and the step shortens to follow it. Which cells set the step was not found: a probe was written for it, but its readings were not understood well enough to record. So the two experiments together say that holding can be had, and that with this kind of stepping it costs the short steps the cap was there to avoid.
+
+**Where this leaves the third choice.** What is left is the real version of it: stepping the field's push in a way that stays steady at any step length (implicit stepping). That is a new piece of solver, days not hours, with no promise. My advice is unchanged from 8 December: leave the six engines drawn, unless that larger build is wanted for its own sake.

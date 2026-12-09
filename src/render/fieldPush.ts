@@ -119,3 +119,15 @@ export function heldPushOf(shareSlopeX: number, shareSlopeR: number, gasSlopeX: 
   const w = density / (density + (2 * pressure * fieldShare) / (ALFVEN_CAP * ALFVEN_CAP));
   return { x: w * pressure * shareSlopeX + (1 - w) * gasSlopeX, r: w * pressure * shareSlopeR + (1 - w) * gasSlopeR };
 }
+
+/**
+ * One direction's hand-back of the gas's pressure push (the second part of `heldPushOf`), kept
+ * within what the solver did. The hand-back is worked out from a plain slope of the pressure,
+ * the solver's own change from its fluxes, and at a shock the two disagree by a lot. So the
+ * hand-back may only undo the solver's change of momentum, never add to it, and never more
+ * than the share the field's weight bears (`share`, one less the share the gas takes up).
+ */
+export function limitedHandBack(handBack: number, solverChange: number, share: number): number {
+  if (handBack * solverChange >= 0) return 0;
+  return Math.sign(handBack) * Math.min(Math.abs(handBack), share * Math.abs(solverChange));
+}

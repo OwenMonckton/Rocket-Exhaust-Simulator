@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIM_NX, SIM_NY } from './fluidSim';
 import { ALFVEN_CAP } from './plasmaInputs';
-import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, heavyShare, heldPushOf, filledShare, nozzleLine, squeezeOf } from './fieldPush';
+import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, fieldPressure, fieldPushOf, heavyShare, heldPushOf, limitedHandBack, filledShare, nozzleLine, squeezeOf } from './fieldPush';
 
 describe('the squeeze rule: the field crowded into what the plasma leaves', () => {
   it('leaves the field alone with no plasma and doubles it with half the circle filled', () => {
@@ -138,5 +138,23 @@ describe('the push with the cap’s weight on every force, not the field’s alo
     // No field in the cell: the gas's own pressure moves it in full, nothing handed back.
     const push = heldPushOf(3, 0, 7, 0, 0.001, 2, 0);
     expect(push.x).toBeCloseTo(6, 12);
+  });
+});
+
+describe('the hand-back of the gas’s pressure push, kept within what the solver itself did', () => {
+  it('is left alone where it undoes no more than its share of the solver’s change', () => {
+    expect(limitedHandBack(3, -10, 0.5)).toBe(3);
+    expect(limitedHandBack(-3, 10, 0.5)).toBe(-3);
+  });
+
+  it('is cut to its share of the solver’s change where the plain slope overshoots, as at a shock', () => {
+    expect(limitedHandBack(30, -10, 0.5)).toBe(5);
+    expect(limitedHandBack(-30, 10, 0.5)).toBe(-5);
+  });
+
+  it('is nothing where it would add to the solver’s change', () => {
+    expect(limitedHandBack(3, 10, 0.5)).toBe(0);
+    expect(limitedHandBack(-3, -10, 0.5)).toBe(0);
+    expect(limitedHandBack(3, 0, 0.5)).toBe(0);
   });
 });

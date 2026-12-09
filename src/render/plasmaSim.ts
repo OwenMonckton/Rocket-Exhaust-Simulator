@@ -359,6 +359,8 @@ void main() {
 
   float k1 = uDt / uDx;
   float k2 = uDt / (rC * uDx);
+  // The change of momentum a second the fluxes alone make, to hold the hand-back within.
+  vec2 fluxRate = -(fxR - fxL).yz / uDx - (rT * fyT - rB * fyB).yz / (rC * uDx) + vec2(0.0, w0.w / rC);
 
   // The field's push. The current round the axis is minus the rule's left side over r, and
   // the force on it is that current over r times psi's slope. On the plasma it counts only as
@@ -394,7 +396,12 @@ void main() {
       float moved = w0.x / (w0.x + 2.0 * pressure * (1.0 - plasmaShare(f0)) / CAP2);
       force = pressure * plainSlope;
       fieldPush = moved * force;
-      push = fieldPush + (1.0 - moved) * gasSlope;
+      // As limitedHandBack: only ever undoing the fluxes' change, and no more than its share.
+      vec2 back = (1.0 - moved) * gasSlope;
+      vec2 most = (1.0 - moved) * abs(fluxRate);
+      back = vec2(back.x * fluxRate.x < 0.0 ? sign(back.x) * min(abs(back.x), most.x) : 0.0,
+                  back.y * fluxRate.y < 0.0 ? sign(back.y) * min(abs(back.y), most.y) : 0.0);
+      push = fieldPush + back;
     }
   }
 
