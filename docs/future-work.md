@@ -4220,3 +4220,27 @@ The ball check itself had not finished after two minutes and was stopped, agains
 **The change is not kept.** It made the one check that passed (the ball's stopping place) too slow to finish, so the solver is back as it was after the second experiment, where that result can still be had.
 
 **Where this leaves the steady-stepping design.** Stage 3, the full pressure solve, is the only stage left, and it is only to be started if Owen asks. My advice is not to. It would lift the limit from sound speed, but stage 1 found flow speeds in the same wisps in the hundreds too, which no scheme of this kind lifts; its sweeps cost several times more a step; and whatever it is would also have to stay steady with a late reading. Three approaches to these engines have now each failed their own checks. The six engines are best left drawn.
+
+## Stage 3a: a cap on the gas's own sound speed (9 December 2026)
+
+The first stage of `docs/superpowers/specs/2026-12-09-magpulse-pressure-solve-design.md`, which Owen approved. That design also sets out why the thin wisps are fast: anything the field holds in sits at about the field's pressure, and gas at the solver's lowest density at that pressure has a sound speed near 785 in the ball, against 300 to 680 measured.
+
+**What was built.** A rule, with seven tests seen to fail first: gas whose sound speed is over a cap of 8 (twice the field's cap, chosen before anything was measured) takes up only a share of any change of speed, so that its sound speed is the cap; gas under the cap is not touched. In the solver, behind a setting: that share in the step's change of speed, the capped speed in the wave speeds of the fluxes, and in the fastest signal the solver steps by.
+
+**Measured** with `stepProbe`, the weight on every push and the cap both on, the grid read every frame (Intel UHD Graphics 730):
+
+| Version | Hot ball | Mini-Mag Orion |
+| --- | --- | --- |
+| As first built | broke down by 400 steps | fastest signal 151 at 1,000 steps, broke down by 4,000 |
+| The gas judged by its state before the step, and its heat reckoned without the step's overshoot | fastest signal 28.5 at 400 steps, broke down by 2,000 | broke down by 4,000 |
+| And the speed of the gas between two cells reckoned with the cap's weight | fastest signal 13.7 at 400 steps (the cap working as meant), broke down by 2,000 | broke down by 1,000 |
+
+"Broke down" is speeds and densities of 10 to the 8 and far beyond, with the run's clock stopped.
+
+**Gate 3a: failed.** Neither run finishes; both break down, and that is with the grid read every frame, the kinder case.
+
+**Why, as far as is known.** Not measured, my reading. The solver's fluxes work out what crosses between two cells by solving for the waves between them, and that reckoning is built on the gas's true sound speed throughout: how fast the gas between the cells moves, how dense it is, how much energy it carries. A cap bolted onto the outside leaves those inside figures wrong for thin hot gas by factors of a hundred. One of them was put right (the third version) and the run got further before failing the same way. Putting all of them right means writing the flux reckoning afresh for capped gas, which is no longer a day's work.
+
+**Not kept.** Nothing of the cap is in the code: no version of it gave a result worth being able to repeat.
+
+**What this says about the pressure solve.** The same lesson applies to it with more force. It also has to take the pressure out of this flux reckoning and handle it separately, and stage 3a shows that reckoning does not come apart easily. Stage 3b (proving off the graphics card that the sweeps can settle) is next in the approved design. It was not started in this sitting, so that Owen can weigh this result first.
