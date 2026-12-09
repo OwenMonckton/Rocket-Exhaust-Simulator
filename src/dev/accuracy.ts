@@ -63,7 +63,7 @@ import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, 
 import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { ALFVEN_CAP, BALL_MIN_CELLS, BALL_NOZZLE_SHARE, VACUUM_SHARE, VACUUM_SOUND, plasmaCells, plasmaGrid, plasmaUnits, type PlasmaCells, type PlasmaGrid, type PlasmaUnits } from '../render/plasmaInputs';
 import { filledShare, nozzleLine, squeezeOf } from '../render/fieldPush';
-import { PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
+import { PLASMA_CFL, PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
 import { blastArrival } from '../render/pulseView';
 
 interface Context {
@@ -1827,4 +1827,57 @@ export function plasmaCost(steps: number, fieldSolve: FieldSolve = PLASMA_FIELD_
   const t0 = performance.now();
   for (let n = 0; n < COST_FRAMES; n++) frame();
   return +((performance.now() - t0) / COST_FRAMES).toFixed(3);
+}
+
+/** What the fastest cell's signal is made of, read from the gas as it stands. For gate 1 of the steady-stepping design. */
+function stepMakeup(sim: PlasmaSim, setup: PlasmaSetup) {
+  const state = read(sim.texture, SIM_NX, SIM_NY);
+  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
+  const of = (k: number) => {
+    const rho = state[4 * k];
+    const u = Math.hypot(state[4 * k + 1], state[4 * k + 2]) / rho;
+    const p = Math.max((setup.gamma - 1) * (state[4 * k + 3] - 0.5 * rho * u * u), 0);
+    return { i: k % SIM_NX, j: Math.floor(k / SIM_NX), density: rho, plasma: plasmaShare(Math.min(1, Math.max(0, scalar[4 * k] / rho))), flow: u, sound: Math.sqrt((setup.gamma * p) / rho) };
+  };
+  let top = -1, topSum = 0, densest = 0;
+  for (let j = 0; j < SIM_NY; j++) for (let i = 0; i < SIM_NX; i++) {
+    const k = j * SIM_NX + i;
+    if (plasmaSolid(setup, i, j) || !(state[4 * k] > 0)) continue;
+    const c = of(k);
+    densest = Math.max(densest, c.density);
+    if (Number.isFinite(c.flow + c.sound) && c.flow + c.sound > topSum) { topSum = c.flow + c.sound; top = k; }
+  }
+  const c = of(top);
+  return { i: c.i, j: c.j, density: sig(c.density), densest: sig(densest), plasma: sig(c.plasma), flow: sig(c.flow), sound: sig(c.sound) };
+}
+
+/**
+ * Gate 1 of the steady-stepping design: through a run with the field fixed, at each of `at`
+ * steps, the cell whose flow speed plus sound speed is greatest, and the fastest signal the
+ * solver itself stepped by (worked back from its step), which has the field's speed in it too.
+ */
+export async function stepProbe(which: 'ball' | string, weightAll: boolean, at: number[], stepsAFrame = 16) {
+  const ball = which === 'ball' ? ballCase() : null;
+  const pulse = ball ? null : fixedField(plasmaCase(engineConfig(which)), 1, weightAll);
+  const cells = ball ? ball.cells : pulse!.cells;
+  const setup: PlasmaSetup = ball ? { ...ball.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } : pulse!.setup;
+  const until = ball ? BALL_TIME : PLASMA_PULSE_TIME;
+  const run = plasmaRunner(cells, setup);
+  const cell = setup.span / SIM_NX;
+  const rows: Record<string, number>[] = [];
+  for (const steps of at) {
+    let step = 0;
+    while (run.steps < steps && run.sim.time < until) {
+      const before = run.sim.time;
+      const took = await run.frame(until, stepsAFrame);
+      // A real read each frame, so the solver's own reading of its fastest signal is not left
+      // frames behind: with weight 'all' a late reading breaks the run down (9 December 2026).
+      readBlock(run.sim.texture, 0, 0, 1, 1);
+      if (!took) break;
+      step = (run.sim.time - before) / took;
+    }
+    rows.push({ steps: run.steps, time: sig(run.sim.time), solverFastest: sig((PLASMA_CFL * cell) / (1.25 * step)), ...stepMakeup(run.sim, setup) });
+    if (run.sim.time >= until) break;
+  }
+  return rows;
 }

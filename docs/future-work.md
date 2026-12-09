@@ -4176,3 +4176,27 @@ So the ball's stopping place now passes its check (within 10%) for the first tim
 **What this says.** The short steps are not only a fault of how the speed cap was written. When the field does hold thin plasma, the gas at the held edge is pushed hard from both sides and something there moves fast, and the step shortens to follow it. Which cells set the step was not found: a probe was written for it, but its readings were not understood well enough to record. So the two experiments together say that holding can be had, and that with this kind of stepping it costs the short steps the cap was there to avoid.
 
 **Where this leaves the third choice.** What is left is the real version of it: stepping the field's push in a way that stays steady at any step length (implicit stepping). That is a new piece of solver, days not hours, with no promise. My advice is unchanged from 8 December: leave the six engines drawn, unless that larger build is wanted for its own sake.
+
+## Steady stepping, stage 1: what sets the step (9 December 2026)
+
+The first stage of `docs/superpowers/specs/2026-12-09-magpulse-steady-stepping-design.md`, which Owen approved. The tool is `stepProbe` in `src/dev/accuracy.ts`. At chosen points through a run with the field fixed it reports the cell whose flow speed plus sound speed is greatest, and the fastest signal the solver itself stepped by. Speeds are in the solver's units. Intel UHD Graphics 730.
+
+**The fallback as recorded (weight on the field's push only):**
+
+| Run | Solver's fastest signal | In the fastest cell: flow, sound | That cell's density |
+| --- | --- | --- | --- |
+| Hot ball | 4.2 to 6.8 | 2.1 to 2.8, 0.6 to 1.7 | about 0.002 |
+| Mini-Mag Orion | 4.2 to 7.2 | 3.5 to 4.0, 1.6 to 2.7 | 0.00002 to 0.01 |
+
+**With the weight on every push (`weight: 'all'`), which holds the ball:**
+
+| Run | Solver's fastest signal | In the fastest cell: flow, sound | That cell's density |
+| --- | --- | --- | --- |
+| Hot ball | 33 rising to 450 | 4 to 84, 26 to 406 | 0.0007 falling to 0.000001 |
+| Mini-Mag Orion | 111 rising to 2,500 | 3 to 920, 94 to 2,100 | 0.000008 falling to 0.000001 |
+
+**What it says.** With the plasma held, the step is set by the sound speed of the thinnest gas on the grid: cells at or near the lowest density the solver allows (0.000001), counted as fully plasma because what little is in them is pellet material. Their sound speed is 60 to 400 times the fastest signal of the fallback as recorded, and the step is that much shorter. Their flow speed follows it up, to a third or more of the total in the engine's pulse. In the ball the pressure in such a cell works out at about 0.1 against a field pressure of 0.37, so these wisps are being squeezed to near the field's pressure, where the fallback as recorded leaves them at about a hundredth of it. That fits the reading in the design: thin gas at the field's pressure has a very high sound speed. The pressure figure is worked out from the table, not read off the solver.
+
+**Gate 1.** The design's answer for "sound speed in thin gas" is to go on to stage 2. But stage 2 as written would not touch these cells: it puts the cap's weight on gas where the field is, and these cells count as fully plasma, where the field is taken to be shut out. So the stage needs changing before it is built, and that is Owen's to approve. The change proposed: with `weight: 'all'`, count a cell as plasma only where it is dense enough to bear the field (the `heavyShare` rule the fallback already has, which the experiments left out), so near-empty wisps are treated as empty space the field stands in, and get its weight. Not tried.
+
+**A second finding: a late reading breaks the run.** The solver sets its step from a reading of the fastest signal that comes back from the graphics card some frames late. The fallback as recorded does not mind. With `weight: 'all'` it does: the same ball run that is clean when something reads the grid every frame breaks down completely when nothing does (densities of 10 to the 30 and more, at 8 or 16 steps a frame). This is why the engine's pulse "broke down" at 64 steps a frame and "ran clean" under a probe at 16 in the second experiment: the probe was reading the grid every frame. So `weight: 'all'` is only steady when the step is kept right up to date, which a real frame in the app could not promise without a cost. Whatever is built next has to stay steady with a late reading, or it cannot be used.
