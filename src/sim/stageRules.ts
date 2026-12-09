@@ -34,6 +34,19 @@ export function blastOffered(cfg: EngineConfig): boolean {
 }
 
 /**
+ * True for a magnetic pulse engine: its blast can be simulated on the same solver with the field
+ * stood in for by a solid wall (src/render/wallInputs.ts), and the picture says so.
+ */
+export function wallOffered(cfg: EngineConfig): boolean {
+  return isMagPulse(cfg.energy);
+}
+
+/** True for either: an engine whose blast has its own solver and its own choice under Blast. */
+export function ownBlast(cfg: EngineConfig): boolean {
+  return blastOffered(cfg) || wallOffered(cfg);
+}
+
+/**
  * Which picture a pulse engine gets: the gas simulation's only when it is offered, chosen, there
  * is a solver to run it, the person has not asked for less motion, nothing has failed and the
  * machine can keep up. Otherwise the drawn one.
@@ -58,15 +71,18 @@ export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simu
 /** The same for a nuclear pulse engine, whose blast has its own choice under Blast. */
 export const NO_PULSE_SIMULATION_NOTE = 'A pulse engine has no inside: its blast is simulated under Blast.';
 /** The same for a magnetic pulse engine. */
-export const NO_MAGPULSE_SIMULATION_NOTE = 'A magnetic nozzle shapes its blast with magnetic forces, which the gas simulation does not have.';
+export const NO_MAGPULSE_SIMULATION_NOTE = 'A magnetic pulse engine has no inside: its blast is simulated under Blast, with the magnetic field shown as a solid wall.';
 /** Why an engine built round `energy` is offered no gas simulation. */
 export const noSimulationNote = (energy: EnergyId) =>
   isPulse(energy) ? NO_PULSE_SIMULATION_NOTE : isMagPulse(energy) ? NO_MAGPULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE;
 
 /** The label of the Display menu's first choice: "Blast" for a nuclear pulse engine, "Plume" otherwise. */
 export function plumeMenuLabel(cfg: EngineConfig): string {
-  return blastOffered(cfg) ? 'Blast' : 'Plume';
+  return ownBlast(cfg) ? 'Blast' : 'Plume';
 }
+/** Tooltip of that choice for a magnetic pulse engine. */
+export const WALL_MENU_TIP =
+  'Simulated: the gas solver works out each blast, with the magnetic field shown as a solid wall that moves with the coil current. A real field gives way and leaks, so this is a simplification, and on some engines its push comes out above what the formula gives. Drawn: the blast is shaped by formulas, which is lighter on your graphics card.';
 /** Tooltip of that choice for a nuclear pulse engine. */
 export const BLAST_MENU_TIP =
   'Simulated: the gas solver works out each blast, from the charge to the plate and round it. Drawn: the blast is shaped by formulas, which is lighter on your graphics card.';
@@ -97,12 +113,12 @@ export function plumeMenu(
   o: { hasSim: boolean; hasBlast: () => boolean; blastFallback: boolean; calm: boolean; plumeTip: string; noSimTitle: string },
 ): PlumeMenu {
   const offered = simulationOffered(cfg);
-  const blast = blastOffered(cfg);
+  const blast = ownBlast(cfg);
   const able = blast ? o.hasBlast() : offered && o.hasSim;
   const title = able ? '' : blast ? NO_BLAST_SOLVER_TITLE : offered ? o.noSimTitle : noSimulationNote(cfg.energy);
   // Why a blast that could be simulated is drawn: reduced motion while it is asked for, else the cost.
   const why = !able ? '' : o.calm ? ` ${BLAST_CALM_NOTE}` : o.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '';
-  return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? BLAST_MENU_TIP + why : o.plumeTip };
+  return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? (wallOffered(cfg) ? WALL_MENU_TIP : BLAST_MENU_TIP) + why : o.plumeTip };
 }
 
 /**

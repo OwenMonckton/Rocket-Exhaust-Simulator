@@ -25,6 +25,8 @@ export interface BlastSetup {
 }
 /** Running totals of pressure over time, solver units, a value for each row of the grid. */
 export interface PlateReading { face: Float32Array; back: Float32Array; stamp: number }
+/** The whole grid's second texture as it comes back: four numbers a cell, the running total of pressure the second. */
+export interface TotalsReading { raw: Float32Array; stamp: number }
 export interface BlastSim {
   readonly texture: WebGLTexture;        // density, momentum (x, r), energy
   readonly scalarTexture: WebGLTexture;  // R: the charge's material; G: running total of pressure x time
@@ -38,6 +40,8 @@ export interface BlastSim {
   regrid(span: number, upstream: number, plateThickness: number, plateCells: number): void;
   /** As `EngineSim.readColumns`: asks without waiting, returns the latest reading that has come back. */
   readPlate(stamp: number, ask: boolean): PlateReading | null;
+  /** The same for every cell's running total, for a shaped wall's push (wallInputs.ts). Built the first time it is asked. */
+  readTotals(stamp: number, ask: boolean): TotalsReading | null;
   /** Still ambient gas, time zero. */
   clear(ambient: { density: number; pressure: number }, gamma: number): void;
 }
@@ -405,6 +409,10 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
   const reading: PlateReading = { face: new Float32Array(SIM_NY), back: new Float32Array(SIM_NY), stamp: 0 };
   let readingReady = false;
   let platePending: { sync: WebGLSync; stamp: number; blast: number } | null = null;
+  let totalsBuffer: WebGLBuffer | null = null;
+  const totals: TotalsReading = { raw: new Float32Array(0), stamp: 0 };
+  let totalsReady = false;
+  let totalsPending: { sync: WebGLSync; stamp: number; blast: number } | null = null;
   const speedBuffer = makeBuffer(16);
   const speedRaw = new Float32Array(4);
   let speedPending: { sync: WebGLSync; blast: number } | null = null;
@@ -435,6 +443,7 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
   const forget = () => {
     blast++;
     readingReady = false;
+    totalsReady = false;
   };
   const ambientState = () => [ambient.density, 0, 0, ambient.pressure / (gamma - 1)];
   const upload = (state: Float32Array, scalar: Float32Array) => {
@@ -638,6 +647,37 @@ export function createBlastSim(gl: WebGL2RenderingContext): BlastSim | null {
         gl.flush();
       }
       return readingReady ? reading : null;
+    },
+    readTotals(stamp: number, ask: boolean) {
+      if (totalsPending) {
+        const status = gl.clientWaitSync(totalsPending.sync, 0, 0);
+        if (status === gl.TIMEOUT_EXPIRED) return totalsReady ? totals : null;
+        gl.deleteSync(totalsPending.sync);
+        if (status !== gl.WAIT_FAILED && totalsPending.blast === blast) {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, totalsBuffer);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, totals.raw);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          totals.stamp = totalsPending.stamp;
+          totalsReady = true;
+        }
+        totalsPending = null;
+      }
+      if (ask && started) {
+        if (!totalsBuffer) {
+          totalsBuffer = makeBuffer(SIM_NX * SIM_NY * 16);
+          totals.raw = new Float32Array(SIM_NX * SIM_NY * 4);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, targets[current].fbo);
+        gl.readBuffer(gl.COLOR_ATTACHMENT1);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, totalsBuffer);
+        gl.readPixels(0, 0, SIM_NX, SIM_NY, gl.RGBA, gl.FLOAT, 0);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (sync) totalsPending = { sync, stamp, blast };
+        gl.flush();
+      }
+      return totalsReady ? totals : null;
     },
   };
   return sim;

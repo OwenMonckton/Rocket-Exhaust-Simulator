@@ -95,8 +95,12 @@ const NARROW_PX = 560;
 
 /** The caption as the lines it is drawn in: one, or two on a phone where one would run under the zoom buttons. */
 export function captionLines(caption: string, widthPx: number): string[] {
+  if (widthPx >= NARROW_PX) return [caption];
+  // A sentence before the slowdown (that the field is shown as a wall) has a line of its own.
+  const stop = caption.indexOf('. ');
+  if (stop > 0) return [caption.slice(0, stop + 1), ...captionLines(caption.slice(stop + 2), widthPx)];
   const at = caption.indexOf(', ');
-  return widthPx < NARROW_PX && at > 0 ? [caption.slice(0, at + 1), caption.slice(at + 2)] : [caption];
+  return at > 0 ? [caption.slice(0, at + 1), caption.slice(at + 2)] : [caption];
 }
 
 /** How wide a hoop of coil looks for its radius: each is seen at a slight angle, not edge on. */
@@ -124,12 +128,15 @@ export function drawMagPulseEngine(
   cfg: EngineConfig,
   result: SimResult,
   view: View,
-  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT'>,
+  anim: Pick<EngineAnim, 'fire' | 'timeS' | 'failure' | 'failT' | 'blastSimulated' | 'blastCaption' | 'wallLine'>,
   widthPx: number,
   heightPx: number,
 ): void {
   const profile = engineProfile(cfg);
   const layout = profile.magPulse!;
+  // The gas solver is drawing the blast underneath, against a wall that stands in for the field:
+  // leave out the drawn plasma, jet and field lines, and draw the wall's line instead.
+  const gasDrawn = !!anim.blastSimulated;
   const m = result.magPulse;
   const ppm = view.ppm;
   const X = (x: number) => view.originX + x * ppm;
@@ -149,10 +156,10 @@ export function drawMagPulseEngine(
   };
   // Where the field stops the plasma: well inside the coils.
   const stop = 0.62 * wallAt(layout.focusX);
-  const bulge = phase ? fieldBulge(phase.swell, phase.jet) * fire : 0;
+  const bulge = phase && !gasDrawn ? fieldBulge(phase.swell, phase.jet) * fire : 0;
 
   // --- The jet: what the field has turned back, streaming away aft. Behind everything.
-  if (lit) {
+  if (lit && !gasDrawn) {
     const far = Math.max(mouth + 4 * R, widthPx);
     // A steady faint stream: in life the pulses follow one another far faster than the eye.
     const stream = ctx.createLinearGradient(focus, 0, far, 0);
@@ -194,7 +201,25 @@ export function drawMagPulseEngine(
 
   // --- The field: lines running aft inside the coils, pushed outward where the plasma presses on them.
   ctx.lineWidth = 1;
-  for (const share of [0.3, 0.55, 0.8]) {
+  if (gasDrawn && anim.wallLine && anim.wallLine.length > 1) {
+    // The wall that stands in for the field, as the solver has it: a line, mirrored about the centreline.
+    const shipEndX = X(layout.shipLen);
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = css(FIELD, 0.75);
+    ctx.beginPath();
+    const line = anim.wallLine;
+    for (let i = line.length - 1; i >= 0; i--) {
+      const px = shipEndX + line[i].x * R;
+      const py = cy - line[i].r * R;
+      if (i === line.length - 1) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    for (let i = 0; i < line.length; i++) ctx.lineTo(shipEndX + line[i].x * R, cy + line[i].r * R);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  for (const share of gasDrawn ? [] : [0.3, 0.55, 0.8]) {
     for (const side of [-1, 1]) {
       ctx.strokeStyle = css(FIELD, (lit ? 0.22 + 0.4 * bulge : 0.12) * (lit ? fire : 1));
       ctx.beginPath();
@@ -224,7 +249,7 @@ export function drawMagPulseEngine(
   }
 
   // --- The plasma of the pulse shown, swelling until the field stops it.
-  if (lit && phase!.jet < 1) {
+  if (lit && !gasDrawn && phase!.jet < 1) {
     const r = plasmaRadius(phase!.swell, stop);
     if (r > 0.5) {
       const left = 1 - phase!.jet;
@@ -239,7 +264,7 @@ export function drawMagPulseEngine(
       ctx.fill();
     }
   }
-  if (lit && phase!.flash > 0.01) {
+  if (lit && !gasDrawn && phase!.flash > 0.01) {
     const size = Math.max(12, 0.5 * stop);
     const glow = ctx.createRadialGradient(focus, cy, 0, focus, cy, size);
     glow.addColorStop(0, css(WHITE, fire * phase!.flash));
@@ -296,7 +321,8 @@ export function drawMagPulseEngine(
   ctx.strokeStyle = EDGE;
 
   // --- The next pellet on its way to its place.
-  if (lit && phase!.pellet > 0) {
+  // With the gas simulated the pellets go off when the solver is ready, not on the drawn cycle: none is drawn on its way.
+  if (lit && !gasDrawn && phase!.pellet > 0) {
     const px = feedEnd + (focus - feedEnd) * phase!.pellet;
     ctx.fillStyle = '#e8ecf0';
     ctx.beginPath();
@@ -312,7 +338,7 @@ export function drawMagPulseEngine(
     // Centred under the picture; on a phone, where the scale and the zoom buttons take that line, above the scale.
     const narrow = widthPx < NARROW_PX;
     ctx.textAlign = narrow ? 'left' : 'center';
-    const lines = captionLines(magCaption(cfg, result), widthPx);
+    const lines = captionLines(gasDrawn ? (anim.blastCaption ?? '') : magCaption(cfg, result), widthPx);
     lines.forEach((line, i) => ctx.fillText(line, narrow ? 18 : widthPx / 2, heightPx - (narrow ? 44 : 16) - 15 * (lines.length - 1 - i)));
     ctx.textAlign = 'left';
   }

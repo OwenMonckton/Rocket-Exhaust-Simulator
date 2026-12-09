@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
 import { withExhaust } from '../physics/reshape';
-import { BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
+import { BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, WALL_MENU_TIP, ownBlast, wallOffered, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
 
 describe('when the simulated gas has to start afresh', () => {
   const nerva = getPreset('nerva')!.config;
@@ -85,5 +85,34 @@ describe('the Display menu\'s first choice', () => {
     expect(none.disabled).toBe(true);
     expect(none.title).toBe("This browser can't run the gas simulation, so the blast is drawn instead.");
     expect(none.tip).toBe(BLAST_MENU_TIP);
+  });
+});
+
+describe('a magnetic pulse engine’s blast, with its field shown as a wall', () => {
+  const mmo = getPreset('mini-mag-orion')!.config;
+  const orion = getPreset('orion-10m')!.config;
+  const merlin = getPreset('merlin-1d')!.config;
+  const base = { hasSim: true, hasBlast: () => true, blastFallback: false, calm: false, plumeTip: 'plume tip', noSimTitle: 'no sim' };
+
+  it('is offered for a magnetic pulse engine and no other', () => {
+    expect(wallOffered(mmo)).toBe(true);
+    expect(wallOffered(orion)).toBe(false);
+    expect(wallOffered(merlin)).toBe(false);
+    // A plate engine's blast is still only a plate engine's.
+    expect(blastOffered(mmo)).toBe(false);
+  });
+
+  it('counts with the plate engine’s as a blast of the engine’s own', () => {
+    expect(ownBlast(mmo)).toBe(true);
+    expect(ownBlast(orion)).toBe(true);
+    expect(ownBlast(merlin)).toBe(false);
+  });
+
+  it('has the Blast menu, whose tooltip says the field is shown as a solid wall', () => {
+    expect(plumeMenu(mmo, base)).toEqual({ label: 'Blast', disabled: false, title: '', tip: WALL_MENU_TIP });
+    expect(WALL_MENU_TIP).toContain('solid wall');
+    expect(plumeMenu(mmo, { ...base, calm: true }).tip).toBe(`${WALL_MENU_TIP} ${BLAST_CALM_NOTE}`);
+    expect(plumeMenu(mmo, { ...base, blastFallback: true }).tip).toBe(`${WALL_MENU_TIP} ${BLAST_UNAFFORDABLE_NOTE}`);
+    expect(plumeMenu(mmo, { ...base, hasBlast: () => false }).disabled).toBe(true);
   });
 });

@@ -63,7 +63,8 @@ import { ED_ENTRY_MACH, airFor, edSimInputs, engineRestPressure, fixedExitFlow, 
 import { plasmaStart, type PlasmaStart } from '../physics/pulsePlasma';
 import { ALFVEN_CAP, BALL_MIN_CELLS, BALL_NOZZLE_SHARE, VACUUM_SHARE, VACUUM_SOUND, plasmaCells, plasmaGrid, plasmaUnits, type PlasmaCells, type PlasmaGrid, type PlasmaUnits } from '../render/plasmaInputs';
 import { filledShare, nozzleLine, squeezeOf } from '../render/fieldPush';
-import { WALL_SHRINK_MIN, wallPush, wallRows, wallShrink } from '../render/fieldWall';
+import { WALL_SHRINK_MIN, wallPush } from '../render/fieldWall';
+import { WALL_RUN_TIME, wallPulse as wallPulseOf, type WallPulse } from '../render/wallInputs';
 import { pressureEquation, residualOf, sweep } from '../render/pressureSolve';
 import { PLASMA_CFL, PLASMA_FIELD_SOLVE, createPlasmaSim, plasmaShare, type PlasmaSetup, type PlasmaSim, type PushReading } from '../render/plasmaSim';
 import { blastArrival } from '../render/pulseView';
@@ -1957,26 +1958,15 @@ export async function pressureSweeps(which: 'ball' | string, weightAll: boolean,
 
 const WALL_STEP_CAP = 40_000;
 
-/** One pulse set up for the blast solver: the plasma solver's own start, and the wall. */
+/** One pulse set up for the blast solver, as the app sets it up (wallInputs.ts). Null where the field is broken. */
 function wallCase(cfg: EngineConfig) {
-  const c = plasmaCase(cfg);
-  const structural = simulate(cfg, flightAt(IN_SPACE)).limits.structural;
-  const shrink = wallShrink(structural);
-  const line = nozzleLine(c.cells.hold, c.grid.cell, c.grid.upstream);
-  const focusX = (c.grid.focusCol + 0.5) * c.grid.cell - c.grid.upstream;
-  const rows = wallRows(line, c.grid.cell, c.grid.upstream, focusX, shrink);
-  // The blast solver keeps one number of the pellet's material a cell; the plasma solver's start has a spare beside it.
-  const scalar = new Float32Array(SIM_NX * SIM_NY);
-  for (let n = 0; n < scalar.length; n++) scalar[n] = c.cells.scalar[2 * n];
-  return { ...c, structural, shrink, rows, scalar };
+  const result = simulate(cfg, flightAt(IN_SPACE));
+  return { structural: result.limits.structural, pulse: wallPulseOf(cfg, result, engineProfile(cfg).magPulse) };
 }
 
-function wallStart(c: ReturnType<typeof wallCase>): BlastSim {
+function wallStart(c: WallPulse): BlastSim {
   const sim = begin().blast;
-  sim.start(
-    { state: c.cells.state, scalar: c.scalar, ambient: c.cells.ambient, maxSpeed: c.cells.maxFast },
-    { gamma: c.start.gamma, span: c.grid.span, upstream: c.grid.upstream, plateThickness: 0, plateCells: 0, maxSpeed: c.cells.maxFast, wall: c.rows },
-  );
+  sim.start(c.cells, c.setup);
   return sim;
 }
 
@@ -2011,19 +2001,25 @@ export async function wallPulse(spec: EngineSpec = 'mini-mag-orion', stepsAFrame
   pushNs: number; formulaNs: number; ofFormulaPct: number; ofMostPct: number; rimPct: number; lastFifthAddedPct: number;
   steps: number; finished: boolean; badCells: number;
 }> {
-  const c = wallCase(engineConfig(spec));
-  const base = { structural: sig(c.structural), shrink: sig(c.shrink), atFloor: c.shrink <= WALL_SHRINK_MIN, openRowsAtPellet: c.rows[c.grid.focusCol], broken: c.structural >= 1 };
-  const none = { pushNs: NaN, formulaNs: sig(c.start.formulaKickNs), ofFormulaPct: NaN, ofMostPct: NaN, rimPct: NaN, lastFifthAddedPct: NaN, steps: 0, finished: false, badCells: 0 };
-  if (base.broken) return { ...base, ...none };
+  const made = wallCase(engineConfig(spec));
+  const c = made.pulse;
+  const kick = simulate(engineConfig(spec), flightAt(IN_SPACE)).magPulse?.kick ?? NaN;
+  if (!c) {
+    return {
+      structural: sig(made.structural), shrink: 1, atFloor: false, openRowsAtPellet: 0, broken: true,
+      pushNs: NaN, formulaNs: sig(kick), ofFormulaPct: NaN, ofMostPct: NaN, rimPct: NaN, lastFifthAddedPct: NaN, steps: 0, finished: false, badCells: 0,
+    };
+  }
+  const base = { structural: sig(c.structural), shrink: sig(c.shrink), atFloor: c.shrink <= WALL_SHRINK_MIN, openRowsAtPellet: c.rows[c.grid.focusCol], broken: false };
   const sim = wallStart(c);
   const pushOf = (total: Float32Array) => wallPush(total, c.rows, SIM_NX, SIM_NY, c.grid.cell) * c.units.impulseNs;
   let steps = 0;
   let atFourFifths = NaN;
-  while (sim.time < PLASMA_PULSE_TIME && steps < WALL_STEP_CAP) {
-    sim.advance(PLASMA_PULSE_TIME, stepsAFrame);
+  while (sim.time < WALL_RUN_TIME && steps < WALL_STEP_CAP) {
+    sim.advance(WALL_RUN_TIME, stepsAFrame);
     if (!sim.lastSteps) break;
     steps += sim.lastSteps;
-    if (Number.isNaN(atFourFifths) && sim.time >= 0.8 * PLASMA_PULSE_TIME) atFourFifths = pushOf(wallTotals(sim).total);
+    if (Number.isNaN(atFourFifths) && sim.time >= 0.8 * WALL_RUN_TIME) atFourFifths = pushOf(wallTotals(sim).total);
     await nextTurn();
   }
   const end = wallTotals(sim);
@@ -2038,7 +2034,7 @@ export async function wallPulse(spec: EngineSpec = 'mini-mag-orion', stepsAFrame
     pushNs: sig(push), formulaNs: sig(c.start.formulaKickNs), ofFormulaPct: +((100 * push) / c.start.formulaKickNs).toFixed(2),
     ofMostPct: +((100 * push) / c.units.impulseNs).toFixed(2), rimPct: +((100 * (push - pushOf(inside))) / push).toFixed(2),
     lastFifthAddedPct: +((100 * (push - atFourFifths)) / push).toFixed(2),
-    steps, finished: steps < WALL_STEP_CAP && sim.time >= 0.99 * PLASMA_PULSE_TIME, badCells: end.bad,
+    steps, finished: steps < WALL_STEP_CAP && sim.time >= 0.99 * WALL_RUN_TIME, badCells: end.bad,
   };
 }
 
@@ -2069,7 +2065,7 @@ export function wallCost(steps = 16, preset = 'mini-mag-orion'): { wallMs: numbe
     for (let n = 0; n < 60; n++) frame();
     return +((performance.now() - t0) / 60).toFixed(3);
   };
-  const wallMs = time(wallStart(wallCase(engineConfig(preset))));
+  const wallMs = time(wallStart(wallCase(engineConfig(preset)).pulse!));
   const orionMs = time(blastRunner(blastCase(engineConfig('orion-10m'), IN_SPACE)).sim);
   return { wallMs, orionMs };
 }

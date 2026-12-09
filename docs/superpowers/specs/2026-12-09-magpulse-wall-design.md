@@ -70,3 +70,17 @@ How the wall's line reaches the shader, how the pellet's start is carried into t
 ## Not done for this design
 
 No separate reviewer read this before it went to Owen, to save usage.
+
+## Stage 2: the plan for the picture (9 December 2026, after gate 1 passed and Owen said to build it)
+
+The picture reuses what the Orion blast already has: its solver, its drawing of the gas, and its frame logic (when a blast starts, how far the solver is asked to go, when the push is read, falling back to the drawn picture on a machine that cannot keep up). What is the wall's own:
+
+1. **The start** (`src/render/wallInputs.ts`): one function that turns an engine's settings into the pulse the solver runs: the pellet's ball, the wall's rows, the grid. The measuring tools use the same function, so what runs in the app is what was measured at gate 1.
+2. **A fixed grid.** Three nozzle radii aft of the ship's end and one and a half out, as measured, whatever the zoom. The Orion blast re-makes its grid as the view changes; a wall would have to be re-made with it, and the push would be lost each time. So the gas is shown out to three radii and fades there.
+3. **The reading.** The whole grid's running pressure totals, asked for without waiting (as the plate's are), twice a pulse; the push is `wallPush` on them. A pulse with any cell that had to be put back gives no figures.
+4. **Timing.** A pulse runs for 5 solver time units, as measured, shown over three quarters of a second. Engines faster than one pulse a second show one pulse a second, and the caption says how many each stands for.
+5. **Colour.** By the gas's heat as a share of the pellet's own starting heat, not in kelvin: in kelvin it would all be white, for good. So the gas dims as it spreads and brightens again where the wall turns it. A choice for the picture, said here.
+6. **On screen.** The wall's line is drawn. The caption under the picture says the field is shown as a solid wall. The Display menu offers Simulated and Drawn for these engines, with the same said in its tooltip. The row of simulated figures shows the wall's push beside the formula's.
+7. **Drawn instead** when: Drawn is chosen; the field is broken or anything else has failed; the device asks for reduced motion; the browser cannot run the solver; or the machine cannot keep up.
+
+Checked in the running app on all six engines before it is called done.
