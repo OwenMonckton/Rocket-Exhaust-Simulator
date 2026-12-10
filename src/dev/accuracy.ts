@@ -36,6 +36,9 @@
 //   await acc.plasmaVista();                               // VISTA's share of debris energy turned, beside its paper's 32%
 //   console.table(await acc.plasmaEnds());                 // every stock engine, and every slider at both ends on three
 //   acc.plasmaCost(64, { kind: 'sor', sweeps: 16 });       // milliseconds a frame
+//   console.table(await acc.plasmaReach([1, 2, 3]));       // the push check on grids of wider reach, same cell (plasmaSize.ts)
+//   console.table(await acc.plasmaReach([2, 3], 'mini-mag-orion', undefined, 3 / 8));   // the same with 3/8 of the grid forward of the ship
+//   console.table(await acc.plasmaReach([3, 4], 'vista', undefined, 3 / 8));            // VISTA's share of energy turned on a bigger grid, beside its paper's 32%
 //
 // Anywhere it takes an engine, it takes an example engine's id or a whole configuration (see `built`).
 // Anywhere it takes an altitude in km, it takes a place on another world too: { km: 0, world: 'titan' }.
@@ -56,6 +59,7 @@ import { blastCells, blastGrid, blastUnits, platePush, type BlastCells, type Bla
 import { createBlastSim, type BlastSim } from '../render/blastSim';
 import { ENGINE_NX, ENGINE_NY, createEngineSim, type EngineSim, type EngineSimInputs } from '../render/engineSim';
 import { SIM_NX, SIM_NY, createFluidSim, type FluidSim, type SimInputs, type SimWall } from '../render/fluidSim';
+import { PLASMA_NX, PLASMA_NY, PLASMA_REACH, setPlasmaReach } from '../render/plasmaSize';
 import { stepGas } from '../render/gasSim';
 import { GRAIN_END, engineProfile, grainBore, radiusAt } from '../render/geometry';
 import { gridLength } from '../render/plume';
@@ -1254,14 +1258,15 @@ const BALL_STEPS_A_FRAME = 8;
 /** Sweeps a step taken as a fully solved field, for measuring how far fewer sweeps trail it. */
 const LAG_REFERENCE_SWEEPS = 200;
 
-let plasmaShared: { gl: WebGL2RenderingContext; sim: PlasmaSim } | null = null;
+let plasmaShared: { gl: WebGL2RenderingContext; sim: PlasmaSim; reach: number } | null = null;
 
+/** The plasma solver, made afresh when the grid's reach has changed (plasmaSize.ts): a solver keeps the size it was made with. */
 function plasmaSolver(): PlasmaSim {
   const { gl } = begin();
-  if (!plasmaShared || plasmaShared.gl !== gl) {
+  if (!plasmaShared || plasmaShared.gl !== gl || plasmaShared.reach !== PLASMA_REACH) {
     const sim = createPlasmaSim(gl);
     if (!sim) throw new Error('This browser cannot run the plasma simulation');
-    plasmaShared = { gl, sim };
+    plasmaShared = { gl, sim, reach: PLASMA_REACH };
   }
   return plasmaShared.sim;
 }
@@ -1328,6 +1333,8 @@ function plasmaRunner(cells: PlasmaCells, setup: PlasmaSetup, fieldSolve: FieldS
       for (let n = 0; n < READING_WAIT; n++) {
         const reading = sim.readPush(stamp, true);
         if (reading && reading.stamp === stamp) return (latest = { ...reading });
+        // See the request through: reading a cell back cannot return until the card has done the work.
+        readBlock(sim.texture, 0, 0, 1, 1);
         await nextTurn();
       }
       throw new Error('The push was never read');
@@ -1343,10 +1350,10 @@ const plasmaSolid = (setup: PlasmaSetup, i: number, j: number) => i < setup.ship
  * edge's), the pellet's mass, and psi summed over the pellet's mass.
  */
 function plasmaTotals(sim: PlasmaSim, setup: PlasmaSetup) {
-  const cell = setup.span / SIM_NX;
-  const state = read(sim.texture, SIM_NX, SIM_NY);
-  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
-  const psi = read(sim.psiTexture, SIM_NX, SIM_NY);
+  const cell = setup.span / PLASMA_NX;
+  const state = read(sim.texture, PLASMA_NX, PLASMA_NY);
+  const scalar = read(sim.scalarTexture, PLASMA_NX, PLASMA_NY);
+  const psi = read(sim.psiTexture, PLASMA_NX, PLASMA_NY);
   let gas = 0, field = 0, pellet = 0, psiMass = 0, bad = 0;
   // A cell that went bad is put back to still gas by the solver, which counts it in the scalar's
   // fourth number; so a bad cell is one that was ever put back, or is not a number now.
@@ -1355,14 +1362,14 @@ function plasmaTotals(sim: PlasmaSim, setup: PlasmaSetup) {
     for (let m = 0; m < 4; m++) if (!Number.isFinite(state[n + m]) || !Number.isFinite(scalar[n + m]) || !Number.isFinite(psi[n + m])) wrong = true;
     if (wrong) bad++;
   }
-  for (let j = 0; j < SIM_NY; j++) {
+  for (let j = 0; j < PLASMA_NY; j++) {
     const r = (j + 0.5) * cell;
     const ring = 2 * Math.PI * r * cell * cell;
-    for (let i = 0; i < SIM_NX; i++) {
-      const k = j * SIM_NX + i;
-      if (i > 0 && i < SIM_NX - 1 && j < SIM_NY - 1) {
+    for (let i = 0; i < PLASMA_NX; i++) {
+      const k = j * PLASMA_NX + i;
+      if (i > 0 && i < PLASMA_NX - 1 && j < PLASMA_NY - 1) {
         const gx = (psi[4 * (k + 1)] - psi[4 * (k - 1)]) / (2 * cell);
-        const gr = (psi[4 * (k + SIM_NX)] - psi[4 * (j > 0 ? k - SIM_NX : k)]) / (2 * cell);
+        const gr = (psi[4 * (k + PLASMA_NX)] - psi[4 * (j > 0 ? k - PLASMA_NX : k)]) / (2 * cell);
         field += (0.5 * (gx * gx + gr * gr) / (r * r)) * ring;
       }
       if (plasmaSolid(setup, i, j)) continue;
@@ -1383,13 +1390,13 @@ function plasmaCrossings(c: PlasmaCase, sim: PlasmaSim, span: number): { through
   const { cell, upstream } = c.grid;
   const L = c.start.nozzleRadiusM;
   const last = c.start.loops.reduce((a, b) => (b.x > a.x ? b : a));
-  const plane = Math.min(SIM_NX - 2, Math.max(1, Math.floor(((last.x - c.start.shipLenM) / L + upstream) / cell)));
+  const plane = Math.min(PLASMA_NX - 2, Math.max(1, Math.floor(((last.x - c.start.shipLenM) / L + upstream) / cell)));
   const opening = last.r / L;
   let through = 0, leaked = 0;
   const column = (i: number, sign: number, split: boolean) => {
-    const state = readBlock(sim.texture, i, 0, 1, SIM_NY);
-    const scalar = readBlock(sim.scalarTexture, i, 0, 1, SIM_NY);
-    for (let j = 0; j < SIM_NY; j++) {
+    const state = readBlock(sim.texture, i, 0, 1, PLASMA_NY);
+    const scalar = readBlock(sim.scalarTexture, i, 0, 1, PLASMA_NY);
+    for (let j = 0; j < PLASMA_NY; j++) {
       if (plasmaSolid(c.setup, i, j)) continue;
       const rho = Math.max(state[4 * j], SOLVER_RHO_MIN);
       const r = (j + 0.5) * cell;
@@ -1401,9 +1408,9 @@ function plasmaCrossings(c: PlasmaCase, sim: PlasmaSim, span: number): { through
   };
   column(plane, 1, true);
   column(0, -1, false);
-  const state = readBlock(sim.texture, 0, SIM_NY - 1, plane, 1);
-  const scalar = readBlock(sim.scalarTexture, 0, SIM_NY - 1, plane, 1);
-  const r = (SIM_NY - 0.5) * cell;
+  const state = readBlock(sim.texture, 0, PLASMA_NY - 1, plane, 1);
+  const scalar = readBlock(sim.scalarTexture, 0, PLASMA_NY - 1, plane, 1);
+  const r = (PLASMA_NY - 0.5) * cell;
   for (let i = 0; i < plane; i++) {
     const flow = scalar[4 * i] * (state[4 * i + 2] / Math.max(state[4 * i], SOLVER_RHO_MIN)) * 2 * Math.PI * r * cell * span;
     if (Number.isFinite(flow)) leaked += flow;
@@ -1456,7 +1463,7 @@ export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: n
   const c = plasmaCase(engineConfig('mini-mag-orion'));
   const sim = plasmaSolver();
   sim.fieldSolve = { ...PLASMA_FIELD_SOLVE };
-  const n = SIM_NX * SIM_NY;
+  const n = PLASMA_NX * PLASMA_NY;
   const state = new Float32Array(4 * n);
   for (let k = 0; k < n; k++) {
     state[4 * k] = c.cells.ambient.density;
@@ -1466,7 +1473,7 @@ export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: n
   let largest = 0;
   for (let k = 0; k < n; k++) largest = Math.max(largest, Math.abs(c.cells.psi[k]));
   const worst = () => {
-    const psi = read(sim.psiTexture, SIM_NX, SIM_NY);
+    const psi = read(sim.psiTexture, PLASMA_NX, PLASMA_NY);
     let off = 0;
     for (let k = 0; k < n; k++) off = Math.max(off, Math.abs(psi[4 * k] - c.cells.psi[k]));
     return pct(off / largest);
@@ -1477,9 +1484,9 @@ export async function plasmaField(sweeps = 2000): Promise<{ fromLoopsMovedPct: n
   const fromLoopsMovedPct = worst();
   const rough = new Float32Array(n);
   for (let k = 0; k < n; k++) {
-    const i = k % SIM_NX;
-    const j = (k - i) / SIM_NX;
-    if (c.cells.hold[k] || i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1) rough[k] = c.cells.psi[k];
+    const i = k % PLASMA_NX;
+    const j = (k - i) / PLASMA_NX;
+    if (c.cells.hold[k] || i === 0 || i === PLASMA_NX - 1 || j === PLASMA_NY - 1) rough[k] = c.cells.psi[k];
   }
   sim.start({ ...empty, psi: rough }, held);
   await relaxInTurns(sim, sweeps);
@@ -1524,8 +1531,8 @@ export async function plasmaFlux(preset = 'mini-mag-orion'): Promise<{ hoopDrift
 
 /** A hot ball on the axis at the middle of a grid with a field the same everywhere, no hoops and no ship. */
 function ballCase(): { cells: PlasmaCells; setup: PlasmaSetup; field: number; centre: number; cell: number } {
-  const cell = BALL_SPAN / SIM_NX;
-  const n = SIM_NX * SIM_NY;
+  const cell = BALL_SPAN / PLASMA_NX;
+  const n = PLASMA_NX * PLASMA_NY;
   const gamma = 5 / 3;
   // E = pi B² R³ with the magnetic constant 1 and the ball's energy a half.
   const field = Math.sqrt(0.5 / (Math.PI * BALL_STOP ** 3));
@@ -1534,13 +1541,13 @@ function ballCase(): { cells: PlasmaCells; setup: PlasmaSetup; field: number; ce
   const psi = new Float32Array(n);
   const density = VACUUM_SHARE / ((4 * Math.PI) / 3);
   const ambient = { density, pressure: (density * VACUUM_SOUND * VACUUM_SOUND) / gamma };
-  const centre = SIM_NX / 2;
+  const centre = PLASMA_NX / 2;
   const radius = Math.max(BALL_MIN_CELLS * cell, BALL_NOZZLE_SHARE);
   let volume = 0;
-  for (let j = 0; j < SIM_NY; j++) {
+  for (let j = 0; j < PLASMA_NY; j++) {
     const r = (j + 0.5) * cell;
-    for (let i = 0; i < SIM_NX; i++) {
-      const k = j * SIM_NX + i;
+    for (let i = 0; i < PLASMA_NX; i++) {
+      const k = j * PLASMA_NX + i;
       psi[k] = 0.5 * field * r * r;
       state[4 * k] = ambient.density;
       state[4 * k + 3] = ambient.pressure / (gamma - 1);
@@ -1576,7 +1583,7 @@ async function ballRun(fieldSolve: FieldSolve, fixed = false, weightAll = false)
   const b = ballCase();
   const run = plasmaRunner(b.cells, fixed ? { ...b.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } : b.setup, fieldSolve);
   const probeRow = Math.floor((1.5 * BALL_STOP) / b.cell);
-  const probeAtStart = b.cells.psi[probeRow * SIM_NX + b.centre];
+  const probeAtStart = b.cells.psi[probeRow * PLASMA_NX + b.centre];
   let stoppedAt = 0;
   let bounced = false;
   let fellAt: number | null = null;
@@ -1586,10 +1593,10 @@ async function ballRun(fieldSolve: FieldSolve, fixed = false, weightAll = false)
     const before = run.sim.time;
     const took = await run.frame(BALL_TIME, BALL_STEPS_A_FRAME);
     if (!took) break;
-    const state = readBlock(run.sim.texture, b.centre, 0, 1, SIM_NY);
-    const scalar = readBlock(run.sim.scalarTexture, b.centre, 0, 1, SIM_NY);
+    const state = readBlock(run.sim.texture, b.centre, 0, 1, PLASMA_NY);
+    const scalar = readBlock(run.sim.scalarTexture, b.centre, 0, 1, PLASMA_NY);
     let waist = 0;
-    for (let j = 0; j < SIM_NY; j++) if (scalar[4 * j] >= 0.5 * Math.max(state[4 * j], SOLVER_RHO_MIN)) waist = (j + 1) * b.cell;
+    for (let j = 0; j < PLASMA_NY; j++) if (scalar[4 * j] >= 0.5 * Math.max(state[4 * j], SOLVER_RHO_MIN)) waist = (j + 1) * b.cell;
     track.push({ time: run.sim.time, waist });
     stoppedAt = Math.max(stoppedAt, waist);
     if (waist < 0.85 * stoppedAt) bounced = true;
@@ -1720,17 +1727,17 @@ function fixedField(c: PlasmaCase, fieldTimes = 1, weightAll = false): PlasmaCas
 
 /** The squeeze at its most along the nozzle as the gas stands, by the processor's own rules. */
 function squeezeNow(c: PlasmaCase, sim: PlasmaSim, line: Float32Array): number {
-  const state = read(sim.texture, SIM_NX, SIM_NY);
-  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
+  const state = read(sim.texture, PLASMA_NX, PLASMA_NY);
+  const scalar = read(sim.scalarTexture, PLASMA_NX, PLASMA_NY);
   let most = 1;
-  for (let i = 0; i < SIM_NX; i++) {
+  for (let i = 0; i < PLASMA_NX; i++) {
     if (!(line[i] > 0)) continue;
     const share = (j: number) => {
       if (plasmaSolid(c.setup, i, j)) return 0;
-      const k = 4 * (j * SIM_NX + i);
+      const k = 4 * (j * PLASMA_NX + i);
       return plasmaShare(Math.min(1, Math.max(0, scalar[k] / Math.max(state[k], 1e-6))));
     };
-    most = Math.max(most, squeezeOf(filledShare(share, line[i], c.grid.cell, SIM_NY)));
+    most = Math.max(most, squeezeOf(filledShare(share, line[i], c.grid.cell, PLASMA_NY)));
   }
   return most;
 }
@@ -1768,7 +1775,7 @@ export async function pushPulse(preset = 'mini-mag-orion', fieldTimes = 1, weigh
  * field's push on the plasma summed over the grid (a cross-check on the hoops'), beside the
  * formula's. The coils' peak is the hoops' summed current at its most, beside the slider's.
  */
-export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
+export async function plasmaPush(preset: EngineSpec = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
   hoopsNs: number; shipNs: number; gridNs: number; wholeGridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; endCoilMA: number; sliderMA: number;
   lastFifthAddedPct: number; leakedPct: number; throughPct: number; steps: number;
 }> {
@@ -1786,6 +1793,91 @@ export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSo
     endCoilMA: sig((pulse.push.hoopCurrent * c.units.currentA) / 1e6), sliderMA: c.cfg.coilCurrentMA,
     lastFifthAddedPct: pct((total - before) / total), leakedPct: pct(pulse.leaked), throughPct: pct(pulse.through), steps: pulse.run.steps,
   };
+}
+
+/**
+ * The proving step's push check again on a grid of wider reach (plasmaSize.ts): the same cell,
+ * `reach` times the columns and rows, so the edges stand that much further from the hoops. For
+ * each reach, the push lost through the edges is the field's whole push on everything but the
+ * hoops less the hoops' own push, which should be nothing: the field pushes the hoops and the
+ * rest equally and oppositely. Also the cost of a frame of 16 steps and the seconds the two
+ * pulses took. `forward` is the share of the grid's length forward of the ship's end, a
+ * sixteenth unless given. The reach is put back to 1 at the end, whatever happens.
+ */
+export async function plasmaReach(reaches = [1, 1.5, 2, 3], preset: EngineSpec = 'mini-mag-orion', fieldSolve?: FieldSolve, forward?: number) {
+  const rows = [];
+  try {
+    for (const reach of reaches) {
+      setPlasmaReach(reach, forward);
+      const c = plasmaCase(engineConfig(preset));
+      const t0 = performance.now();
+      const p = await plasmaPush(preset, fieldSolve);
+      const seconds = (performance.now() - t0) / 1000;
+      const bad = plasmaTotals(plasmaSolver(), c.setup).bad;
+      const lost = p.wholeGridNs - p.hoopsNs;
+      // How near the nearest edge of the grid comes to a hoop, nozzle radii.
+      let nearest = Infinity;
+      for (const loop of c.start.loops) {
+        const x = (loop.x - c.start.shipLenM) / c.start.nozzleRadiusM;
+        const r = loop.r / c.start.nozzleRadiusM;
+        nearest = Math.min(nearest, x + c.grid.upstream, c.grid.span - c.grid.upstream - x, (c.grid.span * PLASMA_NY) / PLASMA_NX - r);
+      }
+      // As design check 6: the share of the starting ball's energy the push stands for, push² / (2 x mass x energy).
+      const pushNs = p.hoopsNs + p.shipNs;
+      rows.push({
+        reach, cells: `${PLASMA_NX} x ${PLASMA_NY}`, lengthRadii: sig(c.grid.span), forwardRadii: sig(c.grid.upstream), heightRadii: sig((c.grid.span * PLASMA_NY) / PLASMA_NX),
+        hoopsNs: p.hoopsNs, shipNs: p.shipNs, appliedGridNs: p.gridNs, wholeGridNs: p.wholeGridNs, lostThroughEdgesNs: sig(lost),
+        lostOfWholePct: pct(lost / p.wholeGridNs), ofFormulaPct: p.ofFormulaPct, formulaNs: p.formulaNs,
+        shareTurnedPct: pct((Math.sign(pushNs) * pushNs * pushNs) / (2 * c.start.massKg * c.start.energyJ)), nearestEdgeRadii: sig(nearest), leakedPct: p.leakedPct, throughPct: p.throughPct,
+        lastFifthAddedPct: p.lastFifthAddedPct, peakCoilMA: p.peakCoilMA, steps: p.steps, badCells: bad,
+        finished: p.steps < PLASMA_STEP_CAP, frameOf16Ms: plasmaCost(16, fieldSolve), secondsForTwoPulses: +seconds.toFixed(1),
+      });
+    }
+  } finally {
+    setPlasmaReach(1);
+  }
+  return rows;
+}
+
+/**
+ * For a picture of a pulse (not a measurement): one stock pulse on a grid of this reach, stopped
+ * at each of `times` (solver time, a pulse being 5), with the pellet's density and the flux
+ * function a cell each, and the pushes so far in N s. Lines of equal flux are the field's lines.
+ * `plasmaNs` is the field's push on the plasma as applied, or with `whole` its push on everything
+ * but the hoops.
+ * The reach is put back to 1 at the end.
+ */
+export async function plasmaSnapshots(reach = 1, times = [0.3, 1, 2.5, 5], preset = 'mini-mag-orion', forward?: number, whole = false) {
+  try {
+    setPlasmaReach(reach, forward);
+    const c = plasmaCase(engineConfig(preset));
+    const run = plasmaRunner(c.cells, whole ? { ...c.setup, gridPush: 'whole' } : c.setup);
+    const n = PLASMA_NX * PLASMA_NY;
+    const si = c.units.impulseNs;
+    const shots = [];
+    for (const t of times) {
+      while (run.sim.time < t && run.steps < PLASMA_STEP_CAP) {
+        const took = await run.frame(t, PLASMA_STEPS_A_FRAME);
+        // As the whole-pulse tools do by counting what crosses: a cell read back each frame, or on
+        // some cards the solver's own readings (its step among them) are never marked ready.
+        readBlock(run.sim.texture, 0, 0, 1, 1);
+        if (!took) break;
+      }
+      const push = await run.pushNow();
+      const scalar = read(run.sim.scalarTexture, PLASMA_NX, PLASMA_NY);
+      const field = read(run.sim.psiTexture, PLASMA_NX, PLASMA_NY);
+      const pellet = new Float32Array(n);
+      const psi = new Float32Array(n);
+      for (let k = 0; k < n; k++) { pellet[k] = scalar[4 * k]; psi[k] = field[4 * k]; }
+      shots.push({ time: run.sim.time, steps: run.steps, hoopsNs: push.hoopsNs * si, shipNs: push.shipNs * si, plasmaNs: push.gridNs * si, pellet, psi });
+    }
+    return {
+      reach, nx: PLASMA_NX, ny: PLASMA_NY, cell: c.grid.cell, upstream: c.grid.upstream, shipCols: c.grid.shipCols, shipRows: c.grid.shipRows,
+      hold: c.cells.hold, formulaNs: c.start.formulaKickNs, shots,
+    };
+  } finally {
+    setPlasmaReach(1);
+  }
 }
 
 /**
@@ -1834,17 +1926,17 @@ export function plasmaCost(steps: number, fieldSolve: FieldSolve = PLASMA_FIELD_
 
 /** What the fastest cell's signal is made of, read from the gas as it stands. For gate 1 of the steady-stepping design. */
 function stepMakeup(sim: PlasmaSim, setup: PlasmaSetup) {
-  const state = read(sim.texture, SIM_NX, SIM_NY);
-  const scalar = read(sim.scalarTexture, SIM_NX, SIM_NY);
+  const state = read(sim.texture, PLASMA_NX, PLASMA_NY);
+  const scalar = read(sim.scalarTexture, PLASMA_NX, PLASMA_NY);
   const of = (k: number) => {
     const rho = state[4 * k];
     const u = Math.hypot(state[4 * k + 1], state[4 * k + 2]) / rho;
     const p = Math.max((setup.gamma - 1) * (state[4 * k + 3] - 0.5 * rho * u * u), 0);
-    return { i: k % SIM_NX, j: Math.floor(k / SIM_NX), density: rho, plasma: plasmaShare(Math.min(1, Math.max(0, scalar[4 * k] / rho))), flow: u, sound: Math.sqrt((setup.gamma * p) / rho) };
+    return { i: k % PLASMA_NX, j: Math.floor(k / PLASMA_NX), density: rho, plasma: plasmaShare(Math.min(1, Math.max(0, scalar[4 * k] / rho))), flow: u, sound: Math.sqrt((setup.gamma * p) / rho) };
   };
   let top = -1, topSum = 0, densest = 0;
-  for (let j = 0; j < SIM_NY; j++) for (let i = 0; i < SIM_NX; i++) {
-    const k = j * SIM_NX + i;
+  for (let j = 0; j < PLASMA_NY; j++) for (let i = 0; i < PLASMA_NX; i++) {
+    const k = j * PLASMA_NX + i;
     if (plasmaSolid(setup, i, j) || !(state[4 * k] > 0)) continue;
     const c = of(k);
     densest = Math.max(densest, c.density);
@@ -1866,7 +1958,7 @@ export async function stepProbe(which: 'ball' | string, weightAll: boolean, at: 
   const setup: PlasmaSetup = ball ? { ...ball.setup, field: 'fixed', weight: weightAll ? 'all' : 'field' } : pulse!.setup;
   const until = ball ? BALL_TIME : PLASMA_PULSE_TIME;
   const run = plasmaRunner(cells, setup);
-  const cell = setup.span / SIM_NX;
+  const cell = setup.span / PLASMA_NX;
   const rows: Record<string, number>[] = [];
   for (const steps of at) {
     let step = 0;
@@ -1904,25 +1996,25 @@ export async function pressureSweeps(which: 'ball' | string, weightAll: boolean,
     if (!(await run.frame(until, ball ? 8 : 16))) break;
     readBlock(run.sim.texture, 0, 0, 1, 1);
   }
-  const state = read(run.sim.texture, SIM_NX, SIM_NY);
-  const n = SIM_NX * SIM_NY;
-  const cell = setup.span / SIM_NX;
+  const state = read(run.sim.texture, PLASMA_NX, PLASMA_NY);
+  const n = PLASMA_NX * PLASMA_NY;
+  const cell = setup.span / PLASMA_NX;
   const dt = (PLASMA_CFL * cell) / (1.25 * fastest);
   const g = {
-    nx: SIM_NX, ny: SIM_NY, cell, dt, gamma: setup.gamma,
+    nx: PLASMA_NX, ny: PLASMA_NY, cell, dt, gamma: setup.gamma,
     density: new Float64Array(n), pressure: new Float64Array(n), ux: new Float64Array(n), ur: new Float64Array(n),
     wall: new Uint8Array(n), kept: new Uint8Array(n),
   };
   let stiffest = 0, sweptCells = 0, overOne = 0;
-  for (let j = 0; j < SIM_NY; j++) for (let i = 0; i < SIM_NX; i++) {
-    const k = j * SIM_NX + i;
+  for (let j = 0; j < PLASMA_NY; j++) for (let i = 0; i < PLASMA_NX; i++) {
+    const k = j * PLASMA_NX + i;
     const rho = state[4 * k];
     if (plasmaSolid(setup, i, j) || !(rho > 0) || !Number.isFinite(rho)) { g.wall[k] = 1; g.density[k] = 1; g.pressure[k] = 1; continue; }
     g.density[k] = rho;
     g.ux[k] = state[4 * k + 1] / rho;
     g.ur[k] = state[4 * k + 2] / rho;
     g.pressure[k] = Math.max((setup.gamma - 1) * (state[4 * k + 3] - 0.5 * rho * (g.ux[k] ** 2 + g.ur[k] ** 2)), 1e-12);
-    if (i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1) { g.kept[k] = 1; continue; }
+    if (i === 0 || i === PLASMA_NX - 1 || j === PLASMA_NY - 1) { g.kept[k] = 1; continue; }
     const courant = (Math.sqrt((setup.gamma * g.pressure[k]) / rho) * dt) / cell;
     stiffest = Math.max(stiffest, courant);
     sweptCells++;

@@ -19,7 +19,7 @@
 //
 // In the solver's units the magnetic constant is 1, so a current of 1 gives loopFlux(...)/MU0.
 import { MU0, loopFlux } from '../physics/loopField';
-import { SIM_NX, SIM_NY } from './fluidSim';
+import { PLASMA_NX, PLASMA_NY } from './plasmaSize';
 import { currentAt } from './plasmaInputs';
 
 /** The side of the blocks the grid's currents are added up over, cells. */
@@ -53,22 +53,22 @@ function ringFlux(x: number, r: number, atX: number, atR: number): number {
 
 /** The tables for a grid of this cell size and reach forward of the ship's end, with these cells holding the hoops' flux. */
 export function edgeModel(cell: number, upstream: number, hold: Uint8Array): EdgeModel {
-  const blocksX = Math.ceil(SIM_NX / EDGE_BLOCK);
-  const blocksY = Math.ceil(SIM_NY / EDGE_BLOCK);
+  const blocksX = Math.ceil(PLASMA_NX / EDGE_BLOCK);
+  const blocksY = Math.ceil(PLASMA_NY / EDGE_BLOCK);
   const nBlocks = blocksX * blocksY;
-  const count = 2 * SIM_NY + SIM_NX;
+  const count = 2 * PLASMA_NY + PLASMA_NX;
   const xOf = (i: number) => (i + 0.5) * cell - upstream;
   const rOf = (j: number) => (j + 0.5) * cell;
 
   const at = new Int32Array(2 * count);
-  for (let j = 0; j < SIM_NY; j++) {
+  for (let j = 0; j < PLASMA_NY; j++) {
     at[2 * j + 1] = j;
-    at[2 * (SIM_NY + j)] = SIM_NX - 1;
-    at[2 * (SIM_NY + j) + 1] = j;
+    at[2 * (PLASMA_NY + j)] = PLASMA_NX - 1;
+    at[2 * (PLASMA_NY + j) + 1] = j;
   }
-  for (let i = 0; i < SIM_NX; i++) {
-    at[2 * (2 * SIM_NY + i)] = i;
-    at[2 * (2 * SIM_NY + i) + 1] = SIM_NY - 1;
+  for (let i = 0; i < PLASMA_NX; i++) {
+    at[2 * (2 * PLASMA_NY + i)] = i;
+    at[2 * (2 * PLASMA_NY + i) + 1] = PLASMA_NY - 1;
   }
 
   // The hoops: each run of touching cells that hold flux, placed at the middle of its cells.
@@ -82,8 +82,8 @@ export function edgeModel(cell: number, upstream: number, hold: Uint8Array): Edg
     let sumX = 0, sumR = 0, cells = 0;
     while (stack.length) {
       const k = stack.pop()!;
-      const i = k % SIM_NX;
-      const j = (k - i) / SIM_NX;
+      const i = k % PLASMA_NX;
+      const j = (k - i) / PLASMA_NX;
       sumX += xOf(i);
       sumR += rOf(j);
       cells++;
@@ -91,8 +91,8 @@ export function edgeModel(cell: number, upstream: number, hold: Uint8Array): Edg
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ni = i + di;
         const nj = j + dj;
-        if (ni < 0 || ni >= SIM_NX || nj < 0 || nj >= SIM_NY) continue;
-        const n = nj * SIM_NX + ni;
+        if (ni < 0 || ni >= PLASMA_NX || nj < 0 || nj >= PLASMA_NY) continue;
+        const n = nj * PLASMA_NX + ni;
         if (hold[n] && !seen[n]) {
           seen[n] = 1;
           stack.push(n);
@@ -117,14 +117,14 @@ export function edgeModel(cell: number, upstream: number, hold: Uint8Array): Edg
  * every cell counts in full. A twin of the solver's own reading, taken on the GPU with `share`.
  */
 export function blockCurrents(psi: Float32Array, hold: Uint8Array, cell: number, share?: Float32Array): Float32Array {
-  const blocksX = Math.ceil(SIM_NX / EDGE_BLOCK);
-  const out = new Float32Array(4 * blocksX * Math.ceil(SIM_NY / EDGE_BLOCK));
-  for (let j = 0; j < SIM_NY - 1; j++) {
-    for (let i = 1; i < SIM_NX - 1; i++) {
+  const blocksX = Math.ceil(PLASMA_NX / EDGE_BLOCK);
+  const out = new Float32Array(4 * blocksX * Math.ceil(PLASMA_NY / EDGE_BLOCK));
+  for (let j = 0; j < PLASMA_NY - 1; j++) {
+    for (let i = 1; i < PLASMA_NX - 1; i++) {
       const b = Math.floor(j / EDGE_BLOCK) * blocksX + Math.floor(i / EDGE_BLOCK);
-      const k = j * SIM_NX + i;
+      const k = j * PLASMA_NX + i;
       const counted = hold[k] || !share ? 1 : share[k];
-      if (counted !== 0) out[4 * b + (hold[k] ? 1 : 0)] += counted * currentAt(psi, SIM_NX, SIM_NY, i, j, cell) * cell * cell;
+      if (counted !== 0) out[4 * b + (hold[k] ? 1 : 0)] += counted * currentAt(psi, PLASMA_NX, PLASMA_NY, i, j, cell) * cell * cell;
     }
   }
   return out;

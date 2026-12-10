@@ -8,7 +8,7 @@
 // inside the nozzle's line is crowded into the part the plasma has not filled, and the field
 // there is taken as that much stronger. It is a rule and an assumption, not a solution.
 import { WIRE_SHARE } from '../physics/pulsePlasma';
-import { SIM_NX } from './fluidSim';
+import { PLASMA_NX } from './plasmaSize';
 import { edgeModel } from './plasmaEdges';
 import { ALFVEN_CAP } from './plasmaInputs';
 
@@ -46,13 +46,13 @@ export function filledShare(shareAt: (j: number) => number, line: number, cell: 
  * found from the cells that hold their flux, as the solver's edges find them.
  */
 export function nozzleLine(hold: Uint8Array, cell: number, upstream: number): Float32Array {
-  const line = new Float32Array(SIM_NX);
+  const line = new Float32Array(PLASMA_NX);
   const hoops = edgeModel(cell, upstream, hold).hoops.slice().sort((a, b) => a.x - b.x);
   for (let n = 0; n + 1 < hoops.length; n++) {
     const from = hoops[n];
     const to = hoops[n + 1];
     const first = Math.max(0, Math.ceil((from.x + upstream) / cell - 0.5 - 1e-6));
-    const last = Math.min(SIM_NX - 1, Math.floor((to.x + upstream) / cell - 0.5 + 1e-6));
+    const last = Math.min(PLASMA_NX - 1, Math.floor((to.x + upstream) / cell - 0.5 + 1e-6));
     for (let i = first; i <= last; i++) {
       const x = (i + 0.5) * cell - upstream;
       const along = to.x > from.x ? Math.min(1, Math.max(0, (x - from.x) / (to.x - from.x))) : 0;

@@ -2,12 +2,12 @@
 // units, the grid, the starting cells, and the rule for the field in empty space with a twin of
 // it that runs on the processor so it can be tested. Plain arithmetic, no GPU.
 //
-// The grid is the blast's: SIM_NX columns along the axis, SIM_NY rows out from it, row 0 on the
+// The grid is the blast's unless a measuring tool widens it (plasmaSize.ts): PLASMA_NX columns along the axis, PLASMA_NY rows out from it, row 0 on the
 // centreline. Lengths are in nozzle radii, x measured aft from the end of the ship. In the
 // solver's units the magnetic constant is 1.
 import { MU0, fluxAtWire, loopsFlux } from '../physics/loopField';
 import type { PlasmaStart } from '../physics/pulsePlasma';
-import { SIM_NX, SIM_NY } from './fluidSim';
+import { FORWARD_SHARE, PLASMA_FORWARD, PLASMA_NX, PLASMA_NY, PLASMA_REACH } from './plasmaSize';
 
 export interface PlasmaUnits {
   lengthM: number; speed: number; massKg: number; density: number; pressure: number; timeS: number; impulseNs: number;
@@ -43,7 +43,7 @@ export interface PlasmaGrid {
 }
 
 /** The share of the grid's length forward of the ship's end: tied to the span, so the cells only move when the span steps. */
-const UPSTREAM_SHARE = 1 / 16;
+const UPSTREAM_SHARE = FORWARD_SHARE;
 /** Open grid kept beyond every hoop, nozzle radii. */
 const HOOP_MARGIN = 0.5;
 
@@ -68,16 +68,18 @@ export function plasmaGrid(across: number, up: number, start: PlasmaStart): Plas
   const needed = Math.max(
     Math.max(across, aft + HOOP_MARGIN) / (1 - UPSTREAM_SHARE),
     0.2 / UPSTREAM_SHARE,
-    (Math.max(up, out + HOOP_MARGIN) * SIM_NX) / SIM_NY,
+    (Math.max(up, out + HOOP_MARGIN) * PLASMA_NX) / PLASMA_NY,
   );
-  const span = stepped(needed);
-  const cell = span / SIM_NX;
-  const upstream = UPSTREAM_SHARE * span;
+  // A wider reach (plasmaSize.ts) keeps the cell and stretches the grid round it.
+  const span = stepped(needed) * PLASMA_REACH;
+  const cell = span / PLASMA_NX;
+  // The cell is sized with the usual share forward; a tool may then give the front more of the grid.
+  const upstream = PLASMA_FORWARD * span;
   return {
     span, upstream, cell,
     shipCols: Math.round(upstream / cell),
     shipRows: Math.floor(start.shipRadiusM / L / cell + 1e-9),
-    focusCol: Math.min(SIM_NX - 1, Math.max(0, Math.floor(((start.focusXM - start.shipLenM) / L + upstream) / cell))),
+    focusCol: Math.min(PLASMA_NX - 1, Math.max(0, Math.floor(((start.focusXM - start.shipLenM) / L + upstream) / cell))),
   };
 }
 
@@ -132,7 +134,7 @@ export interface PlasmaCells {
  * and set to the flux it holds; thin cold gas for the vacuum.
  */
 export function plasmaCells(start: PlasmaStart, units: PlasmaUnits, grid: PlasmaGrid): PlasmaCells {
-  const n = SIM_NX * SIM_NY;
+  const n = PLASMA_NX * PLASMA_NY;
   const state = new Float32Array(4 * n);
   const scalar = new Float32Array(2 * n);
   const psi = new Float32Array(n);
@@ -149,12 +151,12 @@ export function plasmaCells(start: PlasmaStart, units: PlasmaUnits, grid: Plasma
   const ballRadius = Math.max(BALL_MIN_CELLS * cell, BALL_NOZZLE_SHARE);
   const focusX = (grid.focusCol + 0.5) * cell - upstream;
   let ballVolume = 0;
-  for (let j = 0; j < SIM_NY; j++) {
+  for (let j = 0; j < PLASMA_NY; j++) {
     const r = (j + 0.5) * cell;
     const volume = 2 * Math.PI * r * cell * cell;
-    for (let i = 0; i < SIM_NX; i++) {
+    for (let i = 0; i < PLASMA_NX; i++) {
       const x = (i + 0.5) * cell - upstream;
-      const k = j * SIM_NX + i;
+      const k = j * PLASMA_NX + i;
       psi[k] = loopsFlux(start.loops, start.shipLenM + x * L, r * L) / units.fluxWb;
       state[4 * k] = ambient.density;
       state[4 * k + 3] = ambientEnergy;
@@ -183,12 +185,12 @@ export function plasmaCells(start: PlasmaStart, units: PlasmaUnits, grid: Plasma
     const ci = Math.floor((hx + upstream) / cell);
     const cj = Math.floor(hr / cell);
     const reach = Math.ceil(wire / cell) + 1;
-    for (let j = Math.max(0, cj - reach); j <= Math.min(SIM_NY - 1, cj + reach); j++) {
-      for (let i = Math.max(0, ci - reach); i <= Math.min(SIM_NX - 1, ci + reach); i++) {
+    for (let j = Math.max(0, cj - reach); j <= Math.min(PLASMA_NY - 1, cj + reach); j++) {
+      for (let i = Math.max(0, ci - reach); i <= Math.min(PLASMA_NX - 1, ci + reach); i++) {
         const inside = Math.hypot((i + 0.5) * cell - upstream - hx, (j + 0.5) * cell - hr) <= wire;
         if (inside || (i === ci && j === cj)) {
-          hold[j * SIM_NX + i] = 1;
-          psi[j * SIM_NX + i] = held;
+          hold[j * PLASMA_NX + i] = 1;
+          psi[j * PLASMA_NX + i] = held;
         }
       }
     }
