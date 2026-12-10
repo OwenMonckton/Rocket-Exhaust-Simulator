@@ -18,7 +18,8 @@ import { HEAVY_FROM, HEAVY_FULL, SQUEEZE_FILL_MAX, nozzleLine } from './fieldPus
 import { EDGE_BLOCK, EDGE_EASE, blockCurrents, edgeModel, edgeShift, type EdgeModel } from './plasmaEdges';
 import { ALFVEN_CAP, fastSpeed } from './plasmaInputs';
 import type { PlasmaCells } from './plasmaInputs';
-import { GLSL_FLUX, GLSL_STATE, SIM_NX, SIM_NY, VERT } from './fluidSim';
+import { GLSL_FLUX, GLSL_STATE, VERT } from './fluidSim';
+import { PLASMA_NX, PLASMA_NY } from './plasmaSize';
 
 export { ALFVEN_CAP, fastSpeed };
 
@@ -120,8 +121,6 @@ export interface PlasmaSim {
 }
 
 const BLOCK = EDGE_BLOCK;
-const SMALL_NX = Math.ceil(SIM_NX / BLOCK);
-const SMALL_NY = Math.ceil(SIM_NY / BLOCK);
 
 // What every shader here shares: the ship's cells, which cells are plasma, the current-free
 // rule's weights (the same expression as `relaxStencil`), and the field squared at a cell.
@@ -487,7 +486,8 @@ void main() {
 
 // Each column's squeeze, as filledShare and squeezeOf in fieldPush.ts: the squeeze squared in
 // the first number, the squeeze in the second.
-const SQUEEZE = `#version 300 es
+// A function, not a constant: the number of rows is read when the solver is created (plasmaSize.ts).
+const squeezeSource = () => `#version 300 es
 precision highp float;
 precision highp sampler2D;
 
@@ -500,7 +500,7 @@ layout(location = 0) out vec4 outK;
 
 ${GLSL_STATE}
 ${GLSL_PLASMA}
-const int ROWS = ${SIM_NY};
+const int ROWS = ${PLASMA_NY};
 const float FILL_MAX = ${SQUEEZE_FILL_MAX.toFixed(6)};
 
 void main() {
@@ -604,6 +604,9 @@ void main() {
 /** Expects a full-screen triangle at vertex attribute 0, as `createFluidSim` does. Null without float render targets. */
 export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   if (!gl.getExtension('EXT_color_buffer_float')) return null;
+  // The grid's size as it stands now (plasmaSize.ts): a solver keeps the size it was made with.
+  const SMALL_NX = Math.ceil(PLASMA_NX / BLOCK);
+  const SMALL_NY = Math.ceil(PLASMA_NY / BLOCK);
   const smooth = gl.getExtension('OES_texture_float_linear') !== null;
 
   const compile = (type: number, source: string): WebGLShader => {
@@ -626,7 +629,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     program = link(PLASMA_FRAG);
     relaxer = link(RELAX);
     reducer = link(REDUCE);
-    squeezer = link(SQUEEZE);
+    squeezer = link(squeezeSource());
   } catch (err) {
     console.error('Plasma simulation shader failed to build', err);
     return null;
@@ -670,17 +673,17 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   // as well, for the field solve, and one spare copy for the sweeps to go between.
   const filter = smooth ? gl.LINEAR : gl.NEAREST;
   const targets = [0, 1, 2].map(() => {
-    const state = makeTexture(gl.RGBA32F, SIM_NX, SIM_NY, filter);
-    const scalar = makeTexture(gl.RGBA32F, SIM_NX, SIM_NY, filter);
-    const psi = makeTexture(gl.RG32F, SIM_NX, SIM_NY, filter);
+    const state = makeTexture(gl.RGBA32F, PLASMA_NX, PLASMA_NY, filter);
+    const scalar = makeTexture(gl.RGBA32F, PLASMA_NX, PLASMA_NY, filter);
+    const psi = makeTexture(gl.RG32F, PLASMA_NX, PLASMA_NY, filter);
     return { state, scalar, psi, fbo: target([state, scalar, psi]), psiFbo: target([psi]) };
   });
-  const spare = makeTexture(gl.RG32F, SIM_NX, SIM_NY, gl.NEAREST);
+  const spare = makeTexture(gl.RG32F, PLASMA_NX, PLASMA_NY, gl.NEAREST);
   const spareFbo = target([spare]);
   const blocks = makeTexture(gl.RGBA32F, SMALL_NX, SMALL_NY, gl.NEAREST);
   const blocksFbo = target([blocks]);
-  const lineTexture = makeTexture(gl.R32F, SIM_NX, 1, gl.NEAREST);
-  const squeezeTexture = makeTexture(gl.RGBA32F, SIM_NX, 1, gl.NEAREST);
+  const lineTexture = makeTexture(gl.R32F, PLASMA_NX, 1, gl.NEAREST);
+  const squeezeTexture = makeTexture(gl.RGBA32F, PLASMA_NX, 1, gl.NEAREST);
   const squeezeFbo = target([squeezeTexture]);
   const one = makeTexture(gl.RGBA32F, 1, 1, gl.NEAREST);
   const oneFbo = target([one]);
@@ -713,9 +716,9 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   let fixed = false;
   // A pulse's settled starting field, kept for the next pulse from the same cells.
   const settled = new WeakMap<PlasmaCells, { psi: Float32Array; base: Float32Array; start: Float32Array; from: number | null }>();
-  const leftStrip = new Float32Array(2 * SIM_NY);
-  const rightStrip = new Float32Array(2 * SIM_NY);
-  const topStrip = new Float32Array(2 * SIM_NX);
+  const leftStrip = new Float32Array(2 * PLASMA_NY);
+  const rightStrip = new Float32Array(2 * PLASMA_NY);
+  const topStrip = new Float32Array(2 * PLASMA_NX);
   // Counts the pulses, so a reading asked for before one is never taken for after it.
   let pulse = 0;
 
@@ -742,11 +745,11 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   };
   const upload = (state: Float32Array, scalar: Float32Array, psi: Float32Array) => {
     bind(0, targets[current].state);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, SIM_NY, gl.RGBA, gl.FLOAT, state);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PLASMA_NX, PLASMA_NY, gl.RGBA, gl.FLOAT, state);
     bind(0, targets[current].scalar);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, SIM_NY, gl.RGBA, gl.FLOAT, scalar);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PLASMA_NX, PLASMA_NY, gl.RGBA, gl.FLOAT, scalar);
     bind(0, targets[current].psi);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, SIM_NY, gl.RG, gl.FLOAT, psi);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PLASMA_NX, PLASMA_NY, gl.RG, gl.FLOAT, psi);
     started = true;
     time = 0;
     lastSteps = 0;
@@ -756,22 +759,22 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     done();
   };
   const common = (grid: WebGLUniformLocation | null, dx: WebGLUniformLocation | null, shipAt: WebGLUniformLocation | null) => {
-    gl.uniform2i(grid, SIM_NX, SIM_NY);
+    gl.uniform2i(grid, PLASMA_NX, PLASMA_NY);
     gl.uniform1f(dx, cell);
     gl.uniform2i(shipAt, ship[0], ship[1]);
   };
 
   // psi at the grid's edge cells, in the order plasmaEdges.ts lists them, into the current psi.
   const writeEdges = (values: Float32Array) => {
-    for (let j = 0; j < SIM_NY; j++) {
+    for (let j = 0; j < PLASMA_NY; j++) {
       leftStrip[2 * j] = values[j];
-      rightStrip[2 * j] = values[SIM_NY + j];
+      rightStrip[2 * j] = values[PLASMA_NY + j];
     }
-    for (let i = 0; i < SIM_NX; i++) topStrip[2 * i] = values[2 * SIM_NY + i];
+    for (let i = 0; i < PLASMA_NX; i++) topStrip[2 * i] = values[2 * PLASMA_NY + i];
     bind(0, targets[current].psi);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, SIM_NY, gl.RG, gl.FLOAT, leftStrip);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, SIM_NX - 1, 0, 1, SIM_NY, gl.RG, gl.FLOAT, rightStrip);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, SIM_NY - 1, SIM_NX, 1, gl.RG, gl.FLOAT, topStrip);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, PLASMA_NY, gl.RG, gl.FLOAT, leftStrip);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, PLASMA_NX - 1, 0, 1, PLASMA_NY, gl.RG, gl.FLOAT, rightStrip);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, PLASMA_NY - 1, PLASMA_NX, 1, gl.RG, gl.FLOAT, topStrip);
     bind(0, null);
   };
 
@@ -789,7 +792,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     bind(1, from.scalar);
     bind(2, lineTexture);
     gl.bindFramebuffer(gl.FRAMEBUFFER, squeezeFbo);
-    gl.viewport(0, 0, SIM_NX, 1);
+    gl.viewport(0, 0, PLASMA_NX, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
@@ -817,7 +820,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       gl.viewport(0, 0, outW, outH);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
-    pass(from.state, SIM_NX, SIM_NY, [BLOCK, BLOCK], 1, blocksFbo, SMALL_NX, SMALL_NY);
+    pass(from.state, PLASMA_NX, PLASMA_NY, [BLOCK, BLOCK], 1, blocksFbo, SMALL_NX, SMALL_NY);
     if (!blocksOnly) pass(blocks, SMALL_NX, SMALL_NY, [SMALL_NX, SMALL_NY], 0, oneFbo, 1, 1);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
   };
@@ -890,7 +893,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     gl.uniform1f(xloc.scale, 1);
     gl.uniform1f(xloc.omega, Math.min(2, Math.max(1, sim.fieldSolve.omega ?? PLASMA_FIELD_SOLVE.omega)));
     common(xloc.grid, xloc.dx, xloc.ship);
-    gl.viewport(0, 0, SIM_NX, SIM_NY);
+    gl.viewport(0, 0, PLASMA_NX, PLASMA_NY);
     if (scale !== 1) {
       // Out to the spare copy scaled, and back as it is: no cell is relaxed.
       bind(0, at.psi);
@@ -933,21 +936,21 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
     start(cells: PlasmaCells, setup: PlasmaSetup) {
       gamma = setup.gamma;
       ambient = { ...cells.ambient };
-      cell = setup.span / SIM_NX;
+      cell = setup.span / PLASMA_NX;
       ship = [setup.shipCols, setup.shipRows];
       fastest = Math.max(SLOWEST, setup.maxFast);
       wholePush = setup.gridPush === 'whole';
       weightAll = setup.weight === 'all';
       fixed = setup.field === 'fixed';
-      const n = SIM_NX * SIM_NY;
+      const n = PLASMA_NX * PLASMA_NY;
       const scalar = new Float32Array(4 * n);
       const psi = new Float32Array(2 * n);
       for (let k = 0; k < n; k++) {
         const material = cells.scalar[2 * k];
         scalar[4 * k] = material;
-        const i = k % SIM_NX;
-        const j = (k - i) / SIM_NX;
-        const edge = i === 0 || i === SIM_NX - 1 || j === SIM_NY - 1;
+        const i = k % PLASMA_NX;
+        const j = (k - i) / PLASMA_NX;
+        const edge = i === 0 || i === PLASMA_NX - 1 || j === PLASMA_NY - 1;
         psi[2 * k] = cells.psi[k];
         psi[2 * k + 1] = cells.hold[k] ? -1 : edge ? 0 : 1 - plasmaShare(Math.min(1, material / Math.max(cells.state[4 * k], 1e-6)));
       }
@@ -958,7 +961,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       if (fixed) {
         // The nozzle's line for the squeeze rule, and the squeeze as the pulse starts.
         bind(0, lineTexture);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, 1, gl.RED, gl.FLOAT, nozzleLine(cells.hold, cell, setup.upstream));
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PLASMA_NX, 1, gl.RED, gl.FLOAT, nozzleLine(cells.hold, cell, setup.upstream));
         squeeze();
         done();
         return;
@@ -970,11 +973,11 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       let ready = settled.get(cells);
       if (ready) {
         bind(0, targets[current].psi);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIM_NX, SIM_NY, gl.RG, gl.FLOAT, ready.psi);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PLASMA_NX, PLASMA_NY, gl.RG, gl.FLOAT, ready.psi);
         bind(0, null);
       } else {
         const base = new Float32Array(model.count);
-        for (let e = 0; e < model.count; e++) base[e] = cells.psi[model.at[2 * e + 1] * SIM_NX + model.at[2 * e]];
+        for (let e = 0; e < model.count; e++) base[e] = cells.psi[model.at[2 * e + 1] * PLASMA_NX + model.at[2 * e]];
         let start: Float32Array;
         let from: number | null = null;
         const hoopCurrents = (now: Float32Array) => {
@@ -1019,7 +1022,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
         gl.bindFramebuffer(gl.FRAMEBUFFER, targets[current].psiFbo);
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         const whole = new Float32Array(4 * n);
-        gl.readPixels(0, 0, SIM_NX, SIM_NY, gl.RGBA, gl.FLOAT, whole);
+        gl.readPixels(0, 0, PLASMA_NX, PLASMA_NY, gl.RGBA, gl.FLOAT, whole);
         const kept = new Float32Array(2 * n);
         for (let k = 0; k < n; k++) {
           kept[2 * k] = whole[4 * k];
@@ -1040,7 +1043,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
       edges = null;
       currentsPending = null;
       settledFrom = null;
-      const n = SIM_NX * SIM_NY;
+      const n = PLASMA_NX * PLASMA_NY;
       const state = new Float32Array(4 * n);
       const psi = new Float32Array(2 * n);
       for (let k = 0; k < n; k++) {
@@ -1079,7 +1082,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
           gl.uniform1i(loc.curS, 3);
           gl.uniform1i(loc.prevP, 4);
           gl.uniform1i(loc.curP, 5);
-          gl.viewport(0, 0, SIM_NX, SIM_NY);
+          gl.viewport(0, 0, PLASMA_NX, PLASMA_NY);
         }
         const a = targets[current];
         const b = targets[(current + 1) % 3];

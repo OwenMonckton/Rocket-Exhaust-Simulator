@@ -4360,3 +4360,47 @@ Also seen: Mini-Mag Orion with the coil current at its most (the wall close roun
 - Changing a slider mid-pulse lets the pulse in the grid finish with its old wall; the next one has the new.
 - Nobody but me has looked at the picture. The design and this code were not read by a separate reviewer.
 - Not checked: a phone-width stage, reduced motion (covered by tests of the rules only), and a lost graphics context.
+
+## The plasma-and-field solver on the desktop's graphics card, and on a bigger grid (10 December 2026)
+
+Every figure for the magnetic pulse engines from 8 and 9 December was taken on Intel UHD Graphics 730. This was taken on Owen's desktop, whose app pane runs on an NVIDIA RTX 3060 (ANGLE, Direct3D 11), to see whether the work set aside for cost is doable there.
+
+**The same tools on the RTX 3060.** Cost of a frame of 16 steps, each frame ended by reading a cell back, three runs each, the same to within 1% after the first:
+
+| Solver | Intel UHD 730 | RTX 3060 |
+| --- | --- | --- |
+| Plasma and field, 8 sweeps | 30.2 ms | 3.0 ms |
+| The same, 16 sweeps | 37.3 ms | 4.5 ms |
+| The same, 32 sweeps | 52.4 ms | 6.4 ms |
+| The same, 64 sweeps | 81 ms | 10.0 ms |
+| The fixed-field fallback | 21.4 ms | 2.1 ms |
+| The Orion blast | about 16 ms | 1.0 ms |
+
+Whole pulses: the fallback's stock Mini-Mag Orion took 2.6 s (14 s before); the proving step's push check, two pulses, 3.3 s; a wall pulse 0.8 s. So check 7 of the proving step, a field solve that fits in 6 ms a frame, passes on this machine at 8 or 16 sweeps.
+
+Every physics figure came out as recorded, to every digit shown: the proving step's push (-0.7% of the formula's, the hoops -97,910 N s), the fallback's 65%. The weight on every push still breaks down on the engine (5,024 bad cells by 40,000 steps); its hot ball stopped at 0.5729 (4.5% short, 15,368 steps), against 0.5833 and 18,584 steps on the UHD 730, the step being set from a reading that comes back late. So the cost was one reason for stopping and the hardware lifts it; the rest were the physics and do not move.
+
+**A bigger grid, to test whether the edges are where the push goes.** The proving step found 247,800 N s of the field's push going through the edges of the grid, and said a much longer and taller grid was one way to tell. That was out of reach on the UHD 730. `src/render/plasmaSize.ts` now gives the plasma solver a reach: `setPlasmaReach(2)` makes the grid twice as many columns and rows at the same cell size, so it covers twice the length and height and its edges stand twice as far from the hoops. It is 1 unless a tool asks, and the app never asks; the tool puts it back. The tool is `plasmaReach` in `src/dev/accuracy.ts`, with three tests in `src/render/plasmaSize.test.ts` (written after the code, so not seen to fail first).
+
+The gate, fixed before anything was run: at a reach of 3 or less, the push lost through the edges under 10% of the field's whole push on everything but the hoops, with no bad cells. "Lost through the edges" is that whole push less the hoops' own push; the two should be equal and opposite.
+
+Stock Mini-Mag Orion, 8 sweeps, run twice, the same both times (reach 1.5 once):
+
+| Reach | Cells | Grid, nozzle radii long and high | Hoops | Ship's face | Field on the plasma, as applied | Field on all but the hoops | Lost through the edges | Of the formula | Push added in the last fifth | 16 steps | Two pulses |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 384 x 162 | 3.7 x 1.5 | -97,910 | 90,230 | 128,100 | 149,900 | 247,800 (165%) | -0.7% | (sign changed) | 3.0 ms | 3.7 s |
+| 1.5 | 576 x 243 | 5.5 x 2.3 | 24,710 | 73,670 | - | 497,100 | 472,400 (95%) | 8.9% | -18% | 4.2 ms | 4.8 s |
+| 2 | 768 x 324 | 7.3 x 3.1 | 68,820 | 73,230 | 453,500 | 485,700 | 416,900 (86%) | 12.9% | 9.8% | 6.0 ms | 6.8 s |
+| 3 | 1152 x 486 | 11 x 4.6 | 88,090 | 72,450 | 374,100 | 406,600 | 318,500 (78%) | 14.6% | 13% | 11.5 ms | 13.1 s |
+
+Pushes in N s, the hoops' shown as thrust. No bad cells in any run; at reach 1 every figure is the proving step's, so the change of grid leaves the old one alone. About 46% of the pellet left through the last hoop at every reach and next to none any other way.
+
+**Gate: failed.** The loss falls from 165% to 78% and not below.
+
+**What it says.**
+- The edges were part of it. Moved out, the hoops' push turns round and grows, and the field's push on the plasma more than triples (128,100 to 374,100 to 453,500): the near edges had been holding the field back from the plasma, not only leaking its reaction.
+- They are not most of what is left. A coil's field falls off as the cube of distance, so if the edges were still the main leak, going from reach 2 to 3 should have cut it to about a third. It went from 86% to 78%. Something besides the edges keeps the hoops from feeling the push the plasma is given: perhaps the way the field's push is worked out on the grid does not give equal and opposite pushes when one side is a wire a few cells across. Not measured; my reading.
+- Even with the hoops as they come out, the push is 15% of the formula's at reach 3 and still growing in the last fifth (13%), so the pulse's 5 time units are too short on a grid the plasma has room to cross.
+- Cost: reach 2 is exactly the 6 ms budget for 16 steps; reach 3 is twice it.
+
+**Not done:** the other five engines and the sliders' ends (the gate had failed); a longer pulse time; finding where the rest of the reaction goes. The first thing to look at, if this is taken further, is whether the hoops and the plasma get equal and opposite pushes on a grid with no edges in play, such as a single hoop and a still blob of plasma held in place.
