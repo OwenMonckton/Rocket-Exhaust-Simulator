@@ -4380,27 +4380,101 @@ Whole pulses: the fallback's stock Mini-Mag Orion took 2.6 s (14 s before); the 
 
 Every physics figure came out as recorded, to every digit shown: the proving step's push (-0.7% of the formula's, the hoops -97,910 N s), the fallback's 65%. The weight on every push still breaks down on the engine (5,024 bad cells by 40,000 steps); its hot ball stopped at 0.5729 (4.5% short, 15,368 steps), against 0.5833 and 18,584 steps on the UHD 730, the step being set from a reading that comes back late. So the cost was one reason for stopping and the hardware lifts it; the rest were the physics and do not move.
 
-**A bigger grid, to test whether the edges are where the push goes.** The proving step found 247,800 N s of the field's push going through the edges of the grid, and said a much longer and taller grid was one way to tell. That was out of reach on the UHD 730. `src/render/plasmaSize.ts` now gives the plasma solver a reach: `setPlasmaReach(2)` makes the grid twice as many columns and rows at the same cell size, so it covers twice the length and height and its edges stand twice as far from the hoops. It is 1 unless a tool asks, and the app never asks; the tool puts it back. The tool is `plasmaReach` in `src/dev/accuracy.ts`, with three tests in `src/render/plasmaSize.test.ts` (written after the code, so not seen to fail first).
+**A bigger grid, to test whether the edges are where the push goes.** The proving step found 247,800 N s of the field's push going through the edges of the grid, and said a much longer and taller grid was one way to tell. That was out of reach on the UHD 730. `src/render/plasmaSize.ts` now gives the plasma solver a reach: `setPlasmaReach(3)` makes the grid three times as many columns and rows at the same cell size. A second argument is the share of the grid's length forward of the ship's end, a sixteenth unless given. Both are as they were unless a tool asks, and the app never asks; the tools put them back. The tools are `plasmaReach` and `plasmaSnapshots` in `src/dev/accuracy.ts`. Five tests in `src/render/plasmaSize.test.ts`: the three for the reach were written after the code, the two for the forward share were seen to fail first.
 
-The gate, fixed before anything was run: at a reach of 3 or less, the push lost through the edges under 10% of the field's whole push on everything but the hoops, with no bad cells. "Lost through the edges" is that whole push less the hoops' own push; the two should be equal and opposite.
+The gate, fixed before anything was run: at a reach of 3 or less, the push lost through the edges under 10% of the field's whole push on everything but the hoops, with no bad cells. "Lost through the edges" is that whole push less the hoops' own push; the two should be equal, the field pushing the hoops and the rest equally and oppositely.
 
-Stock Mini-Mag Orion, 8 sweeps, run twice, the same both times (reach 1.5 once):
+Stock Mini-Mag Orion, 8 sweeps, RTX 3060. Pushes in N s, the hoops' shown as thrust. No bad cells in any run.
 
-| Reach | Cells | Grid, nozzle radii long and high | Hoops | Ship's face | Field on the plasma, as applied | Field on all but the hoops | Lost through the edges | Of the formula | Push added in the last fifth | 16 steps | Two pulses |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 384 x 162 | 3.7 x 1.5 | -97,910 | 90,230 | 128,100 | 149,900 | 247,800 (165%) | -0.7% | (sign changed) | 3.0 ms | 3.7 s |
-| 1.5 | 576 x 243 | 5.5 x 2.3 | 24,710 | 73,670 | - | 497,100 | 472,400 (95%) | 8.9% | -18% | 4.2 ms | 4.8 s |
-| 2 | 768 x 324 | 7.3 x 3.1 | 68,820 | 73,230 | 453,500 | 485,700 | 416,900 (86%) | 12.9% | 9.8% | 6.0 ms | 6.8 s |
-| 3 | 1152 x 486 | 11 x 4.6 | 88,090 | 72,450 | 374,100 | 406,600 | 318,500 (78%) | 14.6% | 13% | 11.5 ms | 13.1 s |
+*The front edge left where it was* (a sixteenth of the length forward):
 
-Pushes in N s, the hoops' shown as thrust. No bad cells in any run; at reach 1 every figure is the proving step's, so the change of grid leaves the old one alone. About 46% of the pellet left through the last hoop at every reach and next to none any other way.
+| Reach | Cells | Grid, radii long and high | Front edge ahead of the ship's end | Hoops | Ship's face | Field on the plasma, as applied | Field on all but the hoops | Lost through the edges | Hoops and ship, of the formula | 16 steps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 384 x 162 | 3.7 x 1.5 | 0.23 | -97,910 | 90,230 | 128,100 | 149,900 | 247,800 (165%) | -0.7% | 3.0 ms |
+| 1.5 | 576 x 243 | 5.5 x 2.3 | 0.34 | 24,710 | 73,670 | 444,100 | 461,300 | 436,600 (95%) | 8.9% | 4.1 ms |
+| 2 | 768 x 324 | 7.3 x 3.1 | 0.46 | 68,820 | 73,230 | 453,500 | 485,600 | 416,800 (86%) | 12.9% | 6.2 ms |
+| 3 | 1152 x 486 | 11 x 4.6 | 0.69 | 88,090 | 72,450 | 374,100 | 406,600 | 318,500 (78%) | 14.6% | 11.1 ms |
 
-**Gate: failed.** The loss falls from 165% to 78% and not below.
+At reach 1 every figure is the proving step's, so the change of grid leaves the old one alone. This fails the gate, and a picture of the pulse showed why: the back and top edges had moved far away, but the front edge was still within a radius of the first hoop, and a third of the plasma goes forward to it.
+
+*Three eighths of the length forward of the ship's end*, so every edge is well clear (run once each):
+
+| Reach | Cells | Front edge ahead of the ship's end | Nearest edge to a hoop | Hoops | Ship's face | Field on the plasma, as applied | Field on all but the hoops | Lost through the edges | Hoops and ship, of the formula | Hoops' peak current | 16 steps | Two pulses |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 768 x 324 | 2.8 | 2.1 (the top) | 94,910 | 72,410 | -18,950 | -3,360 | -98,270 | 15.2% | 135.5 MA | 5.7 ms | 7.3 s |
+| 3 | 1152 x 486 | 4.1 | 3.6 (the top) | 96,670 | 72,350 | 79,350 | 97,110 | 440 (0.45%) | 15.4% | 136.2 MA | 11.5 ms | 15.4 s |
+| 4 | 1536 x 648 | 5.5 | 5.2 (the top) | 98,070 | 72,330 | 79,270 | 98,060 | -10 (0.01%) | 15.5% | 136.3 MA | 19.5 ms | 24.1 s |
+
+About 46% of the pellet left through the last hoop in each, and the push was still growing in the last fifth of the time (by 14 to 15%).
+
+**Gate: passed** at a reach of 3 with room forward, and a reach of 4 agrees with it.
+
+**The pushes through the pulse** (`plasmaSnapshots`, run once; N s so far, the field's push on everything but the hoops, then the hoops' own):
+
+| Through the pulse | Today's grid | Reach 3, three eighths forward |
+| --- | --- | --- |
+| 6% | 1,054 and 1,202 | 1,069 and 1,070 |
+| 20% | 133,738 and 87,900 | 74,094 and 74,077 |
+| 50% | 345,840 and 86,584 | 60,126 and 60,152 |
+| 100% | 149,950 and -97,885 | 98,900 and 98,462 |
+
+Where the pellet is at the end, as shares of its mass, counted from the same snapshots:
+
+| | Today's grid | Reach 3, three eighths forward |
+| --- | --- | --- |
+| Aft of the last hoop | 47% | 46% |
+| Forward of the ship's end | 7% | 41% |
+| Beside the nozzle, outside the hoops | 16% | under 1% |
+| Still inside the nozzle | about 27% (3% had left the grid) | about 12% |
 
 **What it says.**
-- The edges were part of it. Moved out, the hoops' push turns round and grows, and the field's push on the plasma more than triples (128,100 to 374,100 to 453,500): the near edges had been holding the field back from the plasma, not only leaking its reaction.
-- They are not most of what is left. A coil's field falls off as the cube of distance, so if the edges were still the main leak, going from reach 2 to 3 should have cut it to about a third. It went from 86% to 78%. Something besides the edges keeps the hoops from feeling the push the plasma is given: perhaps the way the field's push is worked out on the grid does not give equal and opposite pushes when one side is a wire a few cells across. Not measured; my reading.
-- Even with the hoops as they come out, the push is 15% of the formula's at reach 3 and still growing in the last fifth (13%), so the pulse's 5 time units are too short on a grid the plasma has room to cross.
-- Cost: reach 2 is exactly the 6 ms budget for 16 steps; reach 3 is twice it.
+- **The lost push was the edges, all of it.** With every edge 3.6 nozzle radii or more from the hoops, the hoops feel what the field gives the rest to within half a percent at the end and to four figures through the first half of the pulse. The solver's own sums are sound. At a reach of 2 the top edge is 2.1 radii from the outer hoop and the balance fails; between that and 3.6 it comes right. My reading, not measured: the balance holds as long as the plasma, and the field it has pushed aside, have not reached an edge.
+- **On today's grid the plasma fills the whole grid by half way** and lies against its edges with the field pressed flat between. That is what turned the hoops' push backwards in the proving step.
+- **The solver's own answer for a stock Mini-Mag Orion pulse is about 170,000 N s** (98,000 on the hoops, 72,000 on the ship's face): 15.5% of the formula's 1,100,000, and the same to a hundredth between a reach of 3 and 4. It is still growing at the end of the 5 time units, so a longer run would add to it.
+- **Why so little, as the picture shows it:** the plasma is not turned into a jet. It bursts out between and round the hoops from about a fifth of the way through; 46% leaves aft and 41% ends up forward of the ship's end, going the wrong way. Whether a real Mini-Mag Orion would do the same is not known. Things in the solver that could make it leak more than life: the speed cap, which drops about a fifth of the field's push on thin plasma (79,350 applied of 97,110); four hoops each a few cells across; the starting ball, whose energy is assumed. The formula's figure rests on an assumed energy too, and on a nozzle efficiency this solver has not been checked against.
+- **Cost.** A reach of 3 is 11.5 ms for 16 steps, twice the 6 ms a frame allows, and a pulse is about 6 seconds of this card's time. That is too slow to play at the drawn pace and quick enough to show in slow motion, as the wall version already does on the UHD 730. On the UHD 730 itself it would be about ten times slower.
 
-**Not done:** the other five engines and the sliders' ends (the gate had failed); a longer pulse time; finding where the rest of the reaction goes. The first thing to look at, if this is taken further, is whether the hoops and the plasma get equal and opposite pushes on a grid with no edges in play, such as a single hoop and a still blob of plasma held in place.
+**Faults found on the way, all in the measuring and all mine.**
+- **The totals stopped at column 512.** The shader that adds up the pushes, the currents and the fastest signal over the grid looped over at most 64 blocks of 8 cells each way, which was enough for today's grid and not for a wider one. At a reach of 3 with room forward the last two hoops lay beyond it: the first run gave the hoops 199,100 N s and a peak current of 78 MA, both wrong. The limit now follows the grid (`reduceSource` in `src/render/plasmaSim.ts`); at a reach of 1 the shader is the same as before. Every figure above was taken after the fix. The rows with the front edge left where it was barely moved (only the reach of 1.5 changed, in the field's push: 497,100 before, 461,300 after).
+- **A conclusion drawn too soon.** The first write-up of this, and the message of commit ca1d022, said the edges were part of the lost push and not most of it, from how little the loss fell between a reach of 2 and 3. That was wrong: the front edge had hardly moved. The picture is what showed it.
+- **Readings that never came back.** `pushNow`, and the solver's own reading of its fastest signal, wait on an answer that this card only marks ready when something reads the grid back. The whole-pulse tools read cells every frame and never saw it; the snapshot tool did not, and its first runs failed with "The push was never read" and then broke down part way through a pulse on a stale step. `pushNow` and `plasmaSnapshots` now read one cell back each turn. The proving step's push check gives the same figures to the digit after the change. A picture in the app would need the same care: it is the late-reading fault of 9 December again.
+
+**Not done:** the other four engines and the sliders' ends on the bigger grid; a pulse run longer than 5 time units; the energy check on the bigger grid; a second run of the three-eighths rows at a reach of 2 and 4 (the reach of 3 was run again and gave the same figures to the digit).
+
+### VISTA against its paper, on the bigger grid (10 December 2026)
+
+Design check 6 of the proving step: VISTA's ball starts with the 1,840 MJ of charged debris its paper gives, and the paper says the magnet turns 32% of that into the jet. The share the solver turns is taken as push squared over twice the mass times that energy. The design calls it a comparison to record, not a pass or fail: the paper's magnet is one coil of 13 m radius, and the app draws four hoops in a bell. On today's grid it gave no usable answer, the push coming out backwards.
+
+Fixed before it was run, for the comparison to mean anything: the push lost through the edges under 10%, no bad cells, the pulse finished inside the step cap, and a reach of 3 and 4 agreeing. `plasmaReach` now gives the share turned and the nearest edge's distance from a hoop in each row. RTX 3060, 8 sweeps, three eighths of the grid forward of the ship's end, run once each:
+
+| Reach | Nearest edge to a hoop | Hoops | Ship's face | Field on all but the hoops | Lost through the edges | Push, of the formula's 7,703 | Share of the debris's energy turned | Hoops' peak current, slider 16.8 MA | Steps | Bad cells |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1, the front edge as it was | 0.5 | -16,470 | 3,762 | -19,440 | -2,970 | -165% | none: backwards | 23.9 MA | 33,527 | 0 |
+| 3 | 3.6 | 3,333 | 3,629 | 3,246 | -87 (2.7%) | 90.4% | 26.3% | 25.3 MA | 20,075 | 0 |
+| 4 | 5.2 | 3,331 | 3,629 | 3,332 | 1 (0.03%) | 90.4% | 26.3% | 25.3 MA | 20,094 | 0 |
+
+Pushes in N s. Every pulse finished. 69% of the pellet left through the last hoop at each reach. The push was still growing in the last fifth of the time, by 7%.
+
+**All four conditions held, and the solver turns 26.3% against the paper's 32%.** That is the first figure from this solver that can be set beside a published one for an engine, and it is about a fifth under. A longer run would raise it a little, since the push had not finished growing. The rest of the gap is not explained: four hoops in a bell against the paper's one coil, the speed cap, and the starting ball are all candidates.
+
+**Mini-Mag Orion beside it,** the same measure on the same grid at a reach of 3: 2.4% of its starting ball's energy turned (the 15.4% of the formula's push recorded above), with 46% of the pellet through the last hoop against VISTA's 69%. Its ball starts with the energy the formula puts in the jet, so the formula's push would be all of it turned, which no nozzle does; the design said to expect it under the formula. But 2.4% is very little, and VISTA shows the solver can do far better when the field is strong for the pulse. The simulator's own structural limit says as much: the stock Mini-Mag Orion stands at 0.60 of the point where the field gives way, VISTA at 0.022. So the likely reading is that this solver finds the stock Mini-Mag Orion's field too weak to turn its pulse, where the formula takes it as turned. Tested next.
+
+**Mini-Mag Orion with its coil current turned up and down.** The prediction, written before the runs: if a weak field is why so little is turned, the share turned rises with the coil current, toward VISTA's at about 200 to 300 MA, where the structural limit matches VISTA's. Each run still to balance within 10%, with no bad cells, and to finish. Everything else stock; a reach of 3, three eighths forward, 8 sweeps, RTX 3060, run once each (the 50 MA row is the stock one, now run three times with the same figures). `plasmaReach` takes a whole engine as well as a name for this.
+
+| Coil current | Structural limit | Hoops | Ship's face | Lost through the edges | Push, of the formula's 1,100,000 | Share of the ball's energy turned | Pellet out through the last hoop | Hoops' peak current | Steps | Bad cells |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 MA | 2.4, the field gives way | -19,060 | 44,660 | 0.9% | 2.3% | 0.05% | 35% | 97 MA | 7,120 | 0 |
+| 50 MA, stock | 0.60 | 96,670 | 72,350 | 0.45% | 15.4% | 2.4% | 46% | 136 MA | 8,796 | 0 |
+| 100 MA | 0.15 | 262,800 | 168,200 | 0.15% | 39.2% | 15.4% | 60% | 185 MA | 22,471 | 0 |
+| 200 MA | 0.0375 | 219,000 | 398,600 | 1.5% | 56.1% | 31.5% | 65% | 262 MA | 40,000, stopped at the cap | 0 |
+| 500 MA | 0.006 | | | 0.2% | | | | 530 MA | 40,000, stopped at the cap | 0 |
+
+Pushes in N s. The 200 MA pulse was stopped by the step cap after four fifths of its time and before the end, so its figures are a little short of a whole pulse's. The 500 MA pulse was stopped before four fifths, so it has no figures to set beside the rest: the steps get very short in a strong field, as the proving step found.
+
+**The prediction held.** The share turned climbs steeply with the current: next to nothing where the simulator says the field gives way, 2.4% at stock, 15% at twice the current, 31.5% at four times, where the structural limit is near VISTA's and the share is beside VISTA's 26% and its paper's 32%. More of the pellet goes out of the back as it climbs. The push balanced in every run.
+
+**What that says about the app.** The simulator's formula gives a magnetic pulse engine the same push at any coil current that holds: the current decides whether the field gives way, not how hard the engine pushes. This solver says otherwise. Between the field giving way and holding easily there is a wide band where it half holds, and the stock Mini-Mag Orion sits in it, turning about a thirteenth of what it would with four times the current. Which is nearer the real engine is not known; the solver's own faults (the speed cap, the energy it loses, the ball 9.7% short) are still there. But the direction is what physics expects, and the figure it reaches for a strong field agrees with the one published number there is.
+
+**Cost in a strong field.** The steps a pulse needs rise with the current: 8,800 at stock, 22,500 at 100 MA, over 40,000 at 200 MA. At a reach of 3 on this card a step is about 0.7 ms, so those are 6, 16 and over 29 seconds a pulse.
+
+**Where this leaves the magnetic pulse engines.** The proving step's gate failed on cost and, beyond the gate, on a push that could not be believed. On this machine with a grid of three times the reach and room forward, the cost is twice the budget (slow motion, as the wall version shows it), the push balances to half a percent, and VISTA comes within a fifth of its paper. Still open from the proving step: the energy the solver loses (9.45% with held edges on today's grid), the hot ball stopping 9.7% short, the sliders' ends, and the other four engines. Nothing here is in the app.

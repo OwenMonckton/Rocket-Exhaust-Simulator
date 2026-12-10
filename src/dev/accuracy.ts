@@ -37,6 +37,8 @@
 //   console.table(await acc.plasmaEnds());                 // every stock engine, and every slider at both ends on three
 //   acc.plasmaCost(64, { kind: 'sor', sweeps: 16 });       // milliseconds a frame
 //   console.table(await acc.plasmaReach([1, 2, 3]));       // the push check on grids of wider reach, same cell (plasmaSize.ts)
+//   console.table(await acc.plasmaReach([2, 3], 'mini-mag-orion', undefined, 3 / 8));   // the same with 3/8 of the grid forward of the ship
+//   console.table(await acc.plasmaReach([3, 4], 'vista', undefined, 3 / 8));            // VISTA's share of energy turned on a bigger grid, beside its paper's 32%
 //
 // Anywhere it takes an engine, it takes an example engine's id or a whole configuration (see `built`).
 // Anywhere it takes an altitude in km, it takes a place on another world too: { km: 0, world: 'titan' }.
@@ -1331,6 +1333,8 @@ function plasmaRunner(cells: PlasmaCells, setup: PlasmaSetup, fieldSolve: FieldS
       for (let n = 0; n < READING_WAIT; n++) {
         const reading = sim.readPush(stamp, true);
         if (reading && reading.stamp === stamp) return (latest = { ...reading });
+        // See the request through: reading a cell back cannot return until the card has done the work.
+        readBlock(sim.texture, 0, 0, 1, 1);
         await nextTurn();
       }
       throw new Error('The push was never read');
@@ -1771,7 +1775,7 @@ export async function pushPulse(preset = 'mini-mag-orion', fieldTimes = 1, weigh
  * field's push on the plasma summed over the grid (a cross-check on the hoops'), beside the
  * formula's. The coils' peak is the hoops' summed current at its most, beside the slider's.
  */
-export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
+export async function plasmaPush(preset: EngineSpec = 'mini-mag-orion', fieldSolve?: FieldSolve): Promise<{
   hoopsNs: number; shipNs: number; gridNs: number; wholeGridNs: number; formulaNs: number; ofFormulaPct: number; peakCoilMA: number; endCoilMA: number; sliderMA: number;
   lastFifthAddedPct: number; leakedPct: number; throughPct: number; steps: number;
 }> {
@@ -1797,31 +1801,83 @@ export async function plasmaPush(preset = 'mini-mag-orion', fieldSolve?: FieldSo
  * each reach, the push lost through the edges is the field's whole push on everything but the
  * hoops less the hoops' own push, which should be nothing: the field pushes the hoops and the
  * rest equally and oppositely. Also the cost of a frame of 16 steps and the seconds the two
- * pulses took. The reach is put back to 1 at the end, whatever happens.
+ * pulses took. `forward` is the share of the grid's length forward of the ship's end, a
+ * sixteenth unless given. The reach is put back to 1 at the end, whatever happens.
  */
-export async function plasmaReach(reaches = [1, 1.5, 2, 3], preset = 'mini-mag-orion', fieldSolve?: FieldSolve) {
+export async function plasmaReach(reaches = [1, 1.5, 2, 3], preset: EngineSpec = 'mini-mag-orion', fieldSolve?: FieldSolve, forward?: number) {
   const rows = [];
   try {
     for (const reach of reaches) {
-      setPlasmaReach(reach);
+      setPlasmaReach(reach, forward);
       const c = plasmaCase(engineConfig(preset));
       const t0 = performance.now();
       const p = await plasmaPush(preset, fieldSolve);
       const seconds = (performance.now() - t0) / 1000;
       const bad = plasmaTotals(plasmaSolver(), c.setup).bad;
       const lost = p.wholeGridNs - p.hoopsNs;
+      // How near the nearest edge of the grid comes to a hoop, nozzle radii.
+      let nearest = Infinity;
+      for (const loop of c.start.loops) {
+        const x = (loop.x - c.start.shipLenM) / c.start.nozzleRadiusM;
+        const r = loop.r / c.start.nozzleRadiusM;
+        nearest = Math.min(nearest, x + c.grid.upstream, c.grid.span - c.grid.upstream - x, (c.grid.span * PLASMA_NY) / PLASMA_NX - r);
+      }
+      // As design check 6: the share of the starting ball's energy the push stands for, push² / (2 x mass x energy).
+      const pushNs = p.hoopsNs + p.shipNs;
       rows.push({
-        reach, cells: `${PLASMA_NX} x ${PLASMA_NY}`, lengthRadii: sig(c.grid.span), heightRadii: sig((c.grid.span * PLASMA_NY) / PLASMA_NX),
+        reach, cells: `${PLASMA_NX} x ${PLASMA_NY}`, lengthRadii: sig(c.grid.span), forwardRadii: sig(c.grid.upstream), heightRadii: sig((c.grid.span * PLASMA_NY) / PLASMA_NX),
         hoopsNs: p.hoopsNs, shipNs: p.shipNs, appliedGridNs: p.gridNs, wholeGridNs: p.wholeGridNs, lostThroughEdgesNs: sig(lost),
-        lostOfWholePct: pct(lost / p.wholeGridNs), ofFormulaPct: p.ofFormulaPct, leakedPct: p.leakedPct, throughPct: p.throughPct,
+        lostOfWholePct: pct(lost / p.wholeGridNs), ofFormulaPct: p.ofFormulaPct, formulaNs: p.formulaNs,
+        shareTurnedPct: pct((Math.sign(pushNs) * pushNs * pushNs) / (2 * c.start.massKg * c.start.energyJ)), nearestEdgeRadii: sig(nearest), leakedPct: p.leakedPct, throughPct: p.throughPct,
         lastFifthAddedPct: p.lastFifthAddedPct, peakCoilMA: p.peakCoilMA, steps: p.steps, badCells: bad,
-        frameOf16Ms: plasmaCost(16, fieldSolve), secondsForTwoPulses: +seconds.toFixed(1),
+        finished: p.steps < PLASMA_STEP_CAP, frameOf16Ms: plasmaCost(16, fieldSolve), secondsForTwoPulses: +seconds.toFixed(1),
       });
     }
   } finally {
     setPlasmaReach(1);
   }
   return rows;
+}
+
+/**
+ * For a picture of a pulse (not a measurement): one stock pulse on a grid of this reach, stopped
+ * at each of `times` (solver time, a pulse being 5), with the pellet's density and the flux
+ * function a cell each, and the pushes so far in N s. Lines of equal flux are the field's lines.
+ * `plasmaNs` is the field's push on the plasma as applied, or with `whole` its push on everything
+ * but the hoops.
+ * The reach is put back to 1 at the end.
+ */
+export async function plasmaSnapshots(reach = 1, times = [0.3, 1, 2.5, 5], preset = 'mini-mag-orion', forward?: number, whole = false) {
+  try {
+    setPlasmaReach(reach, forward);
+    const c = plasmaCase(engineConfig(preset));
+    const run = plasmaRunner(c.cells, whole ? { ...c.setup, gridPush: 'whole' } : c.setup);
+    const n = PLASMA_NX * PLASMA_NY;
+    const si = c.units.impulseNs;
+    const shots = [];
+    for (const t of times) {
+      while (run.sim.time < t && run.steps < PLASMA_STEP_CAP) {
+        const took = await run.frame(t, PLASMA_STEPS_A_FRAME);
+        // As the whole-pulse tools do by counting what crosses: a cell read back each frame, or on
+        // some cards the solver's own readings (its step among them) are never marked ready.
+        readBlock(run.sim.texture, 0, 0, 1, 1);
+        if (!took) break;
+      }
+      const push = await run.pushNow();
+      const scalar = read(run.sim.scalarTexture, PLASMA_NX, PLASMA_NY);
+      const field = read(run.sim.psiTexture, PLASMA_NX, PLASMA_NY);
+      const pellet = new Float32Array(n);
+      const psi = new Float32Array(n);
+      for (let k = 0; k < n; k++) { pellet[k] = scalar[4 * k]; psi[k] = field[4 * k]; }
+      shots.push({ time: run.sim.time, steps: run.steps, hoopsNs: push.hoopsNs * si, shipNs: push.shipNs * si, plasmaNs: push.gridNs * si, pellet, psi });
+    }
+    return {
+      reach, nx: PLASMA_NX, ny: PLASMA_NY, cell: c.grid.cell, upstream: c.grid.upstream, shipCols: c.grid.shipCols, shipRows: c.grid.shipRows,
+      hold: c.cells.hold, formulaNs: c.start.formulaKickNs, shots,
+    };
+  } finally {
+    setPlasmaReach(1);
+  }
 }
 
 /**

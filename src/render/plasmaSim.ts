@@ -528,7 +528,10 @@ void main() {
 // Mode 1: the pushes, each cell's running total times what it stands for, and the hoops' current.
 // Mode 2: the current round the axis, as blockCurrents in plasmaEdges.ts: in cells that hold no
 // flux, as far as each is plasma, then in cells that do.
-const REDUCE = `#version 300 es
+// A function, not a constant: the second pass adds up every block of the grid in one go, so its
+// loops must be allowed as many turns as the grid has blocks either way (plasmaSize.ts). With a
+// fixed 64 a grid wider than 512 cells lost everything beyond that column from every total.
+const reduceSource = () => `#version 300 es
 precision highp float;
 precision highp sampler2D;
 
@@ -547,7 +550,7 @@ layout(location = 0) out vec4 outQ;
 
 ${GLSL_STATE}
 ${GLSL_PLASMA}
-const int MAX_BLOCK = 64;
+const int MAX_BLOCK = ${Math.max(64, Math.ceil(PLASMA_NX / BLOCK), Math.ceil(PLASMA_NY / BLOCK))};
 const float TWO_PI = 6.283185307179586;
 
 void main() {
@@ -628,7 +631,7 @@ export function createPlasmaSim(gl: WebGL2RenderingContext): PlasmaSim | null {
   try {
     program = link(PLASMA_FRAG);
     relaxer = link(RELAX);
-    reducer = link(REDUCE);
+    reducer = link(reduceSource());
     squeezer = link(squeezeSource());
   } catch (err) {
     console.error('Plasma simulation shader failed to build', err);

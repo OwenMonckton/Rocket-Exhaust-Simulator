@@ -7,7 +7,7 @@
 // solver's units the magnetic constant is 1.
 import { MU0, fluxAtWire, loopsFlux } from '../physics/loopField';
 import type { PlasmaStart } from '../physics/pulsePlasma';
-import { PLASMA_NX, PLASMA_NY, PLASMA_REACH } from './plasmaSize';
+import { FORWARD_SHARE, PLASMA_FORWARD, PLASMA_NX, PLASMA_NY, PLASMA_REACH } from './plasmaSize';
 
 export interface PlasmaUnits {
   lengthM: number; speed: number; massKg: number; density: number; pressure: number; timeS: number; impulseNs: number;
@@ -43,7 +43,7 @@ export interface PlasmaGrid {
 }
 
 /** The share of the grid's length forward of the ship's end: tied to the span, so the cells only move when the span steps. */
-const UPSTREAM_SHARE = 1 / 16;
+const UPSTREAM_SHARE = FORWARD_SHARE;
 /** Open grid kept beyond every hoop, nozzle radii. */
 const HOOP_MARGIN = 0.5;
 
@@ -73,7 +73,8 @@ export function plasmaGrid(across: number, up: number, start: PlasmaStart): Plas
   // A wider reach (plasmaSize.ts) keeps the cell and stretches the grid round it.
   const span = stepped(needed) * PLASMA_REACH;
   const cell = span / PLASMA_NX;
-  const upstream = UPSTREAM_SHARE * span;
+  // The cell is sized with the usual share forward; a tool may then give the front more of the grid.
+  const upstream = PLASMA_FORWARD * span;
   return {
     span, upstream, cell,
     shipCols: Math.round(upstream / cell),
