@@ -146,7 +146,7 @@ export function blastRegridNeeded(current: BlastGrid, wanted: BlastGrid): boolea
 const UNIFORMS = [
   'uRes', 'uExit', 'uRadius', 'uTime', 'uIntensity', 'uSettle', 'uBloom', 'uSpacing', 'uDiamond',
   'uPhase', 'uTurb', 'uLen', 'uOpacity', 'uSoot', 'uSmoke', 'uStars', 'uCore', 'uMid', 'uEdge',
-  'uSkyTop', 'uSkyBottom', 'uUseSim', 'uSim', 'uSimGrid', 'uSimCell', 'uSimGamma', 'uSimAmbT', 'uSimT0', 'uSimAmbP', 'uSimS', 'uAfter', 'uAfterCol', 'uParticles', 'uExitCount', 'uExitOffsets', 'uWallOn', 'uWall', 'uWallShape', 'uSimUp', 'uSimLip', 'uSimCurve', 'uSimFade', 'uSimFloor', 'uSimUnit', 'uSpikeView', 'uSpikeScale',
+  'uSkyTop', 'uSkyBottom', 'uUseSim', 'uSim', 'uSimGrid', 'uSimCell', 'uSimGamma', 'uSimAmbT', 'uSimT0', 'uSimAmbP', 'uSimS', 'uAfter', 'uAfterCol', 'uParticles', 'uPlasma', 'uExitCount', 'uExitOffsets', 'uWallOn', 'uWall', 'uWallShape', 'uSimUp', 'uSimLip', 'uSimCurve', 'uSimFade', 'uSimFloor', 'uSimUnit', 'uSpikeView', 'uSpikeScale',
   'uInOn', 'uIn', 'uInRad', 'uInStations', 'uInOrigin', 'uInScale', 'uInLen', 'uInMode', 'uInGamma', 'uInExitT', 'uInMachMax', 'uInRestT', 'uInOpacity',
 ] as const;
 
@@ -380,6 +380,7 @@ export function createPlumeRenderer(canvas: HTMLCanvasElement): PlumeRenderer | 
       gl.uniform1f(u.uAfter, p.afterburn);
       gl.uniform3fv(u.uAfterCol, p.afterburnColor);
       gl.uniform1f(u.uParticles, p.particles);
+      gl.uniform1f(u.uPlasma, p.plasma ? 1 : 0);
       if (useSim) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, sim!.scalarTexture);

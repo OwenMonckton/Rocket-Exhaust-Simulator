@@ -78,3 +78,16 @@ The proving step is done and recorded in `docs/future-work.md` under the same da
 - The gate passed as written (no bad cells, the push kept, the cost of an ordinary plume). Against published plume measurements the hot gas spreads too wide: about twice the measured width for the MPD thruster, and 4 to 10 degrees wider than the VX-200's measured cone at the setting it was measured near.
 
 Whether stage 1 gets a picture on that footing is Owen's decision.
+
+## Stage 1's picture: the plan (23 December 2026)
+
+Owen chose to build the picture with the plumes too wide and labelled as such.
+
+- **Where it shows.** The Display menu's Plume choice comes alive for the MPD thruster and VASIMR: Simulated (the default, as for other engines) or Drawn. Drawn is the picture there is today, untouched. The other two menus (the gas inside the engine, the flow overlay) stay off for these thrusters, with a note that they have no inside to look into.
+- **What runs.** The app's plume layer, as for any engine, fed the exit state from `beamGas`. The thruster's body is drawn as now; the drawn beam is left out while the plume is simulated.
+- **Where the gas starts.** The MPD thruster's jet leaves the middle of its face, 27% as wide as the thruster. VASIMR's gas starts one bore radius behind its face, as wide as the bore, and the stretch between is drawn as the magnetic nozzle opening out. That length is a drawing's, not a measurement.
+- **Colour.** The propellant's own glow, as the drawn beam uses.
+- **Said on screen.** A line under the picture: the plasma is shown as a hot gas and the real plume is narrower (about half as wide where the MPD thruster's was measured); for VASIMR, also that the magnetic nozzle is not simulated. The Plume menu's tooltip says the same at more length.
+- **In air.** These thrusters do not run in air, so nothing is simulated there, as now.
+- **Figures.** The Simulated readout stays as it is for a beam thruster: the plume starts from the formula's push, so the solver has no figure of its own to set beside it.
+- **Checked in the running app:** both stock engines, Simulated and Drawn; the propellants; the ends of the power and voltage sliders; a failed thruster; switching to and from other engines; a phone's width.

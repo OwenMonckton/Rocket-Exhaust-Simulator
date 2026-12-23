@@ -2282,7 +2282,7 @@ export function plasmaPlume(spec: EngineSpec, opt: PlasmaPlumeOptions = {}) {
   if (!gas) throw new Error('Not a running MPD thruster or VASIMR');
   if (opt.tempEV !== undefined) {
     const propellant = isBeamPropellant(cfg.propellant) ? cfg.propellant : 'argon';
-    gas = { ...plasmaExit(result.thrust / result.massFlow, BEAM_PROPELLANTS[propellant].massU, opt.tempEV), radiusM: gas.radiusM };
+    gas = { ...plasmaExit(result.thrust / result.massFlow, BEAM_PROPELLANTS[propellant].massU, opt.tempEV), radiusM: gas.radiusM, startM: gas.startM };
   }
   const name = typeof spec === 'string' ? spec : spec.name;
   const run = plasmaRun(name, gas, opt);
@@ -2304,7 +2304,7 @@ export function plasmaPlume(spec: EngineSpec, opt: PlasmaPlumeOptions = {}) {
 
 /** A jet given outright: its push per kg/s (m/s), the mass of its atoms, its heat (eV) and its radius (m). */
 export function plasmaJet(name: string, thrustPerFlow: number, massU: number, tempEV: number, radiusM: number, opt: PlasmaPlumeOptions = {}) {
-  return plasmaRun(name, { ...plasmaExit(thrustPerFlow, massU, tempEV), radiusM }, opt).row;
+  return plasmaRun(name, { ...plasmaExit(thrustPerFlow, massU, tempEV), radiusM, startM: 0 }, opt).row;
 }
 
 /** Milliseconds a frame for a plasma plume and for an ordinary one (Merlin 1D at sea level) on the same grid. */

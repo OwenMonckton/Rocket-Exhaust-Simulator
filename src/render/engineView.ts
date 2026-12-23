@@ -39,6 +39,8 @@ export interface EngineAnim {
   sinceKickS?: number;
   /** The line under a simulated blast: the slowdown it achieved, or that it is running behind */
   blastCaption?: string;
+  /** A plasma thruster's plume is drawn from the gas solver underneath: leave out the drawn beam, and say what is shown */
+  plasma?: { caption: string; startM: number };
 }
 
 function localMach(profile: EngineProfile, x: number, throatR: number, g: number): number {
@@ -173,7 +175,7 @@ export function drawEngine(
   const profile = engineProfile(cfg);
   // A beam thruster has none of an engine's parts: it has a picture of its own.
   if (profile.beam) {
-    drawBeamThruster(ctx, cfg, result, view, { fire: anim.fire }, widthPx, heightPx);
+    drawBeamThruster(ctx, cfg, result, view, { fire: anim.fire, plasma: anim.plasma }, widthPx, heightPx);
     return;
   }
   // Nor has a pulse engine.

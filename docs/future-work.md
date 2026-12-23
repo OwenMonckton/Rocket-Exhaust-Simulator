@@ -4551,3 +4551,33 @@ At the setting the plume was measured near, the model is 4 to 10 degrees wider t
 **What holds.** The direction of every change: a faster exhaust is narrower, a lighter propellant in the MPD thruster is wider, and VASIMR narrows as the ion energy goes up, which is the direction the two measurements went.
 
 **Not done.** No picture. No constant was changed to bring the widths nearer the measurements. No separate reviewer. Krypton, lithium and hydrogen have no plume measurements to stand beside. The first of the VX-200 papers puts the ions at 24 eV and the second at about 50 eV for the same speed; which is right was not settled.
+
+## Simulated exhausts for the beam thrusters, stage 1: the picture in the app (23 December 2026)
+
+Owen saw stage 1's measurements, with the plumes coming out too wide, and chose to build the picture on that footing, labelled as such. The plan is at the end of the design document.
+
+**What changed in the app.**
+
+- The Display menu's Plume choice is live for the MPD thruster and VASIMR: Simulated, the default, or Drawn. Drawn is the old picture, untouched. The other two menus stay off for them, and now say why: "This thruster has no chamber or nozzle to look inside: only its plume is simulated."
+- Simulated, the app's plume layer runs the plasma as stage 1 measured it. The MPD thruster's jet leaves the middle of its face. VASIMR's gas starts one bore radius behind its face, and the stretch between is drawn as the magnetic nozzle opening out; that length is a drawing's, not a measurement.
+- A line under the picture says what is shown. MPD: "Plasma shown as a hot gas. The real plume, where measured, was about half as wide." VASIMR: "Plasma shown as a hot gas. The real plume is narrower, and the magnetic nozzle is drawn." The Plume menu's tooltip says the same at more length.
+- The ion thrusters, the Hall thrusters and the fission fragment rockets are as they were.
+
+**One thing the plan did not foresee.** The plume layer makes gas glow by its heat, which suits a flame. In a vacuum the gas cools within a couple of jet widths, so the first picture was a short bright stub and the wide fan it is meant to show was dark. A plasma's light comes from its atoms being struck, so the plasma plume now glows by how dense it is (`plasmaGlow` in `src/render/plume.frag.ts`, used only for these two). How fast that dims as the plasma thins is a drawing's choice, made so the whole fan can be seen: the solver decides where the plasma is, not how bright it looks. Other engines' glow is unchanged.
+
+**Checked in the running app** (the browser pane, Intel UHD 730, with the solver forced to its full 32 steps a frame, since this pane otherwise drops to 2 and takes minutes to fill a plume):
+
+- Princeton MPD thruster, stock: a wide pink-violet fan from the middle of the thruster, settled and steady.
+- The same on hydrogen: pink-red, wider and fainter.
+- VX-200, stock: a narrower jet opening from the drawn nozzle, meeting it without a step.
+- Drawn from the menu: the old picture and zoom, no line under it.
+- Voltage to its top on the MPD thruster: it trips on onset as before, and the plume goes.
+- Taken down into air: "Needs a vacuum" as before, nothing simulated.
+- To a Merlin and back: the Merlin's plume is as it was, and the plasma plume starts afresh.
+- A wide window: the line under the picture is one line, centred. A narrow one: two or three lines at the left, clear of the buttons.
+- NSTAR, an ion thruster: its drawn blue beam as before, and its Plume choice still greyed out with the old note.
+- No errors in the console.
+
+**Tests.** 1,419 pass; types are clean; the build passes. The rules were written tests first and seen to fail, with one exception: the flag that switches the glow was added together with its test.
+
+**Not done, or not checked.** The plumes are still too wide, as measured in stage 1; nothing was changed to narrow them. The Simulated readout still says there are no figures for a beam thruster, since the plume starts from the formula's push. How long a plume takes to fill on Owen's desktop card was not measured. Lithium, krypton and the ends of the power slider were not looked at in the app (stage 1 ran the solver at the Mach numbers they give). A Hall thruster and a fission fragment rocket were not opened in the app after the change. No separate reviewer.

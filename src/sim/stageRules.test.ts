@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
 import { withExhaust } from '../physics/reshape';
-import { BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, WALL_MENU_TIP, ownBlast, wallOffered, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
+import { NO_INSIDE_NOTE, NO_SIMULATION_NOTE, PLASMA_CAPTION, PLASMA_MENU_TIP, plasmaPicture, plasmaPlumeOffered, BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, WALL_MENU_TIP, ownBlast, wallOffered, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
 
 describe('when the simulated gas has to start afresh', () => {
   const nerva = getPreset('nerva')!.config;
@@ -114,5 +114,59 @@ describe('a magnetic pulse engine’s blast, with its field shown as a wall', ()
     expect(plumeMenu(mmo, { ...base, calm: true }).tip).toBe(`${WALL_MENU_TIP} ${BLAST_CALM_NOTE}`);
     expect(plumeMenu(mmo, { ...base, blastFallback: true }).tip).toBe(`${WALL_MENU_TIP} ${BLAST_UNAFFORDABLE_NOTE}`);
     expect(plumeMenu(mmo, { ...base, hasBlast: () => false }).disabled).toBe(true);
+  });
+});
+
+describe('the plasma thrusters\u2019 simulated plume', () => {
+  const mpd = getPreset('princeton-mpd')!.config;
+  const vasimr = getPreset('vx-200')!.config;
+  const nstar = getPreset('nstar')!.config;
+  const merlin = getPreset('merlin-1d')!.config;
+  const base = { hasSim: true, hasBlast: () => { throw new Error('asked for a blast solver'); }, blastFallback: false, calm: false, plumeTip: 'plume tip', noSimTitle: 'no sim' };
+
+  it('is offered for the MPD thruster and VASIMR and for nothing else', () => {
+    expect(plasmaPlumeOffered(mpd)).toBe(true);
+    expect(plasmaPlumeOffered(vasimr)).toBe(true);
+    expect(plasmaPlumeOffered(nstar)).toBe(false);
+    expect(plasmaPlumeOffered(merlin)).toBe(false);
+  });
+
+  it('leaves the gas simulation of the engine\u2019s inside off for them: they have none', () => {
+    expect(simulationOffered(mpd)).toBe(false);
+    expect(simulationOffered(vasimr)).toBe(false);
+  });
+
+  it('brings the Plume choice alive for them, with a tooltip that says the plasma is shown as a hot gas and comes out too wide', () => {
+    const menu = plumeMenu(mpd, base);
+    expect(menu).toEqual({ label: 'Plume', disabled: false, title: '', tip: PLASMA_MENU_TIP.mpd });
+    expect(plumeMenu(vasimr, base).tip).toBe(PLASMA_MENU_TIP.vasimr);
+    for (const tip of [PLASMA_MENU_TIP.mpd, PLASMA_MENU_TIP.vasimr]) {
+      expect(tip).toContain('hot gas');
+      expect(tip).toContain('narrower');
+    }
+    expect(PLASMA_MENU_TIP.vasimr).toContain('magnetic nozzle');
+  });
+
+  it('greys the Plume choice out for them where the browser cannot run the solver, and says so', () => {
+    expect(plumeMenu(mpd, { ...base, hasSim: false })).toEqual({ label: 'Plume', disabled: true, title: 'no sim', tip: PLASMA_MENU_TIP.mpd });
+  });
+
+  it('tells the other two menus why they are off: these thrusters have no inside, the other beam thrusters no gas', () => {
+    expect(noSimulationNote('mpd')).toBe(NO_INSIDE_NOTE);
+    expect(noSimulationNote('vasimr')).toBe(NO_INSIDE_NOTE);
+    expect(noSimulationNote('ion')).toBe(NO_SIMULATION_NOTE);
+    expect(noSimulationNote('fragment')).toBe(NO_SIMULATION_NOTE);
+  });
+
+  it('is simulated only when it is chosen, there is a solver, and the thruster is running', () => {
+    expect(plasmaPicture({ mode: 'sim', available: true, running: true })).toBe('sim');
+    expect(plasmaPicture({ mode: 'drawn', available: true, running: true })).toBe('drawn');
+    expect(plasmaPicture({ mode: 'sim', available: false, running: true })).toBe('drawn');
+    expect(plasmaPicture({ mode: 'sim', available: true, running: false })).toBe('drawn');
+  });
+
+  it('says under the picture that the plasma is shown as a hot gas and the real plume is narrower', () => {
+    expect(PLASMA_CAPTION.mpd).toBe('Plasma shown as a hot gas. The real plume, where measured, was about half as wide.');
+    expect(PLASMA_CAPTION.vasimr).toBe('Plasma shown as a hot gas. The real plume is narrower, and the magnetic nozzle is drawn.');
   });
 });

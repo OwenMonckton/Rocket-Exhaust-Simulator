@@ -1,8 +1,10 @@
 // What the plume solver is given for a plasma thruster's exhaust (an MPD thruster's or a
 // VASIMR's), and the measures of a plume's shape that published measurements are stated in.
 import { PLASMA_GAMMA, type BeamGas } from '../physics/beamGas';
+import type { EngineConfig, RGB, SimResult } from '../physics/types';
+import { beamAlpha, beamColour } from './beamView';
 import type { SimInputs } from './fluidSim';
-import { VACUUM_FLOOR } from './plumeParams';
+import { VACUUM_FLOOR, type PlumeParams } from './plumeParams';
 
 /**
  * How much denser the thin gas left around the jet is than the jet's own gas would be at that
@@ -107,4 +109,39 @@ export function radiusHolding(values: ArrayLike<number>, dr: number, share: numb
 /** The angle from straight back, in degrees, of the line through two such circles along the jet. */
 export function coneHalfAngleDeg(near: { x: number; r: number }, far: { x: number; r: number }): number {
   return (Math.atan2(far.r - near.r, far.x - near.x) * 180) / Math.PI;
+}
+
+/** How far the plasma's glow is drawn, in jet radii, before it has faded from sight. */
+const PLASMA_LENGTH = 22;
+
+/**
+ * What a simulated plasma plume looks like: the sky it is given, and over it a steady jet in a
+ * vacuum glowing in the propellant's own colour, whiter down the middle. As bright as the drawn
+ * beam is for the same power. Nothing of a flame in air: no soot, smoke, flare or shock diamonds.
+ */
+export function plasmaPlumeParams(sky: PlumeParams, cfg: EngineConfig, result: SimResult, gas: BeamGas, fire: number): PlumeParams {
+  const colour = beamColour(cfg);
+  const towards = (to: number, share: number): RGB => [colour[0] + (to - colour[0]) * share, colour[1] + (to - colour[1]) * share, colour[2] + (to - colour[2]) * share];
+  return {
+    ...sky,
+    pressureRatio: 400,
+    settleRadius: 4.5,
+    bloom: 1,
+    mach: gas.mach,
+    exitRadiusM: gas.radiusM,
+    intensity: beamAlpha(result, cfg, fire),
+    length: PLASMA_LENGTH,
+    diamondStrength: 0,
+    turbulence: 0.15,
+    core: towards(1, 0.55),
+    mid: colour,
+    edge: towards(0, 0.35),
+    opacity: 0.8,
+    soot: 0,
+    smoke: 0,
+    afterburn: 0,
+    particles: 0,
+    plasma: true,
+    separated: false,
+  };
 }

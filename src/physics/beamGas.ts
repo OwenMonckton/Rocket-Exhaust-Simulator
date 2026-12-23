@@ -44,6 +44,13 @@ export const MPD_JET_SHARE = 0.27;
  */
 export const VASIMR_TEMP_EV = 24;
 
+/**
+ * How far behind a VASIMR's face its gas is taken to start, in bore radii: the stretch where its
+ * magnets' field opens out as a nozzle, which is drawn and not simulated. A drawing's figure, not
+ * a measurement.
+ */
+export const VASIMR_NOZZLE_RADII = 1;
+
 /** A plasma as it leaves a thruster. */
 export interface PlasmaExit {
   /** How fast it leaves, m/s: less than the push per kg/s, because its pressure does some of the pushing */
@@ -87,6 +94,8 @@ export function plasmaExit(thrustPerFlow: number, massU: number, tempEV: number)
 export interface BeamGas extends PlasmaExit {
   /** Radius of the jet where it leaves, m */
   radiusM: number;
+  /** How far behind the thruster's face the gas starts, m: nothing, or the length of a magnetic nozzle */
+  startM: number;
 }
 
 /** True for a thruster whose exhaust is a plasma thick enough near the thruster to treat as a gas. */
@@ -103,5 +112,5 @@ export function beamGas(cfg: EngineConfig, result: SimResult): BeamGas | null {
   const propellant = isBeamPropellant(cfg.propellant) ? cfg.propellant : 'argon';
   const mpd = cfg.energy === 'mpd';
   const exit = plasmaExit(result.thrust / result.massFlow, BEAM_PROPELLANTS[propellant].massU, mpd ? MPD_TEMP_EV : VASIMR_TEMP_EV);
-  return { ...exit, radiusM: ((mpd ? MPD_JET_SHARE : 1) * cfg.exitDia) / 2 };
+  return { ...exit, radiusM: ((mpd ? MPD_JET_SHARE : 1) * cfg.exitDia) / 2, startM: mpd ? 0 : (VASIMR_NOZZLE_RADII * cfg.exitDia) / 2 };
 }

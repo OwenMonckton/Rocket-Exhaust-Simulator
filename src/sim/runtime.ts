@@ -16,7 +16,9 @@ import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type Store } from '../state/store';
 import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
 import { blastArrival, cyclePhase, plateSwing, prefersCalm, thump } from '../render/pulseView';
-import { blastOffered, blastPicture, wallOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { PLASMA_CAPTION, blastOffered, blastPicture, plasmaPicture, plasmaPlumeOffered, wallOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { beamGas } from '../physics/beamGas';
+import { beamGasSimInputs, plasmaPlumeParams } from '../render/beamGasInputs';
 import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
@@ -389,8 +391,16 @@ export function createRuntime(
     // A beam thruster has no hot gas, so the plume layer draws only the sky behind it: the sky of
     // an ordinary engine at this altitude, unlit.
     const sky = skyOnly(state.config);
-    const params = sky
-      ? plumeParams(SKY_ENGINE, simulate(SKY_ENGINE, state.flight), state.flight, 0)
+    // Two of them, the MPD thruster and VASIMR, throw out a plasma thick enough to run through the
+    // plume's grid as a hot gas (beamGas.ts): simulated, that plume is drawn over the same sky.
+    const plasmaGas = plasmaPlumeOffered(state.config) ? beamGas(state.config, result) : null;
+    const plasma =
+      plasmaGas && plasmaPicture({ mode: plumeMode, available: plume?.simAvailable ?? false, running: true }) === 'sim' ? plasmaGas : null;
+    const skyParams = sky ? plumeParams(SKY_ENGINE, simulate(SKY_ENGINE, state.flight), state.flight, 0) : null;
+    const params = skyParams
+      ? plasma
+        ? plasmaPlumeParams(skyParams, state.config, result, plasma, fire)
+        : skyParams
       : plumeParams(state.config, result, state.flight, fire);
     const pixelsPerMetre = view.ppm * dpr;
     const simulable = simulationOffered(state.config);
@@ -433,7 +443,8 @@ export function createRuntime(
     const ext = profile.extension;
     const fixedFlow = ext ? fixedExitFlow(state.config, result, wholeNozzle) : null;
     const fromFixed = ext && fixedFlow && (useSim || state.config.extDeploy < 0.98) ? { ext, flow: fixedFlow } : null;
-    const flowExitX = edSim ? profile.throatX : spikeSim ? spikeSim.lip.x : fromFixed ? fromFixed.ext.seam.x : profile.exitX;
+    // A plasma thruster's gas starts at its face, or for a VASIMR past its magnetic nozzle.
+    const flowExitX = edSim ? profile.throatX : spikeSim ? spikeSim.lip.x : fromFixed ? fromFixed.ext.seam.x : profile.exitX + (plasma?.startM ?? 0);
     const wholeFlow = wholeNozzle && !fromFixed ? wholeNozzleFlow(result) : null;
     const plumeRadiusM = edSim
       ? ringWallRadius(state.config)
@@ -459,7 +470,9 @@ export function createRuntime(
         }
       : null;
 
-    const sim = edSim
+    const sim = plasma
+      ? beamGasSimInputs(plasma, fire)
+      : edSim
       ? edSim.inputs
       : spikeSim
       ? spikeSimInputs(state.config, result, fire, spikeSim, air)
@@ -484,7 +497,7 @@ export function createRuntime(
       simulatedPlume = plumeOf;
     }
     // An aerospike has no bell for the jet to follow.
-    if (sim && !profile.spike && !edSim && (wholeNozzle || !leftWall)) {
+    if (sim && !plasma && !profile.spike && !edSim && (wholeNozzle || !leftWall)) {
       // Tell the solver how the bell curves in upstream of its lip, so its idea of where the
       // nozzle wall is matches the nozzle that is drawn. Fitted two exit radii back: inside the
       // nozzle, or with no nozzle, along the chamber narrowing to the throat.
@@ -716,6 +729,7 @@ export function createRuntime(
         fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt,
         ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, sinceKickS, blastCaption: blast.caption } : {}),
         ...(blast?.wallLine ? { wallLine: blast.wallLine } : {}),
+        ...(plasma ? { plasma: { caption: PLASMA_CAPTION[state.config.energy as 'mpd' | 'vasimr'], startM: plasma.startM } } : {}),
       },
       w,
       h,

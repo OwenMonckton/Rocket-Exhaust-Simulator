@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulate } from './engine';
 import { getPreset } from './presets';
-import { beamGas, beamGasOffered, MPD_JET_SHARE, MPD_TEMP_EV, PLASMA_GAMMA, plasmaExit, VASIMR_TEMP_EV } from './beamGas';
+import { beamGas, beamGasOffered, VASIMR_NOZZLE_RADII, MPD_JET_SHARE, MPD_TEMP_EV, PLASMA_GAMMA, plasmaExit, VASIMR_TEMP_EV } from './beamGas';
 
 const VACUUM = { altitudeKm: 400, throttle: 1 };
 const E = 1.602176634e-19;
@@ -103,5 +103,18 @@ describe('beamGas', () => {
     const a = beamGas(argon, simulate(argon, VACUUM))!;
     const h = beamGas(hydrogen, simulate(hydrogen, VACUUM))!;
     expect(h.mach).toBeLessThan(a.mach);
+  });
+});
+
+describe('where the gas starts', () => {
+  it('is at the face of an MPD thruster', () => {
+    const cfg = getPreset('princeton-mpd')!.config;
+    expect(beamGas(cfg, simulate(cfg, VACUUM))!.startM).toBe(0);
+  });
+
+  it('is one bore radius behind a VASIMR\u2019s face, past its magnetic nozzle', () => {
+    const cfg = getPreset('vx-200')!.config;
+    expect(VASIMR_NOZZLE_RADII).toBe(1);
+    expect(beamGas(cfg, simulate(cfg, VACUUM))!.startM).toBeCloseTo(cfg.exitDia / 2, 12);
   });
 });

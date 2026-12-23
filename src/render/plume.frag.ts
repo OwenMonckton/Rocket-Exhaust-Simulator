@@ -28,6 +28,7 @@ uniform vec2 uSimUnit;      // density and temperature of exhaust leaving a nozz
 uniform float uAfter;       // afterburning strength
 uniform vec3 uAfterCol;
 uniform float uParticles;   // glowing particles carried in the exhaust
+uniform float uPlasma;      // 1 for a plasma thruster's plume, which glows by how dense it is
 
 uniform float uWallOn;           // 1 when a nozzle extension stands in the plume
 uniform vec4 uWall;              // its inner surface in exit radii: (x, r) upstream end, (x, r) downstream end
@@ -133,8 +134,20 @@ float aboveFloor(vec3 gas) {
   return smoothstep(0.4, 2.5, log(max(gas.x * gas.y, 1e-12) / uSimFloor));
 }
 
+// Light given off by a small parcel of a plasma thruster's plume. A flame's glow dies as the gas
+// cools, which in a vacuum is within a couple of jet widths. A plasma's light comes from its atoms
+// being struck, so it follows how dense the plasma is and shows for as far as there is any of it.
+// How fast it dims with thinning is a drawing's choice, made so the whole fan can be seen.
+vec3 plasmaGlow(vec3 gas) {
+  float dens = clamp(pow(gas.x, 0.75), 0.0, 1.6);
+  vec3 tint = mix(uEdge, uMid, smoothstep(0.02, 0.25, dens));
+  tint = mix(tint, uCore * 1.15, smoothstep(0.4, 1.0, dens));
+  return tint * dens * gas.z * uOpacity * aboveFloor(gas);
+}
+
 // Light given off by a small parcel of simulated gas.
 vec3 simGlow(vec3 gas) {
+  if (uPlasma > 0.5) return plasmaGlow(gas);
   float temp = gas.y;
   float exhaust = gas.z;
   // 0 for cold gas, about a third for exhaust leaving the nozzle, 1 for gas brought to a stop.

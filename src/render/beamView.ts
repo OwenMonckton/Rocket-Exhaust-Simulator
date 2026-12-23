@@ -4,6 +4,7 @@
 import { BEAM_PROPELLANTS, isBeamPropellant, isBeamType, type BeamType } from '../physics/electric';
 import type { EngineConfig, RGB, SimResult } from '../physics/types';
 import { css, drawScaleBar } from './drawUtil';
+import { captionLines } from './magPulseView';
 import { engineProfile, type View } from './geometry';
 
 /** How far each side of straight back a thruster's beam spreads, degrees: grids aim it, a Hall channel does not. */
@@ -61,7 +62,16 @@ const EDGE = 'rgba(255,255,255,0.55)';
 export interface BeamAnim {
   /** 0 to 1: how far the thruster has run up */
   fire: number;
+  /**
+   * Set while the plume is drawn from the gas solver underneath (an MPD thruster's or a VASIMR's):
+   * the drawn beam is left out, the line under the picture says what is shown, and the stretch
+   * from the face to where the gas starts (`startM`, a VASIMR's magnetic nozzle) is drawn.
+   */
+  plasma?: { caption: string; startM: number };
 }
+
+/** A VASIMR's ceramic tube as a share of its radius. */
+const VASIMR_TUBE = 0.42;
 
 export function drawBeamThruster(
   ctx: CanvasRenderingContext2D,
@@ -107,7 +117,40 @@ export function drawBeamThruster(
     ctx.restore();
   }
   // --- The beam: a faint steady glow widening from the face. No flicker, no shocks.
-  if (alpha > 0 && !disks) {
+  if (alpha > 0 && anim.plasma && anim.plasma.startM > 0) {
+    // The magnetic nozzle: the plasma opening out from the tube's mouth along the magnets' field,
+    // to where the simulated gas starts. Drawn, not simulated.
+    const reach = anim.plasma.startM * view.ppm;
+    const tube = VASIMR_TUBE * r;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fade = ctx.createLinearGradient(x1, 0, x1 + reach, 0);
+    // Brightening toward where the simulated gas takes over, so the two meet without a step.
+    const hot: RGB = [0.5 + 0.5 * colour[0], 0.5 + 0.5 * colour[1], 0.5 + 0.5 * colour[2]];
+    fade.addColorStop(0, css(colour, 0.7 * alpha));
+    fade.addColorStop(1, css(hot, 0.8 * alpha));
+    ctx.fillStyle = fade;
+    ctx.beginPath();
+    ctx.moveTo(x1, cy - tube);
+    ctx.quadraticCurveTo(x1 + 0.55 * reach, cy - tube, x1 + reach, cy - r);
+    ctx.lineTo(x1 + reach, cy + r);
+    ctx.quadraticCurveTo(x1 + 0.55 * reach, cy + tube, x1, cy + tube);
+    ctx.closePath();
+    ctx.fill();
+    // Three of the field's lines, faint, to say what is shaping it.
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    for (const share of [0.5, 1]) {
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(x1, cy + side * share * tube);
+        ctx.quadraticCurveTo(x1 + 0.55 * reach, cy + side * share * tube, x1 + reach, cy + side * share * r);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  if (alpha > 0 && !disks && !anim.plasma) {
     const reach = Math.min(lengthM * view.ppm, widthPx - x1 + 40);
     const theta = (halfAngleDeg * Math.PI) / 180;
     // A Hall thruster's beam leaves a ring near its rim; the grids' beam leaves the whole face.
@@ -301,7 +344,7 @@ export function drawBeamThruster(
   } else if (type === 'vasimr') {
     // A ceramic tube down the middle, through a row of magnet coils. The first aerial turns the
     // gas to plasma, the second heats it, and the magnets' field opens out at the end as a nozzle.
-    const tube = 0.42 * r;
+    const tube = VASIMR_TUBE * r;
     const lining = Math.max(1.5, 0.05 * r);
     ctx.fillStyle = '#d9d2c4';
     ctx.fillRect(x0, cy - tube, len, 2 * tube);
@@ -362,6 +405,18 @@ export function drawBeamThruster(
   // so the spacecraft does not charge up.
   // The plasma thrusters need none: what they throw out is already neutral.
   if (type === 'mpd' || type === 'vasimr' || type === 'fragment') {
+    if (alpha > 0 && anim.plasma) {
+      // What the simulated plume is, and how it differs from the real one.
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textBaseline = 'bottom';
+      // Centred under the picture; on a phone, where the scale and the zoom buttons take that line, above the scale.
+      const lines = captionLines(anim.plasma.caption, widthPx);
+      const narrow = lines.length > 1;
+      ctx.textAlign = narrow ? 'left' : 'center';
+      lines.forEach((line, i) => ctx.fillText(line, narrow ? 18 : widthPx / 2, heightPx - (narrow ? 44 : 16) - 15 * (lines.length - 1 - i)));
+      ctx.textAlign = 'left';
+    }
     drawScaleBar(ctx, view.ppm, heightPx);
     return;
   }

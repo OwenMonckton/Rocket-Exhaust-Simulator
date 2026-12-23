@@ -41,6 +41,8 @@ export interface PlumeParams {
   afterburnColor: RGB;
   /** Glowing particles in the exhaust, which stay bright where plain gas would cool and fade (simulated plume only) */
   particles: number;
+  /** Set for a plasma thruster's plume, which glows by how dense it is, not how hot (simulated plume only) */
+  plasma?: boolean;
   separated: boolean;
   skyTop: RGB;
   skyBottom: RGB;

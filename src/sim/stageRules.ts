@@ -2,6 +2,7 @@
 // rules can be tested without a canvas.
 import { isBeam, isElectric, isBodiless, isMagPulse, isPulse } from '../physics/parts';
 import { simulate } from '../physics/engine';
+import { beamGasOffered } from '../physics/beamGas';
 import type { EngineConfig, EnergyId, FlightState } from '../physics/types';
 import { WORLDS, worldOf, type World } from '../physics/worlds';
 import type { PlumeMode } from './runtime';
@@ -27,6 +28,35 @@ export function skyOnly(cfg: EngineConfig): boolean {
 export function simulationOffered(cfg: EngineConfig): boolean {
   return !isBodiless(cfg.energy);
 }
+
+/**
+ * True for an MPD thruster or a VASIMR: it has no inside for the gas simulation, but its plume is
+ * a plasma thick enough to run through the plume solver as a hot gas (src/physics/beamGas.ts).
+ */
+export function plasmaPlumeOffered(cfg: EngineConfig): boolean {
+  return beamGasOffered(cfg);
+}
+
+/**
+ * Which picture such a thruster's plume gets: the solver's only when it is chosen, there is a
+ * solver to run it and the thruster is running. Otherwise the drawn beam.
+ */
+export function plasmaPicture(o: { mode: PlumeMode; available: boolean; running: boolean }): 'sim' | 'drawn' {
+  return o.mode === 'sim' && o.available && o.running ? 'sim' : 'drawn';
+}
+
+/** The line under a simulated plasma plume: what it is shown as, and how it differs from the real one. */
+export const PLASMA_CAPTION: Record<'mpd' | 'vasimr', string> = {
+  mpd: 'Plasma shown as a hot gas. The real plume, where measured, was about half as wide.',
+  vasimr: 'Plasma shown as a hot gas. The real plume is narrower, and the magnetic nozzle is drawn.',
+};
+
+/** Tooltip of the Plume choice for each of them. */
+export const PLASMA_MENU_TIP: Record<'mpd' | 'vasimr', string> = {
+  mpd: 'Simulated: the gas solver works out the plume, with the plasma shown as a hot gas. A real plasma is not quite one, and the real plume is narrower: about half as wide where Princeton measured theirs. Drawn: the plume is shaped by formulas, which is lighter on your graphics card.',
+  vasimr:
+    'Simulated: the gas solver works out the plume, with the plasma shown as a hot gas from where the magnetic nozzle lets it go. The magnetic nozzle itself is drawn, and where the real plume was measured it was narrower than this. Drawn: the plume is shaped by formulas, which is lighter on your graphics card.',
+};
 
 /** True for a nuclear pulse engine (the plate Orion engines): its blast can be simulated. Not a magnetic pulse engine's. */
 export function blastOffered(cfg: EngineConfig): boolean {
@@ -72,9 +102,17 @@ export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simu
 export const NO_PULSE_SIMULATION_NOTE = 'A pulse engine has no inside: its blast is simulated under Blast.';
 /** The same for a magnetic pulse engine. */
 export const NO_MAGPULSE_SIMULATION_NOTE = 'A magnetic pulse engine has no inside: its blast is simulated under Blast, with the magnetic field shown as a solid wall.';
+/** The same for an MPD thruster or a VASIMR, whose plume is simulated under Plume. */
+export const NO_INSIDE_NOTE = 'This thruster has no chamber or nozzle to look inside: only its plume is simulated.';
 /** Why an engine built round `energy` is offered no gas simulation. */
 export const noSimulationNote = (energy: EnergyId) =>
-  isPulse(energy) ? NO_PULSE_SIMULATION_NOTE : isMagPulse(energy) ? NO_MAGPULSE_SIMULATION_NOTE : NO_SIMULATION_NOTE;
+  isPulse(energy)
+    ? NO_PULSE_SIMULATION_NOTE
+    : isMagPulse(energy)
+      ? NO_MAGPULSE_SIMULATION_NOTE
+      : energy === 'mpd' || energy === 'vasimr'
+        ? NO_INSIDE_NOTE
+        : NO_SIMULATION_NOTE;
 
 /** The label of the Display menu's first choice: "Blast" for a nuclear pulse engine, "Plume" otherwise. */
 export function plumeMenuLabel(cfg: EngineConfig): string {
@@ -112,13 +150,15 @@ export function plumeMenu(
   cfg: EngineConfig,
   o: { hasSim: boolean; hasBlast: () => boolean; blastFallback: boolean; calm: boolean; plumeTip: string; noSimTitle: string },
 ): PlumeMenu {
-  const offered = simulationOffered(cfg);
+  // A plasma thruster's plume runs on the plume solver, though it has no inside to simulate.
+  const plasma = plasmaPlumeOffered(cfg) ? PLASMA_MENU_TIP[cfg.energy as 'mpd' | 'vasimr'] : null;
+  const offered = simulationOffered(cfg) || plasma !== null;
   const blast = ownBlast(cfg);
   const able = blast ? o.hasBlast() : offered && o.hasSim;
   const title = able ? '' : blast ? NO_BLAST_SOLVER_TITLE : offered ? o.noSimTitle : noSimulationNote(cfg.energy);
   // Why a blast that could be simulated is drawn: reduced motion while it is asked for, else the cost.
   const why = !able ? '' : o.calm ? ` ${BLAST_CALM_NOTE}` : o.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '';
-  return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? (wallOffered(cfg) ? WALL_MENU_TIP : BLAST_MENU_TIP) + why : o.plumeTip };
+  return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? (wallOffered(cfg) ? WALL_MENU_TIP : BLAST_MENU_TIP) + why : (plasma ?? o.plumeTip) };
 }
 
 /**
