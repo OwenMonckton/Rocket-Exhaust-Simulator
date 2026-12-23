@@ -97,6 +97,37 @@ export function gasIdentity(cfg: EngineConfig): string {
 }
 
 /** Why the gas simulation is not on offer, for the menus that would switch it on. */
+/**
+ * True for the fission fragment rocket on uranium dust: its exhaust is no gas, but the study it
+ * comes from describes its magnets, so sample fragments can be followed through their field one
+ * at a time (src/physics/fragmentPaths.ts). The fuel-disk engine's paper gives no such layout.
+ */
+export function speckPlumeOffered(cfg: EngineConfig): boolean {
+  return cfg.energy === 'fragment' && cfg.propellant === 'fission-dust';
+}
+
+/** Which picture its exhaust gets: the followed fragments when chosen, unless the device asks for less motion. */
+export function speckPicture(o: { mode: PlumeMode; calm: boolean }): 'sim' | 'drawn' {
+  return o.mode === 'sim' && !o.calm ? 'sim' : 'drawn';
+}
+
+/**
+ * The zoom the picture is framed at. The followed fragments are small things inside the engine,
+ * and the wide view a simulated plume is given would lose them, so they are framed closer: a
+ * little less so where the picture is short, as on a phone, and the words under it need the room.
+ */
+export function pictureZoom(zoom: number, specks: boolean, short = false): number {
+  return specks ? (short ? 1.25 : 1.6) * zoom : zoom;
+}
+
+/** Tooltip of the Plume choice for it. */
+export const SPECK_MENU_TIP =
+  'Simulated: sample fission fragments are followed one at a time through the magnets\u2019 field, on their real paths, shown slowed a few million times. Most strike a wall: with the magnets as drawn and at the study\u2019s size, about 3 in 100 get out, before any drag from the dust. Where each magnet sits is assumed, since NASA\u2019s study describes them but does not give their layout. The thrust shown is the study\u2019s first figure, which assumed far more get out; its authors later dropped this shape of engine. Drawn: the exhaust is drawn as a plain beam.';
+/** Added to that tooltip while the fragments are drawn because the person has asked for less motion. */
+export const SPECK_CALM_NOTE = 'Your device asks for reduced motion, so the exhaust is drawn.';
+/** Why the fuel-disk engine's Plume choice is off. */
+export const NO_DISK_MAGNET_NOTE = 'The fuel-disk engine has no published magnet layout to follow fragments through, so its exhaust is drawn.';
+
 export const NO_SIMULATION_NOTE = 'A beam of charged atoms is not a gas the simulation can follow.';
 /** The same for a nuclear pulse engine, whose blast has its own choice under Blast. */
 export const NO_PULSE_SIMULATION_NOTE = 'A pulse engine has no inside: its blast is simulated under Blast.';
@@ -153,9 +184,12 @@ export function plumeMenu(
   // A plasma thruster's plume runs on the plume solver, though it has no inside to simulate.
   const plasma = plasmaPlumeOffered(cfg) ? PLASMA_MENU_TIP[cfg.energy as 'mpd' | 'vasimr'] : null;
   const offered = simulationOffered(cfg) || plasma !== null;
+  // The fragment rocket's fragments are followed by ordinary sums, so any browser can show them.
+  if (speckPlumeOffered(cfg)) return { label: 'Plume', disabled: false, title: '', tip: o.calm ? `${SPECK_MENU_TIP} ${SPECK_CALM_NOTE}` : SPECK_MENU_TIP };
   const blast = ownBlast(cfg);
   const able = blast ? o.hasBlast() : offered && o.hasSim;
-  const title = able ? '' : blast ? NO_BLAST_SOLVER_TITLE : offered ? o.noSimTitle : noSimulationNote(cfg.energy);
+  const none = cfg.energy === 'fragment' ? NO_DISK_MAGNET_NOTE : noSimulationNote(cfg.energy);
+  const title = able ? '' : blast ? NO_BLAST_SOLVER_TITLE : offered ? o.noSimTitle : none;
   // Why a blast that could be simulated is drawn: reduced motion while it is asked for, else the cost.
   const why = !able ? '' : o.calm ? ` ${BLAST_CALM_NOTE}` : o.blastFallback ? ` ${BLAST_UNAFFORDABLE_NOTE}` : '';
   return { label: plumeMenuLabel(cfg), disabled: !able, title, tip: blast ? (wallOffered(cfg) ? WALL_MENU_TIP : BLAST_MENU_TIP) + why : (plasma ?? o.plumeTip) };

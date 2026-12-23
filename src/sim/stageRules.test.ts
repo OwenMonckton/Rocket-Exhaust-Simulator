@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getPreset } from '../physics/presets';
 import { withExhaust } from '../physics/reshape';
-import { NO_INSIDE_NOTE, NO_SIMULATION_NOTE, PLASMA_CAPTION, PLASMA_MENU_TIP, plasmaPicture, plasmaPlumeOffered, BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, WALL_MENU_TIP, ownBlast, wallOffered, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
+import { pictureZoom, NO_DISK_MAGNET_NOTE, SPECK_CALM_NOTE, SPECK_MENU_TIP, speckPicture, speckPlumeOffered, NO_INSIDE_NOTE, NO_SIMULATION_NOTE, PLASMA_CAPTION, PLASMA_MENU_TIP, plasmaPicture, plasmaPlumeOffered, BLAST_CALM_NOTE, BLAST_MENU_TIP, BLAST_UNAFFORDABLE_NOTE, WALL_MENU_TIP, ownBlast, wallOffered, blastOffered, blastPicture, gasIdentity, lightsWithFlash, noSimulationNote, plumeMenu, simulationOffered } from './stageRules';
 
 describe('when the simulated gas has to start afresh', () => {
   const nerva = getPreset('nerva')!.config;
@@ -168,5 +168,58 @@ describe('the plasma thrusters\u2019 simulated plume', () => {
   it('says under the picture that the plasma is shown as a hot gas and the real plume is narrower', () => {
     expect(PLASMA_CAPTION.mpd).toBe('Plasma shown as a hot gas. The real plume, where measured, was about half as wide.');
     expect(PLASMA_CAPTION.vasimr).toBe('Plasma shown as a hot gas. The real plume is narrower, and the magnetic nozzle is drawn.');
+  });
+});
+
+describe('the fission fragment rocket\u2019s followed fragments', () => {
+  const dust = getPreset('ffre')!.config;
+  const disks = getPreset('ffre-disks')!.config;
+  const nstar = getPreset('nstar')!.config;
+  const base = { hasSim: true, hasBlast: () => { throw new Error('asked for a blast solver'); }, blastFallback: false, calm: false, plumeTip: 'plume tip', noSimTitle: 'no sim' };
+
+  it('are offered for the dust engine, whose magnets the study describes, and for nothing else', () => {
+    expect(speckPlumeOffered(dust)).toBe(true);
+    expect(speckPlumeOffered(disks)).toBe(false);
+    expect(speckPlumeOffered(nstar)).toBe(false);
+  });
+
+  it('bring the Plume choice alive for it in any browser: following fragments needs no graphics-card solver', () => {
+    expect(plumeMenu(dust, base)).toEqual({ label: 'Plume', disabled: false, title: '', tip: SPECK_MENU_TIP });
+    expect(plumeMenu(dust, { ...base, hasSim: false }).disabled).toBe(false);
+  });
+
+  it('say in the tooltip what is followed, what is assumed, and that the study\u2019s authors dropped this shape', () => {
+    expect(SPECK_MENU_TIP).toContain('real paths');
+    expect(SPECK_MENU_TIP).toContain('assumed');
+    expect(SPECK_MENU_TIP).toContain('3 in 100');
+    expect(SPECK_MENU_TIP).toContain('dropped');
+    expect(SPECK_MENU_TIP).toContain('Drawn:');
+  });
+
+  it('leave the fuel-disk engine\u2019s Plume choice off, and say why', () => {
+    expect(plumeMenu(disks, base)).toMatchObject({ disabled: true, title: NO_DISK_MAGNET_NOTE });
+    expect(NO_DISK_MAGNET_NOTE).toContain('no published magnet');
+  });
+
+  it('are shown only when chosen, and drawn where the device asks for less motion, which the tooltip then says', () => {
+    expect(speckPicture({ mode: 'sim', calm: false })).toBe('sim');
+    expect(speckPicture({ mode: 'drawn', calm: false })).toBe('drawn');
+    expect(speckPicture({ mode: 'sim', calm: true })).toBe('drawn');
+    expect(plumeMenu(dust, { ...base, calm: true }).tip).toBe(`${SPECK_MENU_TIP} ${SPECK_CALM_NOTE}`);
+  });
+
+  it('are framed closer than a plume: they are small things inside the engine, and a simulated plume\u2019s wide view would lose them', () => {
+    expect(pictureZoom(0.5, true)).toBeCloseTo(0.8, 9);
+    expect(pictureZoom(0.5, false)).toBe(0.5);
+    expect(pictureZoom(1, true)).toBeCloseTo(1.6, 9);
+  });
+
+  it('are framed a little less close where the picture is short, as on a phone, to leave room under the engine for the words', () => {
+    expect(pictureZoom(0.5, true, true)).toBeCloseTo(0.625, 9);
+    expect(pictureZoom(0.5, false, true)).toBe(0.5);
+  });
+
+  it('leave the gas simulation of the inside off: the reactor has none', () => {
+    expect(simulationOffered(dust)).toBe(false);
   });
 });

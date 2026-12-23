@@ -68,6 +68,8 @@ export interface FragmentEngine {
   flux: (x: number, r: number) => number;
   /** Coils standing in the open behind the engine, which a fragment can fly into: where each is, its radius, and half its thickness, m */
   rings?: { x: number; r: number; thickM: number }[];
+  /** Where the engine's parts are, for a picture of it: the moderator block, and each coil that is switched on */
+  layout?: { block: { fromM: number; toM: number; radiusM: number }; coils: { part: 'side' | 'mirror' | 'nozzle'; x: number; r: number }[] };
 }
 
 /** An engine whose field is that of loops of current. */
@@ -314,6 +316,8 @@ export interface StudyMagnets {
   mirrorT?: number;
   /** The field the nozzle's coils give on the axis at the first of them, tesla. An assumption. */
   nozzleT?: number;
+  /** The engine's size beside the study's 5.7 m: every length is multiplied by it, and the fields kept. */
+  scale?: number;
 }
 
 /** Scales a set of loops' currents so that together they give `tesla` on the axis at `x`. */
@@ -337,23 +341,27 @@ function scaledTo(loops: Loop[], x: number, tesla: number): Loop[] {
  * 0.8 m drum with a metre of moderator at each end.
  */
 export function studyFragmentEngine(magnets: StudyMagnets = {}): FragmentEngine {
-  const { fieldT = 1, mirrorT = 1, nozzleT = 1 } = magnets;
-  const chamberLengthM = 0.8;
-  const boreLengthM = 1;
+  const { fieldT = 1, mirrorT = 1, nozzleT = 1, scale: k = 1 } = magnets;
+  const chamberLengthM = 0.8 * k;
+  const boreLengthM = 1 * k;
   const exitX = chamberLengthM + boreLengthM;
   // Round the engine's side, over its whole height: eight turns, to stand for a winding.
-  const side = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: -1 + (i * 2.8) / 7, r: 2.85, currentA: 1 }));
+  const side = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: (-1 + (i * 2.8) / 7) * k, r: 2.85 * k, currentA: 1 }));
   // At the forward end, half the drum's radius.
-  const mirror = [{ x: -1, r: 1.4, currentA: 1 }];
+  const mirror = [{ x: -1 * k, r: 1.4 * k, currentA: 1 }];
   // Down the nozzle, opening out from just outside the bore to 3.5 m in radius at its end.
-  const nozzle = [1, 3.5, 6, 8.5].map((d) => ({ x: exitX + d, r: 1.3 + (2.2 * d) / 8.7, currentA: 1 }));
-  const loops = [
-    ...scaledTo(side, chamberLengthM / 2, fieldT),
-    ...scaledTo(mirror, 0, mirrorT),
-    ...scaledTo(nozzle, exitX + 1, nozzleT),
-  ];
-  const rings = nozzle.map((l) => ({ x: l.x, r: l.r, thickM: 0.1 }));
-  const shape = { chamberRadiusM: 2.7, chamberLengthM, boreRadiusM: 1, boreLengthM, endM: 10, rings };
+  const nozzle = [1, 3.5, 6, 8.5].map((d) => ({ x: exitX + d * k, r: (1.3 + (2.2 * d) / 8.7) * k, currentA: 1 }));
+  const sideOn = scaledTo(side, chamberLengthM / 2, fieldT);
+  const mirrorOn = scaledTo(mirror, 0, mirrorT);
+  const nozzleOn = scaledTo(nozzle, exitX + 1 * k, nozzleT);
+  const loops = [...sideOn, ...mirrorOn, ...nozzleOn];
+  const rings = nozzle.map((l) => ({ x: l.x, r: l.r, thickM: 0.1 * k }));
+  const part = (name: 'side' | 'mirror' | 'nozzle', on: Loop[]) => on.map((l) => ({ part: name, x: l.x, r: l.r }));
+  const layout = {
+    block: { fromM: -1 * k, toM: 1.8 * k, radiusM: 2.85 * k },
+    coils: [...part('side', sideOn), ...part('mirror', mirrorOn), ...part('nozzle', nozzleOn)],
+  };
+  const shape = { chamberRadiusM: 2.7 * k, chamberLengthM, boreRadiusM: 1 * k, boreLengthM, endM: 10 * k, rings, layout };
   if (loops.length === 0) return { ...shape, field: () => ({ bx: 0, br: 0 }), flux: () => 0 };
   return loopsEngine(loops, shape);
 }

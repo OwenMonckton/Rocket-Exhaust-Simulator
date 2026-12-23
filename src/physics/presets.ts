@@ -341,7 +341,7 @@ const SPECS: Spec[] = [
   {
     id: 'ffre',
     name: 'Fission fragment rocket',
-    blurb: 'NASA’s 2012 study of a reactor that throws out the split atoms themselves, at 1.7% of the speed of light. A thousand megawatts of fission give 43 newtons, about the weight of a bag of shopping, for eight milligrams of uranium a second. Never built.',
+    blurb: 'NASA’s 2012 study of a reactor that throws out the split atoms themselves, at 1.7% of the speed of light. A thousand megawatts of fission give 43 newtons, about the weight of a bag of shopping, for eight milligrams of uranium a second. Never built: its authors later dropped this shape, whose opening could not be both small enough to keep the reactor going and large enough to let the fragments out.',
     ...BEAM_SPEC, propellant: 'fission-dust', powerKW: 1000000, beam: { type: 'fragment', voltage: 1100, diameterM: 5.7 },
     published: { thrustKN: 0.043, atVacuum: true, ispVac: 527000 },
   },

@@ -16,9 +16,11 @@ import { simulatedFigures, type SimulatedFigures } from '../render/simFigures';
 import { isModified, type Store } from '../state/store';
 import { createRestorePoint, engineAfterRebuild, latchesNow } from './rebuild';
 import { blastArrival, cyclePhase, plateSwing, prefersCalm, thump } from '../render/pulseView';
-import { PLASMA_CAPTION, blastOffered, blastPicture, plasmaPicture, plasmaPlumeOffered, wallOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
+import { PLASMA_CAPTION, blastOffered, blastPicture, plasmaPicture, plasmaPlumeOffered, pictureZoom, speckPicture, speckPlumeOffered, wallOffered, gasIdentity, rumbleAir, rumbleShare, simulationOffered, skyOnly, sweepStartKm, sweepStep } from './stageRules';
 import { beamGas } from '../physics/beamGas';
 import { beamGasSimInputs, plasmaPlumeParams } from '../render/beamGasInputs';
+import { createSpeckPool, growSpeckPool, type SpeckPool } from '../render/fragmentSpecks';
+import { SPECK_SHORT_PX } from '../render/fragmentView';
 import { blastStart } from '../physics/blast';
 import { blastUnits, platePush, type BlastGrid } from '../render/blastInputs';
 import { SIM_ARRIVAL_S, affordKey } from './blastCycle';
@@ -167,6 +169,7 @@ export function createRuntime(
   let lastAskedS = -Infinity;
   let simulated: SimulatedFigures | null = null;
   let zoom = 1;
+  let speckPool: SpeckPool | null = null;
   // The most recent engine that would survive firing and was left standing, for the Rebuild button.
   const lastGood = createRestorePoint(store.get());
   store.subscribe((s) => {
@@ -377,7 +380,10 @@ export function createRuntime(
 
     // Ease the zoom so resizing the engine doesn't make the view jump.
     const profile = engineProfile(state.config);
-    const target = viewTransform(profile, w, h, zoom);
+    // A fission fragment rocket's exhaust is single fragments, followed through its magnets a few
+    // each frame while the reactor runs: three thousandths of a second's worth, then the picture.
+    const specksOn = speckPlumeOffered(state.config) && speckPicture({ mode: plumeMode, calm: prefersCalm() }) === 'sim';
+    const target = viewTransform(profile, w, h, pictureZoom(zoom, specksOn, h < SPECK_SHORT_PX));
     if (!view) view = target;
     else {
       const k = Math.min(1, dt * 9);
@@ -396,6 +402,12 @@ export function createRuntime(
     const plasmaGas = plasmaPlumeOffered(state.config) ? beamGas(state.config, result) : null;
     const plasma =
       plasmaGas && plasmaPicture({ mode: plumeMode, available: plume?.simAvailable ?? false, running: true }) === 'sim' ? plasmaGas : null;
+    if (!specksOn) speckPool = null;
+    else if (!speckPool || speckPool.diameterM !== state.config.exitDia) speckPool = createSpeckPool(state.config.exitDia);
+    if (speckPool && fire > 0 && result.thrust > 0) {
+      const until = performance.now() + 3;
+      while (growSpeckPool(speckPool, 1) && performance.now() < until);
+    }
     const skyParams = sky ? plumeParams(SKY_ENGINE, simulate(SKY_ENGINE, state.flight), state.flight, 0) : null;
     const params = skyParams
       ? plasma
@@ -729,6 +741,7 @@ export function createRuntime(
         fire, timeS, overlay, failure, failT, flowExitX: gas ? engineExitX : flowExitX, simGas: gas !== null || spikeSim !== null || edSim !== null, wholeNozzle, burnt,
         ...(blast ? { blastSimulated: blast.simulatedGas, arrivalS, sinceKickS, blastCaption: blast.caption } : {}),
         ...(blast?.wallLine ? { wallLine: blast.wallLine } : {}),
+        ...(speckPool ? { specks: { pool: speckPool } } : {}),
         ...(plasma ? { plasma: { caption: PLASMA_CAPTION[state.config.energy as 'mpd' | 'vasimr'], startM: plasma.startM } } : {}),
       },
       w,

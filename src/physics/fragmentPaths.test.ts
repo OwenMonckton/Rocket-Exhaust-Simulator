@@ -191,3 +191,27 @@ describe("the dust engine's magnets, as the study describes them", () => {
     expect(e.field(0.4, 1)).toEqual({ bx: 0, br: 0 });
   });
 });
+
+describe('the dust engine at another size', () => {
+  it('scales every length with the diameter and keeps the field in the dust', () => {
+    const stock = studyFragmentEngine();
+    const big = studyFragmentEngine({ scale: 2 });
+    expect(big.chamberRadiusM).toBeCloseTo(2 * stock.chamberRadiusM, 9);
+    expect(big.chamberLengthM).toBeCloseTo(2 * stock.chamberLengthM, 9);
+    expect(big.boreLengthM).toBeCloseTo(2 * stock.boreLengthM, 9);
+    expect(big.endM).toBeCloseTo(2 * stock.endM, 9);
+    expect(big.rings![3].r).toBeCloseTo(2 * stock.rings![3].r, 9);
+    expect(big.field(0.8, 0).bx).toBeCloseTo(stock.field(0.4, 0).bx, 6);
+    expect(big.field(0, 0).bx).toBeCloseTo(stock.field(0, 0).bx, 6);
+  });
+
+  it('says where its parts are, for the picture to draw them where the sums have them', () => {
+    const e = studyFragmentEngine();
+    expect(e.layout!.block).toEqual({ fromM: -1, toM: 1.8, radiusM: 2.85 });
+    expect(e.layout!.coils.filter((c) => c.part === 'side')).toHaveLength(8);
+    expect(e.layout!.coils.filter((c) => c.part === 'mirror')).toEqual([{ part: 'mirror', x: -1, r: 1.4 }]);
+    expect(e.layout!.coils.filter((c) => c.part === 'nozzle')).toHaveLength(4);
+    // A magnet that is switched off is not drawn.
+    expect(studyFragmentEngine({ mirrorT: 0 }).layout!.coils.some((c) => c.part === 'mirror')).toBe(false);
+  });
+});

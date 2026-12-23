@@ -4637,3 +4637,40 @@ So the app's "Fission fragment rocket" example (uranium dust, the drum, 43 N) sh
 **Tests.** 21 in `src/physics/fragmentPaths.test.ts`, written first and seen to fail, with two exceptions said plainly: three expected values were my own sums and wrong (the heavy fragment's stiffness is 0.87, not 0.81; two thresholds were guesses), and were corrected to what the definitions give; and the test for the stepping fault was written after the fault was found by measuring. 1,440 tests pass, types are clean, the build passes.
 
 **What Owen is asked.** Whether to build the picture on this footing (specks on their real paths, most striking the walls, a line saying the magnets as drawn pass about 3 in 100 and that the 43 N is the study's first figure), and whether the example's description should say the study's authors later dropped this layout. The choice is put in the report, not made here.
+
+## Simulated exhausts for the beam thrusters, stage 2: the picture in the app (23 December 2026)
+
+Owen said to build the picture on the footing above. The fission fragment rocket on uranium dust now has a live Plume choice. Simulated is the default; Drawn is the picture it had before, untouched.
+
+**What the Simulated picture is.** The engine is drawn cut away as the counting has it: the moderator block, the flat drum of dust across it, the 2 m bore, the side winding and the forward magnet where the sums put them, and four nozzle coils opening out behind. Single fragments run along the paths worked out for them, seen from the side. Most cross the dust and end on a wall with a small spark; a few thread the bore and fly out through the nozzle. Under the picture a running tally reads, for example, "79 of 2,560 sample fragments have got out (3.1%). Real paths, slowed 2.5 million times. The thrust shown is the study's first figure, which assumed far more get out." The tooltip adds that the magnets' layout is assumed and that the study's authors later dropped this shape. It needs no graphics-card solver, so it works in any browser.
+
+**The tally in the app, measured.** Paths are worked out a few each frame (three thousandths of a second's worth) with the same step as the measuring runs, and the count stops at 20,000 fragments.
+
+| Reactor diameter | Got out of 20,000 |
+|---|---|
+| 5.7 m (the study's) | 665, 3.3% |
+| 2.85 m | 377, 1.9% |
+| 11.4 m | 949, 4.7% |
+
+The study's size agrees with the proving runs (3.4% and 3.2%). The other sizes follow from one assumption of mine: every length grows with the diameter slider and the field is held at about one tesla. A bigger engine then lets more out, because the same fragment's circle is smaller beside it. The thrust readout does not use the tally; it is still the formula's, at every size.
+
+**What in the picture is for show, not physics.**
+
+- The slowing: a light fragment crosses the engine's width in a second, 2.5 million times slower than life at the study's size. Heavy fragments are shown slower in the proportion of the real speeds.
+- Each path is turned about the axis by its own angle before it is drawn. The engine is the same all the way round, so this is the same path seen from another side; it spreads the starting points across the dust as a side view should.
+- 1,200 paths are shown, and each sets off again every four seconds. They restart at one rate on purpose: my first version restarted each as soon as it ended, which showed the short paths (into a wall) several times as often as the long ones (out of the bore) and so misstated how often each happens. Found by looking at it; the rule is now pinned by a test.
+- A fragment still circling after seven engine diameters of path fades out.
+- The picture is framed closer than a simulated plume's wide view, which would lose the fragments.
+
+**Other changes.** The fuel-disk engine keeps its drawn exhaust, and its greyed Plume choice now says why: no published magnet layout to follow fragments through. The dust engine's description gains a sentence: its authors later dropped this shape, whose opening could not be both small enough to keep the reactor going and large enough to let the fragments out (the study's own Part 2, quoted in the section above). Where the device asks for reduced motion the drawn picture is shown and the tooltip says so.
+
+**Checked in the running app.** The stock engine Simulated and Drawn; the diameter slider at 20 m (running, 51 of 912 out when looked at) and at 1 m (the fuel overheats and the reactor shuts down, as it did before; the cut-away is shown with no fragments); power at 10 MW (runs, 429 mN, same picture) and at 20,000 MW (overheats, as before); at sea level (will not light in air, as before); the fuel-disk engine (drawn, Plume greyed with its note); the Merlin before and after (simulated plume as before); no errors in the console. At a phone's width the first try put four lines of words over the engine, so a short picture now uses fewer words ("Thrust shown assumes far more get out.") and is framed a little less close; the words then sit under the engine, just touching the end of the lower nozzle line.
+
+**Not checked, or not known.**
+
+- The magnets' layout is still assumed, and the dust's drag is still not modelled: both carried over from the proving step. The tally is of fragments leaving the bore before any drag.
+- Reduced motion was checked by its rule's test only, not on a device set that way. A real phone was not used; the phone check was the browser's 375 px emulation.
+- What the three-thousandths-of-a-second budget does to the frame rate on a slow machine was not measured. The count takes about 8 seconds of computing in all at the study's size and about 24 at twice it, spread over the first minute or so of running.
+- The drawing code itself (`src/render/fragmentView.ts`) has no unit tests; it was checked by eye as listed.
+
+**Tests.** Written first and seen to fail: the rules for offering and showing the picture, its menu and notes, and its framing (8 in `src/sim/stageRules.test.ts`); the pool of paths, where a fragment is along its path, the restart rule, the caption and its wrapping (16 in `src/render/fragmentSpecks.test.ts`); the engine at another size and its layout for drawing (2 in `src/physics/fragmentPaths.test.ts`). One of those failed after the code was written because the code was wrong, not the test: paths depended on how many fissions were asked for at a time, and now each fission has its own seed. 1,466 tests pass, types are clean, the build passes.

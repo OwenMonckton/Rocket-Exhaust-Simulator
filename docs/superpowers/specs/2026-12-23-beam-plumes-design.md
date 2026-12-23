@@ -104,3 +104,28 @@ Two things were not as this design supposed.
 The fuel-disk engine was not measured: it has no published magnet to follow fragments through.
 
 The picture is not started. What it should show, given this, is Owen's choice.
+
+## Stage 2's picture: the plan (23 December 2026)
+
+Owen saw stage 2's count and chose to build the picture on that footing.
+
+- **Which engine.** The dust engine only. The fuel-disk engine has no published magnet to follow fragments through, so it stays drawn and its Plume choice stays off.
+- **The Display menu.** The Plume choice comes alive for the dust engine: Simulated, the default, or Drawn. Drawn is the old picture, untouched. It needs no graphics-card solver, so it works in any browser.
+- **The engine, Simulated.** Drawn cut away as the count has it: the moderator block, the dust in a flat drum across it, the 2 m bore, the coils where the sums put them, and the nozzle's coils opening out behind. The old drawing (dust in a bore along the axis) would not match the paths.
+- **The fragments.** Specks, each on a path the sums followed, seen from the side. They are shown slowed (a couple of million times), each kind at its own speed. One that strikes a wall stops there. Paths are worked out a few each frame, so the picture never stalls.
+- **The tally.** A running count under the picture of how many sample fragments have been followed and how many got out. It settles near 3 in 100.
+- **Said on screen.** That these are real paths, slowed; and that the thrust shown is the study's first figure, which assumed far more get out. The menu's tooltip adds that the magnets' layout is assumed and that the study's authors later dropped this shape. The example's description gains a sentence saying the same.
+- **Resizing.** The engine's sizes scale with the diameter slider and the field stays at about one tesla, so a bigger engine lets a larger share out. The thrust readout does not follow that: it stays the formula's.
+- **Reduced motion.** If the device asks for it, the picture is the drawn one, as for the blasts.
+- **Left alone.** The thrust, efficiency and heat gauge; the Simulated readout; the other two Display menus; every other engine.
+- **To check in the running app:** the stock engine Simulated and Drawn; the ends of the diameter and power slider; a failed reactor and one in air; the fuel-disk engine and an ordinary engine before and after; a phone's width.
+
+## Stage 2's picture, as built (23 December 2026)
+
+Built as planned, with these differences and findings. The full account is in `docs/future-work.md`.
+
+- 1,200 paths are shown, not a few hundred, and every one restarts at the same rate so the picture shows wall strikes and escapes in their true proportion.
+- The picture is framed closer than a simulated plume's wide view (1.6 times; 1.25 times on a short picture such as a phone's), and a short picture says what it is in fewer words.
+- The tally stops at 20,000 fragments: 3.3% out at the study's size, 1.9% at half the diameter, 4.7% at twice it.
+- The fuel-disk engine's greyed Plume choice now gives its own reason.
+- Not checked: reduced motion on a device set that way, a real phone, the frame rate on a slow machine.

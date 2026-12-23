@@ -1,3 +1,5 @@
+import { drawFragmentStudy } from './fragmentView';
+import type { SpeckPool } from './fragmentSpecks';
 import { areaRatio, machFromAreaRatio, subsonicMachFromAreaRatio } from '../physics/nozzle';
 import { staticLook } from '../physics/gasSource';
 import { jetLeftWall } from '../physics/exhausts';
@@ -41,6 +43,8 @@ export interface EngineAnim {
   blastCaption?: string;
   /** A plasma thruster's plume is drawn from the gas solver underneath: leave out the drawn beam, and say what is shown */
   plasma?: { caption: string; startM: number };
+  /** A fission fragment rocket's fragments are followed: draw the engine as the sums have it, and the fragments on their paths */
+  specks?: { pool: SpeckPool };
 }
 
 function localMach(profile: EngineProfile, x: number, throatR: number, g: number): number {
@@ -175,6 +179,10 @@ export function drawEngine(
   const profile = engineProfile(cfg);
   // A beam thruster has none of an engine's parts: it has a picture of its own.
   if (profile.beam) {
+    if (anim.specks) {
+      drawFragmentStudy(ctx, cfg, result, view, { fire: anim.fire, timeS: anim.timeS, pool: anim.specks.pool }, widthPx, heightPx);
+      return;
+    }
     drawBeamThruster(ctx, cfg, result, view, { fire: anim.fire, plasma: anim.plasma }, widthPx, heightPx);
     return;
   }
