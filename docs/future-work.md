@@ -4581,3 +4581,59 @@ Owen saw stage 1's measurements, with the plumes coming out too wide, and chose 
 **Tests.** 1,419 pass; types are clean; the build passes. The rules were written tests first and seen to fail, with one exception: the flag that switches the glow was added together with its test.
 
 **Not done, or not checked.** The plumes are still too wide, as measured in stage 1; nothing was changed to narrow them. The Simulated readout still says there are no figures for a beam thruster, since the plume starts from the formula's push. How long a plume takes to fill on Owen's desktop card was not measured. Lithium, krypton and the ends of the power slider were not looked at in the app (stage 1 ran the solver at the Mach numbers they give). A Hall thruster and a fission fragment rocket were not opened in the app after the change. No separate reviewer.
+
+## Simulated exhausts for the beam thrusters, stage 2: the fission fragment rocket's fragments followed through its magnets (23 December 2026)
+
+Stage 2's proving step: tools and tests, no picture. The gate passes. The answer it gives is not the one the app's figures rest on, and reading for it turned up that the study's own authors later dropped this engine's layout. Both are set out here for Owen to decide what the app should say.
+
+**What was built.** `src/physics/fragmentPaths.ts` follows one fission fragment at a time through a magnet's field and says where it ends: out of the bore, into a wall (forward, side, aft, the bore's side, or a nozzle coil), or still going round at the limit. Fissions are spread evenly through the dust drum, each throwing a light and a heavy fragment back to back in a direction picked evenly from all directions. The field is the app's own exact coil field (`loopField.ts`). The measuring tool is `src/dev/fragmentMeasure.ts` (`npx vite-node src/dev/fragmentMeasure.ts 5000`); it runs in Node, with no browser.
+
+**What is from the sources, and what is assumed.**
+
+- *From Werka's study* (NTRS 20160010095, and the fuller copy NASA hosts as `niac_2011_phasei_werka_ffre_tagged.pdf`, both read directly): an engine 5.7 m across and under 3 m tall; a figure marked 5.4 m across and 0.8 m, read as the drum the dust sits in; a bore 2 m across; a nozzle nearly 30 feet tall drawn as a trumpet of coils; three magnets (a mirror magnet at the forward end, a collimating coil round the side, straightening coils down the nozzle); "about 1 Tesla".
+- *From Chapline's paper:* the fragments' charges, 22 and 16. Their masses and energies (95 and 139 units, 100 and 68 MeV) are the usual textbook pair.
+- *Assumed:* everything else about the magnets. The study's own layout is in an Appendix A that is in neither public copy. Where each coil sits, its radius, how the tesla is shared, the straight-sided trumpet, a metre of moderator at each end: all mine, and written as such in the code. So the measuring was run on twelve layouts, not one.
+- *Not modelled:* the dust's drag on the fragments. The count is the magnets' part alone, so the real share is lower than any figure below.
+
+**The gate.** Every fragment accounted for: 10,000 of 10,000 in all twenty-four runs. Speed kept to 4 parts in 100 million million (the step keeps it by construction, so this proves little). The telling check is the fragment's spin about the axis, which a field that is the same all the way round cannot change and which the method does not keep by construction: it strayed by at most 0.12% of the fragment's momentum times the drum's radius, shrinks fourfold when the step is halved, and does not creep with distance. Repeatable: the same seed gives the same count exactly; a second seed differs by 0.2 points on the stock layout. Halving the step moves the count from 338 to 337 of 10,000; a path limit ten times longer moves it to 339. As a check on the whole method, a textbook magnetic mirror passes a fragment leaning 30 degrees and turns back one leaning 40, where the textbook's line is 35.1.
+
+**One fault found on the way and fixed.** The first stepping method (the common leapfrog) let the spin creep by up to 180% on long paths. The cause was that the step's length changes with the field's strength, which costs that method an order of accuracy. Each step now stands on its own (half the move, the turn, the other half), and the creep is gone. The test that pins it uses the path that showed it.
+
+**The result: fragments out of the bore, of 10,000, two seeds.**
+
+| Magnets | Out | Push, of all fragments leaving straight back | Forward wall | Side | Aft wall | Bore's side | Still circling |
+|---|---|---|---|---|---|---|---|
+| As the study describes, 1 T | 3.4%, 3.2% | 3.0%, 2.9% | 39% | 16% | 37% | 5% | 0.1% |
+| No magnets at all | 1.2%, 1.2% | 1.0% | 37% | 26% | 31% | 4% | 0 |
+| No mirror magnet | 1.9%, 1.8% | 1.7% | 44% | 16% | 34% | 4% | 0 |
+| Mirror magnet three times as strong | 4.0%, 3.9% | 3.6% | 35% | 15% | 41% | 4% | 0 |
+| No nozzle coils | 2.3%, 2.1% | 2.1% | 38% | 16% | 37% | 5% | 0 |
+| Side coil only | 1.6%, 1.6% | 1.5% | 41% | 17% | 35% | 4% | 0 |
+| Half the field | 1.8%, 1.9% | 1.7% | 37% | 21% | 34% | 6% | 0 |
+| Twice the field | 5.1%, 4.7% | 4.4% | 41% | 11% | 39% | 3% | 0.3% |
+| Seven times the field | 6.6%, 5.8% | 5.5% | 45% | 5% | 42% | 2% | 1% |
+| Mirror magnet reversed (a cusp) | 1.6%, 1.5% | 1.4% | 43% | 16% | 36% | 4% | 0 |
+| Reversed, three times as strong | 2.9%, 2.7% | 2.5% | 42% | 16% | 34% | 5% | 0 |
+| Reversed and seven times the field | 1.2%, 1.2% | 1.1% | 42% | 6% | 43% | 1% | 7% |
+
+Those that leave do so within about 33 degrees of the axis (the cone holding 90% of their push), 24 degrees on average.
+
+**Why so few.** The drum is 0.8 m deep and these fragments are stiff: at one tesla they turn circles 0.64 and 0.87 m in radius. A fragment follows the field line it is born on, and in every layout tried most lines run from the forward wall to the aft wall, so three fragments in four strike one or the other. Only those born over the bore, about one seventh of the drum's face, have a way out. A stronger field helps a little and no more.
+
+**Beside the study's figures.** The app uses the study's 111 MW of jet from 1,000 MW: 11.1% of the reactor's power, 43 N. That figure is not a count of fragments. From the study's own thrust and exhaust speed, its jet carries 8.3 mg/s where 1,000 MW fissions 12.2 mg/s: about 68% of the fragments leaving, at 19% of the energy they were born with (that sum is mine, not the study's). The magnets as laid out here pass about 3%, before any drag. A push share of 3.0% is about 4 N per thousand megawatts, against the study's 43 N. (The method's own "every fragment straight back" figure is 140 N per thousand megawatts; the study calls 120 N "ideal", so the two agree on the scale.)
+
+**What the study's authors found afterwards.** The fuller copy has a Part 2, and it bears directly on the app's stock example:
+
+- The drum ("Tuna Can") layout was dropped at the end of Part 1 because it "could not simultaneously support a small enough hole in the moderator to retain sufficient neutrons to keep the core critical and a large enough hole to enable the magnetics to direct the fission fragments out". That is what the count above shows from the magnets' side.
+- Their fragment code had "units and coding errors". Corrected and checked against a third code (Geant4), it gave about 0.1 N per thousand megawatts for the new half-ring shape on uranium, with the dust's drag taking close to 99%. Reshaping reached 2%, and "perhaps 5N/GW".
+- Their answer was a different fuel, americium-242m, which they put at nearly 40% in the fragments and about 50 N per thousand megawatts, with magnets of 7 to 7.5 tesla.
+
+So the app's "Fission fragment rocket" example (uranium dust, the drum, 43 N) shows the study's first figures, which its authors later could not stand behind for that layout and fuel. The app's numbers are as published; what changed today is knowing the rest of the story. Nothing in the app has been changed on the strength of it.
+
+**The fuel-disk engine** was not measured. Its paper's picture is a wheel 200 m across and the app's is a compact stack drawn afresh, so there is no published magnet to follow fragments through. One thing noticed: the paper gives the fragments' stiffness as "0.6 Tesla-cm" and asks for fields of "a few kilogauss". By the standard sum it is 0.64 tesla metres, a hundred times stiffer, which is what the record of 7 December already suspected ("several tesla"). The scan is poor, so the unit may be a misreading, but the paper's few kilogauss only follow from the smaller figure.
+
+**Not checked.** No separate reviewer. No other code or published fragment count to compare with: the study's is in the missing appendix. Fragments are followed by Newton's sums (they are under 5% of light speed, an error under 0.2%). Fissions are taken as even through the drum; the study does not say.
+
+**Tests.** 21 in `src/physics/fragmentPaths.test.ts`, written first and seen to fail, with two exceptions said plainly: three expected values were my own sums and wrong (the heavy fragment's stiffness is 0.87, not 0.81; two thresholds were guesses), and were corrected to what the definitions give; and the test for the stepping fault was written after the fault was found by measuring. 1,440 tests pass, types are clean, the build passes.
+
+**What Owen is asked.** Whether to build the picture on this footing (specks on their real paths, most striking the walls, a line saying the magnets as drawn pass about 3 in 100 and that the 43 N is the study's first figure), and whether the example's description should say the study's authors later dropped this layout. The choice is put in the report, not made here.

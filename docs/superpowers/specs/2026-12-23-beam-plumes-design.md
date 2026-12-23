@@ -91,3 +91,16 @@ Owen chose to build the picture with the plumes too wide and labelled as such.
 - **In air.** These thrusters do not run in air, so nothing is simulated there, as now.
 - **Figures.** The Simulated readout stays as it is for a beam thruster: the plume starts from the formula's push, so the solver has no figure of its own to set beside it.
 - **Checked in the running app:** both stock engines, Simulated and Drawn; the propellants; the ends of the power and voltage sliders; a failed thruster; switching to and from other engines; a phone's width.
+
+## Stage 2, as measured (23 December 2026)
+
+The gate passed: every fragment accounted for, speed and spin kept, the count repeatable and steady under a finer step. The full tables are in `docs/future-work.md`.
+
+Two things were not as this design supposed.
+
+- **The 11.1% is not a count of fragments.** It is the jet's share of the reactor's power, and most of what it leaves out is the dust's drag, which this stage does not model. So the count cannot be set beside 11.1% directly. From the study's own thrust and speed, about 68% of the fragments would have to leave (my sum). The magnets, laid out as the study describes them, pass about 3%; twelve layouts gave 1.2% to 6.6%.
+- **The study's layout is not published, and its authors dropped it.** The magnets' details are in an appendix that is in neither public copy, so the layout here is assumed. The fuller copy's Part 2 says the drum shape could not both stay critical and let the fragments out, that the first fragment code had errors, and that corrected it gave about 0.1 N per thousand megawatts on uranium.
+
+The fuel-disk engine was not measured: it has no published magnet to follow fragments through.
+
+The picture is not started. What it should show, given this, is Owen's choice.
