@@ -50,6 +50,9 @@ import { simulate } from '../physics/engine';
 import { ED_CAP_RADII, EXHAUSTS, jetLeftWall, ringWallRadius } from '../physics/exhausts';
 import { machFromAreaRatio, pressureRatio } from '../physics/nozzle';
 import { getPreset } from '../physics/presets';
+import { BEAM_PROPELLANTS, isBeamPropellant } from '../physics/electric';
+import { beamGas, plasmaExit, type BeamGas } from '../physics/beamGas';
+import { beamGasSimInputs, coneHalfAngleDeg, profileCoreSigma, profileSigma, profileThrustSigma, radiusHolding } from '../render/beamGasInputs';
 import { altitudeRange, rangesFor, sanitize } from '../physics/engine';
 import { BLAST_SHARE, KT_J } from '../physics/pulse';
 import { starterEngine, withEnergy, withExhaust } from '../physics/reshape';
@@ -2160,4 +2163,173 @@ export function wallCost(steps = 16, preset = 'mini-mag-orion'): { wallMs: numbe
   const wallMs = time(wallStart(wallCase(engineConfig(preset)).pulse!));
   const orionMs = time(blastRunner(blastCase(engineConfig('orion-10m'), IN_SPACE)).sim);
   return { wallMs, orionMs };
+}
+
+// ---- A plasma thruster's exhaust in the plume grid ----
+//
+// Stage 1 of docs/superpowers/specs/2026-12-23-beam-plumes-design.md: the MPD thruster's and
+// VASIMR's exhausts run through the plume solver as a hot gas, with no picture, to be measured.
+//
+//   acc.plasmaPlume('princeton-mpd');                       // the stock engine
+//   acc.plasmaPlume('vx-200', { tempEV: 50 });              // the same at another heat
+//   acc.plasmaJet('Cory', 20200, 39.95, 10, 0.0254);        // a jet given outright
+//   acc.plasmaPlumeCost();                                   // beside an ordinary plume
+
+export interface PlasmaPlumeOptions {
+  /** Heat of the plasma, eV, in place of the measured figure the app uses */
+  tempEV?: number;
+  /** Frames run from cold before anything is read, the first 60 of them lighting up */
+  frames?: number;
+  /** How long the grid is, in jet radii */
+  length?: number;
+}
+
+/** Distances behind the thruster, in jet radii, at which the plume is read. */
+const PLASMA_STATIONS = [0.1, 1, 2, 4, 8, 11];
+
+/** A plasma jet run through the plume grid from cold, and what the grid then holds. */
+function plasmaRun(name: string, gas: BeamGas, opt: PlasmaPlumeOptions = {}) {
+  const { plume } = begin();
+  const inputs = beamGasSimInputs(gas, 1);
+  const length = gridLength(opt.length ?? SIM_MAX_PLASMA);
+  const upstream = Math.min(2, 0.15 * length);
+  const cell = (length + upstream) / SIM_NX;
+  const frames = opt.frames ?? 600;
+  const g = inputs.gamma;
+  plume.reset();
+  const t0 = performance.now();
+  for (let n = 0; n < frames; n++) {
+    plume.step({ ...inputs, fire: n < 60 ? (n + 1) / 60 : 1 }, length + upstream, null, upstream);
+    pace(n);
+  }
+  context().gl.finish();
+  const msAFrame = (performance.now() - t0) / frames;
+
+  // What enters: gas at density 1, pressure 1 and speed uExit through a mouth of radius 1.
+  const enters = (inputs.uExit ** 2 + 1 - inputs.pAmb) * Math.PI;
+  const entersFlow = inputs.uExit * Math.PI;
+  const samples = 4;
+  const thrust = PLASMA_STATIONS.map(() => 0);
+  const flow = PLASMA_STATIONS.map(() => 0);
+  const profiles = PLASMA_STATIONS.map(() => new Float64Array(SIM_NY));
+  const first: number[] = [];
+  const last: number[] = [];
+  for (let k = 0; k < samples; k++) {
+    for (let n = 0; n < 50; n++) {
+      plume.step(inputs, length + upstream, null, upstream);
+      pace(n);
+    }
+    const state = read(plume.texture, SIM_NX, SIM_NY);
+    const scalar = read(plume.scalarTexture, SIM_NX, SIM_NY);
+    PLASMA_STATIONS.forEach((x, s) => {
+      const i = Math.min(SIM_NX - 1, Math.floor((x + upstream) / cell));
+      let f = 0;
+      let m = 0;
+      for (let j = 0; j < SIM_NY; j++) {
+        const n = (j * SIM_NX + i) * 4;
+        const rho = state[n];
+        const ux = state[n + 1] / rho;
+        const vr = state[n + 2] / rho;
+        const p = (g - 1) * (state[n + 3] - 0.5 * rho * (ux * ux + vr * vr));
+        const ring = 2 * Math.PI * (j + 0.5) * cell * cell;
+        const force = rho * ux * ux + p - inputs.pAmb;
+        f += force * ring;
+        m += scalar[n] * ux * ring;
+        profiles[s][j] += force / samples;
+      }
+      thrust[s] += f / enters / samples;
+      flow[s] += m / entersFlow / samples;
+      if (k === 0) first[s] = f / enters;
+      if (k === samples - 1) last[s] = f / enters;
+    });
+  }
+  const { plumeWild } = wildCells(g);
+  const row: Record<string, string | number> = {
+    jet: name,
+    'leaves at (m/s)': Math.round(gas.speed),
+    Mach: +gas.mach.toFixed(2),
+    'heat (eV)': +gas.tempEV.toFixed(1),
+    'push from pressure': pct(gas.pressureShare),
+    'cells across jet radius': +(1 / cell).toFixed(1),
+    'grid tall (radii)': +(SIM_NY * cell).toFixed(1),
+  };
+  PLASMA_STATIONS.forEach((x, s) => (row[`push at ${x}`] = pct(thrust[s])));
+  PLASMA_STATIONS.forEach((x, s) => (row[`flow at ${x}`] = pct(flow[s])));
+  // How far the push at each distance moved between the first reading and the last, 150 frames on.
+  row['still changing'] = pct(Math.max(...PLASMA_STATIONS.map((_, s) => Math.abs(last[s] - first[s]))));
+  PLASMA_STATIONS.forEach((x, s) => (row[`width at ${x} (radii)`] = +profileSigma(profiles[s], cell).toFixed(2)));
+  PLASMA_STATIONS.forEach((x, s) => (row[`core width at ${x}`] = +profileCoreSigma(profiles[s], cell).toFixed(2)));
+  PLASMA_STATIONS.forEach((x, s) => (row[`width by push at ${x}`] = +profileThrustSigma(profiles[s], cell).toFixed(2)));
+  PLASMA_STATIONS.forEach((x, s) => (row[`90% of push within, at ${x}`] = +radiusHolding(profiles[s], cell, 0.9).toFixed(2)));
+  row['cells gone wild'] = plumeWild;
+  row['ms a frame'] = +msAFrame.toFixed(2);
+  if (context().gl.isContextLost()) row['context lost'] = 'yes';
+  return { row, profiles, cell };
+}
+
+/** The longest plume grid there is, in jet radii (SIM_MAX_LENGTH in plume.ts). */
+const SIM_MAX_PLASMA = 24;
+
+/**
+ * An MPD thruster's or a VASIMR's exhaust in the plume grid: the push and the flow the grid
+ * carries at a few distances (percentages of what enters; steady flow keeps both, so each should
+ * be 100 until the plume is wider than the grid), and the plume's width there.
+ */
+export function plasmaPlume(spec: EngineSpec, opt: PlasmaPlumeOptions = {}) {
+  const cfg = engineConfig(spec);
+  const result = simulate(cfg, flightAt(IN_SPACE));
+  let gas = beamGas(cfg, result);
+  if (!gas) throw new Error('Not a running MPD thruster or VASIMR');
+  if (opt.tempEV !== undefined) {
+    const propellant = isBeamPropellant(cfg.propellant) ? cfg.propellant : 'argon';
+    gas = { ...plasmaExit(result.thrust / result.massFlow, BEAM_PROPELLANTS[propellant].massU, opt.tempEV), radiusM: gas.radiusM };
+  }
+  const name = typeof spec === 'string' ? spec : spec.name;
+  const run = plasmaRun(name, gas, opt);
+  const row = { ...run.row, 'formula push (N)': sig(result.thrust), 'jet radius (m)': sig(gas.radiusM) };
+  // The VX-200's plume was measured as the cone holding 90% of the force between 0.4 m and 1.6 m
+  // behind the engine.
+  if (cfg.energy === 'vasimr') {
+    const at = (metres: number) => {
+      const x = metres / gas!.radiusM;
+      const i = PLASMA_STATIONS.reduce((best, s, k) => (Math.abs(s - x) < Math.abs(PLASMA_STATIONS[best] - x) ? k : best), 0);
+      return { x: PLASMA_STATIONS[i], r: radiusHolding(run.profiles[i], run.cell, 0.9) };
+    };
+    const near = at(0.4);
+    const far = at(1.6);
+    return { ...row, [`cone holding 90% of push, ${near.x} to ${far.x} radii (deg)`]: +coneHalfAngleDeg(near, far).toFixed(1) };
+  }
+  return row;
+}
+
+/** A jet given outright: its push per kg/s (m/s), the mass of its atoms, its heat (eV) and its radius (m). */
+export function plasmaJet(name: string, thrustPerFlow: number, massU: number, tempEV: number, radiusM: number, opt: PlasmaPlumeOptions = {}) {
+  return plasmaRun(name, { ...plasmaExit(thrustPerFlow, massU, tempEV), radiusM }, opt).row;
+}
+
+/** Milliseconds a frame for a plasma plume and for an ordinary one (Merlin 1D at sea level) on the same grid. */
+export function plasmaPlumeCost(frames = 240) {
+  const { plume } = begin();
+  const time = (inputs: SimInputs, length: number, upstream: number) => {
+    plume.reset();
+    for (let n = 0; n < 20; n++) plume.step(inputs, length + upstream, null, upstream);
+    context().gl.finish();
+    const t0 = performance.now();
+    for (let n = 0; n < frames; n++) {
+      plume.step(inputs, length + upstream, null, upstream);
+      pace(n);
+    }
+    context().gl.finish();
+    return +((performance.now() - t0) / frames).toFixed(2);
+  };
+  const length = gridLength(SIM_MAX_PLASMA);
+  const upstream = Math.min(2, 0.15 * length);
+  const mpd = getPreset('princeton-mpd')!.config;
+  const vasimr = getPreset('vx-200')!.config;
+  const bell = fingerprintSetup('bell');
+  return {
+    'MPD ms a frame': time(beamGasSimInputs(beamGas(mpd, simulate(mpd, flightAt(IN_SPACE)))!, 1), length, upstream),
+    'VASIMR ms a frame': time(beamGasSimInputs(beamGas(vasimr, simulate(vasimr, flightAt(IN_SPACE)))!, 1), length, upstream),
+    'ordinary plume ms a frame': time(bell.inputs, length, upstream),
+  };
 }

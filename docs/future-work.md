@@ -4478,3 +4478,76 @@ Pushes in N s. The 200 MA pulse was stopped by the step cap after four fifths of
 **Cost in a strong field.** The steps a pulse needs rise with the current: 8,800 at stock, 22,500 at 100 MA, over 40,000 at 200 MA. At a reach of 3 on this card a step is about 0.7 ms, so those are 6, 16 and over 29 seconds a pulse.
 
 **Where this leaves the magnetic pulse engines.** The proving step's gate failed on cost and, beyond the gate, on a push that could not be believed. On this machine with a grid of three times the reach and room forward, the cost is twice the budget (slow motion, as the wall version shows it), the push balances to half a percent, and VISTA comes within a fifth of its paper. Still open from the proving step: the energy the solver loses (9.45% with held edges on today's grid), the hot ball stopping 9.7% short, the sliders' ends, and the other four engines. Nothing here is in the app.
+
+## Simulated exhausts for the beam thrusters, stage 1: the MPD thruster and VASIMR as a hot gas (23 December 2026)
+
+Owen asked for all eight remaining engines to have simulated exhausts, and approved a design in four stages (`docs/superpowers/specs/2026-12-23-beam-plumes-design.md`). This is stage 1's proving step: the MPD thruster's and VASIMR's plasma run through the plume solver the app already has, with tools and tests and no picture. Nothing in the app has changed.
+
+**What was built.** A rule for the state the plasma leaves in (`src/physics/beamGas.ts`, 11 tests), what the plume solver is given for it and four measures of a plume's shape (`src/render/beamGasInputs.ts`, 16 tests), and measuring tools (`plasmaPlume`, `plasmaJet`, `plasmaPlumeCost` in `src/dev/accuracy.ts`, which like the other tools there have no tests). The tests were written first and seen to fail, as a missing file or a missing function, before the code was written.
+
+**A change from the design.** The design said the plasma's heat would come from the formula's own books: the power that reaches the gas, less the push, less the cost of stripping the atoms. That does not work. For the stock Princeton thruster it leaves 123 eV of heat for each atom, a plasma at 49 eV: four times what was measured, and enough to give about twice the push the thruster has. Most of that power really goes into the electrodes and into light, which the formula does not separate out. So the heat is taken from measurements instead, as fixed figures:
+
+- MPD: 12 eV. Ions 10 eV, worked out for the anode plane of Princeton's thruster at 15.6 kA and 5.9 g/s of argon (Cory, Princeton thesis, NASA CR-127120, 1971). Electrons 2 eV, the figure Coogan and Choueiri assume in their 2017 review, which gives 2 to 20 eV as the range of the few ion measurements there are.
+- MPD jet width: 27% of the thruster's. Cory measured a jet 2 inches across leaving that thruster.
+- VASIMR: 24 eV, the ions' heat measured in step with the beam at 32.8 km/s on the VX-200 (Longmier et al., 2011). A 2012 paper from the same group quotes about 50 eV for the same speed.
+
+Using those figures at every power, voltage and propellant is an assumption. The papers were read from their own text.
+
+**The rule.** The formula's push is the gas rushing out plus its pressure on the way out, which fixes the speed it leaves at once the heat is known. Gas cannot leave an open mouth slower than its own sound, so where the heat would need that, it leaves at exactly its sound speed with the heat the push allows. What the solver then needs is one number: the speed over the sound speed (Mach).
+
+| Setting | Mach | Push from pressure |
+| --- | --- | --- |
+| MPD, stock (argon, 3 MW, 150 V) | 1.60 | 19% |
+| MPD, lithium | 1.18 | 30% |
+| MPD, hydrogen | 1.00, heat held to 1.5 eV | 38% |
+| MPD, 190 V (the edge of onset) | 3.12 | 6% |
+| VASIMR, stock (550 eV) | 4.76 | 2.6% |
+| VASIMR, 3,000 eV | 11.35 | 0.5% |
+| VASIMR, 50 eV | 1.00, heat held to 20 eV | 38% |
+
+VASIMR's Mach depends on the ion energy alone: not on power, and not on propellant.
+
+**The gate.** Measured in the browser pane (Intel UHD 730, the pane hidden, which can put timings out), each run 400 frames from cold and four readings 50 frames apart. Distances are in jet radii.
+
+| Run | Bad cells | Push carried at 2 / 4 / 8 / 11 | Still changing |
+| --- | --- | --- | --- |
+| MPD stock | 0 | 100.1 / 99.9 / 98.0 / 90.9% | 0 |
+| MPD hydrogen | 0 | 97.4 / 97.2 / 92.1 / 81.7% | 0.04% |
+| MPD lithium | 0 | 100.0 / 99.9 / 95.2 / 84.6% | 0 |
+| MPD 190 V | 0 | 100.1 / 100.1 / 100.1 / 99.9% | 0 |
+| MPD 600 V (a failed engine, Mach 36) | 0 | 100.1 / 100.1 / 100.1 / 100.1% | 0.01% |
+| VASIMR stock | 0 | 100.1 / 100.1 / 100.1 / 100.1% | 0 |
+| VASIMR 3,000 eV | 0 | 100.1 / 100.1 / 100.1 / 100.1% | 0 |
+| VASIMR 223 eV | 0 | 100.1 / 100.1 / 100.1 / 99.8% | 0 |
+
+- **No bad cells:** passed, in every run.
+- **The solver's push within 10% of the formula's on both stock engines:** passed. What goes in is the formula's push by the rule above, so this checks that the grid keeps it. Where the figures fall below 100 far out, the plume has grown wider than the grid, which is 11 radii tall.
+- **Cost no more than an ordinary plume's:** passed. 22.6 ms a frame for the MPD and 34.3 for VASIMR against 40.0 for a Merlin's plume on the same grid. It is the same solver on the same grid, so this was expected.
+
+**Against the measurements. This is where it falls short.**
+
+*MPD.* Cory measured the jet's profile 11 inches behind the thruster, 11 jet radii: a bell curve 2.3 inches wide (its standard deviation), the same at every current and flow he tried. Three ways of reading that width from the solver's profile:
+
+| | Plain | From the middle | From the push |
+| --- | --- | --- | --- |
+| Measured (Cory) | 2.3 | | |
+| The app's stock engine | 4.4 | 4.3 | 4.4 |
+| Cory's own jet put in outright (3.9 g/s at 20.2 km/s, ions 10 eV) | 3.2 | 3.8 | 3.3 |
+
+The stock engine's plume is about twice as wide as the measured one, and a little of it has left the grid by there, so if anything that understates it. Part of that is the formula: it spreads the push over all 5.8 g/s at 13.7 km/s, where Cory found a jet of 3.9 g/s at 20 km/s with the rest leaking out slowly round it. Given Cory's jet as he measured it, the solver is still 1.4 to 1.7 times too wide.
+
+*VASIMR.* Measured as the cone holding 90% of the force between 0.4 m and 1.6 m behind the engine: 24 +/- 2 degrees at 90 kW (2011) and 18 +/- 2 degrees at 118 kW and a tenth of the tank pressure (2012).
+
+| Setting | Model |
+| --- | --- |
+| Stock, 550 eV at 200 kW | 17.2 degrees |
+| 223 eV, the ion speed the measurements were made near | 28.2 degrees |
+| Stock with the 2012 paper's 50 eV of heat | 25.9 degrees |
+
+At the setting the plume was measured near, the model is 4 to 10 degrees wider than measured. No measurement at 200 kW was found, so the stock figure has nothing to stand beside. The 0.2 m radius the cone is worked from is the app's assumed bore.
+
+**Why it is too wide.** Not established. Two things a hot gas leaves out both point this way. The plasma's own magnetic field goes on pinching an MPD thruster's jet after it leaves, and VASIMR's ions follow its magnet's field lines for some way. And these ions rarely meet each other, so their heat does not push sideways the way a gas's pressure does. Neither was tested here.
+
+**What holds.** The direction of every change: a faster exhaust is narrower, a lighter propellant in the MPD thruster is wider, and VASIMR narrows as the ion energy goes up, which is the direction the two measurements went.
+
+**Not done.** No picture. No constant was changed to bring the widths nearer the measurements. No separate reviewer. Krypton, lithium and hydrogen have no plume measurements to stand beside. The first of the VX-200 papers puts the ions at 24 eV and the second at about 50 eV for the same speed; which is right was not settled.

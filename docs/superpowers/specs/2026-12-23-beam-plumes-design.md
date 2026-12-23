@@ -69,3 +69,12 @@ Where the code goes, the names, the exact tests, the wording of captions and too
 ## What it costs
 
 Stage 1 is small. Stages 2 to 4 are a new kind of thing for the app and are each a few days. The whole is the largest piece of work since the Orion blast. It can stop after any stage with the app in a finished state.
+
+## Stage 1, as measured (23 December 2026)
+
+The proving step is done and recorded in `docs/future-work.md` under the same date. Two things differ from the plan above.
+
+- The plasma's heat is taken from measurements of real thrusters, not from the formula's books: the books give a plasma four times hotter than was measured.
+- The gate passed as written (no bad cells, the push kept, the cost of an ordinary plume). Against published plume measurements the hot gas spreads too wide: about twice the measured width for the MPD thruster, and 4 to 10 degrees wider than the VX-200's measured cone at the setting it was measured near.
+
+Whether stage 1 gets a picture on that footing is Owen's decision.
